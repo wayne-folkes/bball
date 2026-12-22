@@ -254,7 +254,7 @@ function showEnd() {
   $('#end h2').textContent = solo ? (w === 0 ? 'You got next' : 'They hold court') : `${game.crews[w].name} hold court`;
   $('#box').innerHTML = `<tr><th>${game.score[0]} – ${game.score[1]}</th><th>Pts</th><th>Dunks</th><th>Blocks</th><th>Steals</th></tr>`
     + game.players.map((p) => `<tr><td>${crewBullet(game.crews[p.team])}${p.def.name}</td><td>${p.stats.pts}</td><td>${p.stats.dunks}</td><td>${p.stats.blocks}</td><td>${p.stats.steals}</td></tr>`).join('');
-  show('end');
+  stage.podium(game); show('end');
   $('#end button').focus({ preventScroll: true });
 }
 
@@ -270,6 +270,7 @@ function frame(now) {
     slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
     acc += dt * slow;
     let ran = false;
+    if (screen === 'end') { game.phaseT += dt; acc = 0; }      // everyone's posing, the rules can rest
     while (acc >= DT) {
       acc -= DT; ran = true;
       step(game, readHumans(game.humans.length));

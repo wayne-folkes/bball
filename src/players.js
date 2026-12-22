@@ -136,8 +136,6 @@ export class Baller {
     this.think(p, g, dt);
     this.apply(this.target(p, g, time), dt);
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);
-    // Winners turn to the camera once it's over.
-    if (g.phase === 'over' && g.winner === p.team) { const d = Math.atan2(Math.sin(0.15 - p.face), Math.cos(0.15 - p.face)); p.face += d * (1 - Math.exp(-dt * 5)); }
     this.root.rotation.y = p.face;
     // Loose hair trails behind the movement.
     const f = p.vx * Math.sin(p.face) + p.vz * Math.cos(p.face), r = p.vx * Math.cos(p.face) - p.vz * Math.sin(p.face), k = 1 - Math.exp(-dt * 7);

@@ -84,6 +84,19 @@ export class Stage {
     this.ballers = g.players.map((p) => { const b = new Baller(p.def, g.crews[p.team]); this.scene.add(b.root); return b; });
   }
 
+  // End screen: winners up front with the best player in the middle, losers sulking behind.
+  podium(g) {
+    g.podium = true; this.ball.visible = false; this.setLamps(true);
+    let mate = 0, rest = 0;
+    for (const p of g.players) {
+      const best = p.id === g.mvp, side = mate ? 1 : -1;
+      const [x, z] = best ? [1.6, 5] : p.team === g.winner ? [1.6 + side * 1.3, 4.3] : [0.2 + rest++ * 2, 0.6];
+      if (p.team === g.winner && !best) mate++;
+      Object.assign(p, { x, z, y: 0, px: x, pz: z, py: 0, vx: 0, vy: 0, vz: 0, state: 'run', t: 0, face: (1.6 - x) * 0.1 });
+    }
+    this.cut();
+  }
+
   makeBall() {
     const map = canvasTex(256, 128, (c) => {
       c.fillStyle = '#e8742a'; c.fillRect(0, 0, 256, 128);
@@ -175,7 +188,7 @@ export class Stage {
       else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
     });
 
-    if (g.lineup) { this.marks.forEach((m) => { m.ring.visible = m.back.visible = m.arc.visible = false; }); this.updateParticles(dt); this.moveCamera(g, dt, mode); this.draw(); return; }
+    if (g.lineup || g.podium) { this.marks.forEach((m) => { m.ring.visible = m.back.visible = m.arc.visible = false; }); this.updateParticles(dt); this.moveCamera(g, dt, mode); this.draw(); return; }
 
     // Ball: drawn in the hand while held, otherwise wherever physics put it.
     if (b.mode === 'held') {
