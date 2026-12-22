@@ -23,6 +23,7 @@ function halfway(s) {
   return (arm, out) => { d.set(0, -1, 0).applyQuaternion(arm); return mid(out).multiply(rest); };
 }
 
+const SOLE = J.hip - J.knee - J.ankle, M1 = new THREE.Matrix4();      // from the ankle bone down to the floor in a flat shoe
 export class Baller {
   constructor(def, crew, moods, own) {
     this.def = def; this.crew = crew;
@@ -242,6 +243,7 @@ export class Baller {
     // Knees soak up landings and hard stops.
     this.dipV += (-this.dip * 240 - this.dipV * 19) * dt; this.dip = clamp(this.dip + this.dipV * dt, -0.05, 0.26);
     if (this.dip > 0.004 && w && p.y <= 0) this.bend(this.dip, hip);
+    hip.y -= this.plant(p, hip, dt);
     b.body.position.set(hip.x, J.body + hip.y, hip.z);
     // Where the hips ended up carries the ball along, less so near the floor.
     if (this.plan) this.planBall.addScaledVector(P3.copy(b.body.position).sub(this.grip), clamp(this.planBall.y / 0.6, 0, 1));
@@ -250,6 +252,22 @@ export class Baller {
     const o = g.ball.holder === p ? { x: Math.sign(p.team ? -1 : 1) * 11.7, z: 0 } : g.ball, a = Math.atan2(o.x - p.x, o.z - p.z) - p.face, want = g.lineup || g.podium || !w || p.state === 'trick' ? 0 : clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1, 1) * 0.55;
     this.look += (want - this.look) * (1 - Math.exp(-dt * 9)); b.head.quaternion.premultiply(QT.setFromAxisAngle(UP, this.look));
     this.ballUp = w && c.hits ? bounce(c, this.u) : 1;
+  }
+
+  // The recordings and the hand-made poses don't agree on where the floor is, so players used to hover a hand's width above it.
+  // Find the lowest point of either shoe and bring the hips down by that much. Going down is quick and coming up is slow, so a
+  // run keeps its moment off the ground. In the air it lets go, because a dunk has to reach the rim.
+  plant(p, hip, dt) {
+    const b = this.b; let low = Infinity;
+    b.body.updateMatrix();
+    for (const q of ['l', 'r']) {
+      M1.copy(b.body.matrix);
+      for (const n of ['Hip', 'Kn', 'An']) { b[q + n].updateMatrix(); M1.multiply(b[q + n].matrix); }
+      const e = M1.elements, y = e[13] - b.body.position.y + J.body + hip.y - SOLE * e[5];
+      low = Math.min(low, y + e[9] * 0.24, y - e[9] * 0.12);      // toe and heel
+    }
+    const free = p.y > 0 || p.state === 'dunk', want = free ? 0 : p.state === 'down' ? Math.min(0, low) : low, now = this.sunk ?? want;
+    return this.sunk = now + (clamp(want, -0.5, 0.3) - now) * (1 - Math.exp(-dt * (free ? 10 : want < now ? 30 : 5)));
   }
 
   // Lower the hips by d and fold the legs to match.

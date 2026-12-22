@@ -296,7 +296,7 @@ export class Kit {
     const geo = new THREE.CylinderGeometry(r * 0.1, r, h, 28, 1, true); geo.translate(0, -h / 2, 0);
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(color).multiplyScalar(power) } },
       vertexShader: 'varying vec2 u; varying vec3 n, e; void main(){ u = uv; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'uniform vec3 c; varying vec2 u; varying vec3 n, e; void main(){ float k = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(c * pow(k, 2.2) * pow(u.y, 1.7), 1.); }' });
+      fragmentShader: 'uniform vec3 c; varying vec2 u; varying vec3 n, e; void main(){ float k = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(c * pow(k, 2.2) * pow(max(u.y, 0.), 1.7), 1.); }' });
     const m = this.add(new THREE.Mesh(geo, mat), x, y, z); m.rotation.set(aim[0], 0, aim[1]); m.renderOrder = 3; return m;
   }
   lamp(x, y, z, color, power = 60, reach = 22) { this.lamps.push([x, y, z, color, power, reach]); }

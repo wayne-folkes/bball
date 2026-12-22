@@ -9,9 +9,9 @@ export const PANELS = ['shirt', 'lLeg', 'rLeg', 'lSleeve', 'rSleeve'], NODES = P
 const STEP = 1 / 120, G = 9.8;
 
 // How each cloth behaves. hold: how hard it returns to shape, air: how much it drags behind, damp: how fast it settles,
-// slack: how far it bunches up before it pushes back.
+// slack: how far it bunches up before it pushes back, band: how far a snug hem may stray, as a share of a loose one.
 const CLOTHS = {
-  tank: { hold: 90, air: 2.6, damp: 5, slack: 0.62 }, tee: { hold: 120, air: 2.2, damp: 6, slack: 0.66 }, hoodie: { hold: 260, air: 1, damp: 11, slack: 0.8 }, sailor: { hold: 130, air: 2, damp: 6, slack: 0.68 },
+  tank: { hold: 90, air: 2.6, damp: 5, slack: 0.62 }, tee: { hold: 120, air: 2.2, damp: 6, slack: 0.66 }, hoodie: { hold: 260, air: 1, damp: 11, slack: 0.8, band: 0.22 }, sailor: { hold: 130, air: 2, damp: 6, slack: 0.68 },
   mesh: { hold: 62, air: 3, damp: 4, slack: 0.55 }, board: { hold: 95, air: 2.2, damp: 5.5, slack: 0.62 }, plaid: { hold: 110, air: 2, damp: 6, slack: 0.64 }, track: { hold: 85, air: 2.6, damp: 5, slack: 0.6 },
   camo: { hold: 105, air: 1.9, damp: 6.5, slack: 0.66 }, solid: { hold: 100, air: 2.2, damp: 5.5, slack: 0.62 }, cargo: { hold: 115, air: 1.3, damp: 7.5, slack: 0.68 }, denim: { hold: 115, air: 1, damp: 9, slack: 0.7 },
 };
@@ -129,7 +129,7 @@ export class Drape {
         }
       }
       // However hard the player whips round, cloth only strays so far from where the body holds it.
-      for (let i = COLS; i < p.n; i++) { const a = i * 3, far = 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
+      for (let i = COLS; i < p.n; i++) { const a = i * 3, far = (i >= p.n - COLS && p.shirt && c.band || 1) * 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
       for (let a = COLS * 3; a < p.n * 3; a++) { v[a] = (x[a] - v[a]) / h; if (v[a] > 14) v[a] = 14; else if (v[a] < -14) v[a] = -14; }
     }
   }

@@ -1,4 +1,5 @@
 // Everything Three.js: renderer, camera, court swapping, players, ball and particles.
+import { Contacts } from './ground.js';
 import * as THREE from 'three';
 import { COURTS } from './courts.js';
 import { Baller } from './players.js';
@@ -74,7 +75,7 @@ export class Stage {
     this.hype = 0; this.shake = 0; this.time = 0;
     this.ballers = [];
     this.makeBackdrop();
-    this.makeBall(); this.makeMarkers(); this.makeParticles();
+    this.makeBall(); this.makeMarkers(); this.makeParticles(); this.contacts = new Contacts(this.scene);
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -385,7 +386,7 @@ export class Stage {
 
   draw() {
     this.post.film(this.filmT = (this.filmT ?? 0) + ((this.cine ? 1 : 0) - (this.filmT ?? 0)) * 0.12, this.time);
-    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.shadowMap.needsUpdate = true; this.contacts.update(this.ballers, this.ball);
     const { wets } = this.court.kit;
     // The crew screen's camera holds still, so its reflection can skip every other frame.
     if (wets.length && (!this.game?.lineup || (this.odd = !this.odd))) this.mirror.render(this.scene, this.camera, this.aim, wets);
