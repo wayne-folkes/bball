@@ -110,9 +110,19 @@ function gatherInput(g, inputs) {
       : h ? inputs[g.humans.indexOf(h)] || NO_INPUT : think(g, p);
     p.press = {};
     for (const k of ['shoot', 'pass', 'trick', 'special']) p.press[k] = cur[k] && !prev[k];
-    p.inp = cur;
+    p.inp = p === g.inbounder ? inbounding(g, p, cur) : cur;
   }
   g.humans.forEach((h) => { h.prev = g.players[h.pid].inp; });
+}
+
+// ---------------------------------------------------------------- inbounds
+// After a basket the other crew fetches the ball, walks it out past the baseline and throws it in.
+export const inPlace = (g, p) => g.phase === 'inbound' && (dist(p, g.inSpot) < 0.4 || g.phaseT > 2.6);
+function inbounding(g, p, cur) {
+  const o = g.phase === 'scored' ? g.ball : g.phase === 'inbound' && !inPlace(g, p) ? g.inSpot : null;
+  if (!o) return g.phase === 'inbound' ? { ...cur, shoot: false, trick: false, turbo: false } : cur;
+  const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), k = d > 0.1 ? Math.min(1, d / 0.8) / d : 0;
+  return { ...cur, x: dx * k, z: dz * k, shoot: false, trick: false, turbo: false };
 }
 
 // ---------------------------------------------------------------- control hand-off
@@ -172,7 +182,8 @@ function updatePlayer(g, p) {
 }
 
 function act(g, p, has) {
-  if (g.phase !== 'play') { if (g.phase === 'scored' && p.press.pass && humanOf(g, p)) switchDefender(g, p); return; }
+  if (g.phase === 'inbound' && has) { if ((p.press.pass && inPlace(g, p)) || g.phaseT > 3.5) startPass(g, p); return; }
+  if (g.phase !== 'play') { if ((g.phase === 'scored' || g.phase === 'inbound') && p.press.pass && humanOf(g, p) && g.offense !== p.team) switchDefender(g, p); return; }
   if (p.press.special && g.style[p.team] >= 100) {
     g.style[p.team] = 0;
     g.party[p.team] = PARTY_TIME;
@@ -206,6 +217,7 @@ function move(g, p) {
   const len = Math.hypot(x, z);
   if (len > 1) { x /= len; z /= len; }
   let speed = maxSpeed(g, p, p.sprint), accel = 46;
+  if (p === g.inbounder && inPlace(g, p)) speed = 0;
   if (p.state === 'jump' || p.state === 'shoot') { speed *= 0.6; accel = 6; }
   else if (p.state === 'trick') accel = 5;
   else if (p.state === 'steal') { speed *= 0.5; accel = 16; }
@@ -465,6 +477,7 @@ function block(g, q, shooter) {
 
 // ---------------------------------------------------------------- ball
 function loose(g, x, y, z, vx, vy, vz, notFor = null) {
+  if (g.phase === 'inbound') { g.phase = 'play'; g.inbounder = null; }
   Object.assign(g.ball, { mode: 'loose', holder: null, t: 0, x, y, z, vx, vy, vz, notFor, rebound: false });
 }
 
@@ -474,7 +487,8 @@ function setHolder(g, p) {
   if (g.offense !== p.team || b.mode === 'loose') { g.possT = 0; g.tricks = 0; }
   Object.assign(b, { holder: p, mode: 'held', t: 0 });
   g.offense = p.team;
-  if (g.phase === 'scored') { g.phase = 'play'; g.protect = 1.2; }
+  if (g.phase === 'scored' && p === g.inbounder) { g.phase = 'inbound'; g.phaseT = 0; }
+  else if (g.phase === 'scored' || g.phase === 'inbound') { g.phase = 'play'; g.protect = 1.2; g.possT = 0; g.inbounder = null; }
   if (p.state === 'jump' && p.y > 0) p.vy = Math.min(p.vy, 0);
   giveControl(g, p);
 }
@@ -518,6 +532,7 @@ function updateBall(g) {
     b.vx = dx / d * v; b.vy = dy / d * v; b.vz = dz / d * v;
     b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
     if (g.phase === 'play') intercept(g, 0.28);
+    else if (g.phase === 'inbound') intercept(g, 0.1);
   } else if (b.mode === 'lob') {
     fly(b);
     intercept(g, 0.2);
@@ -537,9 +552,10 @@ function updateBall(g) {
         setHolder(g, got);
       }
     }
-    if (g.phase === 'scored' && g.phaseT > 0.75) {   // the other crew takes it out right under the hoop
-      const q = g.players.filter((p) => p.team === g.offense).sort((m, n) => dist(m, b) - dist(n, b))[0];
-      if (q.state !== 'down') { Object.assign(b, { mode: 'pass', t: 0, target: q }); b.tried.clear(); }
+    if (g.phase === 'scored' && g.phaseT > 0.75) {   // the inbounder scoops it up, or it gets rolled to them
+      const q = g.inbounder;
+      if (q.state === 'run' && dist(q, b) < 1.2) setHolder(g, q);
+      else if (g.phaseT > 2.2 && q.state !== 'down') { Object.assign(b, { mode: 'pass', t: 0, target: q }); b.tried.clear(); }
     }
   }
 }
@@ -599,6 +615,9 @@ function score(g, p, pts) {
   Object.assign(b, { mode: 'dead', holder: null, t: 0, x: hoopX(team), y: RIM_Y - 0.1, z: 0, vx: 0, vy: -2.5, vz: 0 });
   g.offense = 1 - team;
   g.scorer = p;
+  const takers = g.players.filter((q) => q.team === g.offense), up = takers.filter((q) => q.state !== 'down');
+  g.inbounder = (up.length ? up : takers).sort((m, n) => dist(m, b) - dist(n, b))[0];
+  g.inSpot = { x: Math.sign(hoopX(team)) * (HL + 0.5), z: g.inbounder.z < 0 ? -1.8 : 1.8 };
   g.phase = 'scored'; g.phaseT = 0;
   emit(g, 'score', { p, team, pts, swing });
   if (g.score[team] >= TARGET) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); }

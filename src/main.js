@@ -249,11 +249,21 @@ function drawBubble() {
 }
 
 // Name cards sit under each player's feet in the lineup.
-function placeCards() { document.querySelectorAll('.card').forEach((el, i) => { el.style.left = `${stage.above(game.players[i])[0]}px`; }); }
+// The crew names sit above the tallest head in each crew, but never over the title.
+function placeCards() {
+  document.querySelectorAll('.card').forEach((el, i) => { el.style.left = `${stage.above(game.players[i])[0]}px`; });
+  const floor = $('#menu h1').getBoundingClientRect().bottom + 4;
+  [['crew', 0], ['rival', 1]].forEach(([row, team]) => {
+    const el = $(`.pickrow[data-row=${row}]`); if (!el || innerWidth <= 900) return;
+    el.style.top = ''; const css = el.offsetTop;
+    const head = Math.min(...game.players.filter((p) => p.team === team).map((p) => stage.above(p)[1]));
+    el.style.top = `${Math.max(floor, Math.min(css, head - el.offsetHeight))}px`;
+  });
+}
 
 function showEnd() {
   const w = game.winner, solo = game.humans.every((h) => h.team === 0);
-  $('#end h2').textContent = solo ? (w === 0 ? 'You got next' : 'They hold court') : `${game.crews[w].name} hold court`;
+  $('#end h2').textContent = solo ? (w === 0 ? 'You got next' : 'They held court') : `${game.crews[w].name} held court`;
   $('#box').innerHTML = `<tr><th>${game.score[0]} – ${game.score[1]}</th><th>Pts</th><th>Dunks</th><th>Blocks</th><th>Steals</th></tr>`
     + game.players.map((p) => `<tr><td>${crewBullet(game.crews[p.team])}${p.def.name}</td><td>${p.stats.pts}</td><td>${p.stats.dunks}</td><td>${p.stats.blocks}</td><td>${p.stats.steals}</td></tr>`).join('');
   stage.podium(game); show('end');

@@ -158,7 +158,7 @@ export function paintKit(c, cw, ch, d, crew) {
   c.fillStyle = main; c.fillRect(0, split, cw, ch - split);
   c.fillStyle = trim;
   for (const u of [0.25]) { c.beginPath(); c.moveTo(cw * u - 20, split); c.lineTo(cw * u + 20, split); c.lineTo(cw * u + 62, ch); c.lineTo(cw * u - 62, ch); c.fill(); }
-  const hemY = ch - (d.fit.short - 0.5) / (1.02 - 0.5) * 0.38 * ch; c.fillRect(0, hemY - 26, cw, 13);
-  const beltY = ch - (0.99 - 0.5) / 0.52 * 0.38 * ch; c.fillRect(0, beltY, cw, 8);
+  const V = (y) => ch - (y - 0.5) / (1.08 - 0.5) * 0.38 * ch, hemY = V(d.fit.short); c.fillRect(0, hemY - 24, cw, 13);
+  const beltY = V(1.068); c.fillStyle = dark; c.fillRect(0, beltY, cw, V(1.03) - beltY); c.fillStyle = trim; c.fillRect(0, V(1.035), cw, 6);
   c.strokeStyle = dark; c.lineWidth = 7; for (const u of [0.42, 0.56, 0.08, 0.93]) { c.beginPath(); c.moveTo(cw * u, split + 90); c.quadraticCurveTo(cw * (u + 0.02), ch - 200, cw * (u - 0.015), hemY - 34); c.stroke(); }
 }

@@ -1,6 +1,6 @@
 // CPU players. Each returns the same input struct a human would, so there is only one rule path.
 import {
-  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach,
+  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget,
 } from './sim.js';
 
 // Off-ball spots, as [metres out from the hoop, z].
@@ -15,9 +15,17 @@ export function think(g, p) {
   if (p.state !== 'run') return out;
   ai.think -= DT;
 
-  if (g.phase === 'scored') {
-    if (p.team === g.offense && nearestTo(mates(g, p.team), b)[0] === p) go(out, p, hoopX(1 - p.team), 0, false);
-    else if (p.team === g.offense) offBall(g, p, out);
+  if (g.phase === 'scored' || g.phase === 'inbound') {
+    if (p === g.inbounder) {
+      if (g.phase === 'scored') go(out, p, b.x, b.z, false);
+      else if (b.holder === p && inPlace(g, p)) {      // look it in, then throw it
+        const q = passTarget(g, p);
+        out.pass = g.phaseT > 2.4 || (g.phaseT > 1 && q && openness(g, q) > 1.6 && g.rand() < 0.08);
+      }
+    } else if (p.team === g.offense && receiver(g) === p) {   // come back for it
+      const s = g.inSpot, dir = -Math.sign(s.x);
+      go(out, p, s.x + dir * 4.2, -s.z * 1.4 + Math.sin(g.time * 1.7 + p.id) * 1.2, false);
+    } else if (p.team === g.offense) offBall(g, p, out);
     else guard(g, p, out);
     return out;
   }
@@ -43,6 +51,7 @@ export function think(g, p) {
 }
 
 const mates = (g, team) => g.players.filter((q) => q.team === team);
+const receiver = (g) => g.inSpot && nearestTo(mates(g, g.offense).filter((q) => q !== g.inbounder), g.inSpot)[0];
 
 function go(out, p, x, z, turbo) {
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);

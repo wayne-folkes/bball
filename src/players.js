@@ -1,6 +1,6 @@
 // Brings a character to life: a bone rig posed from game state every frame.
 import * as THREE from 'three';
-import { makeParts, BONES, J } from './body.js';
+import { makeParts, BONES, J, LEG } from './body.js';
 import { IDLES, PARTIES, arms } from './poses.js';
 import { clamp, INTRO, SIZE, TRICK_T } from './sim.js';
 import { BONES as MOVERS, CLIPS, sample, bounce, gait } from './moves.js';
@@ -21,7 +21,7 @@ export class Baller {
     bone('body', this.root, 0, J.body, 0); bone('torso', b.body, 0, J.torso - J.body, 0);
     bone('head', b.torso, 0, J.neck - J.torso, 0); bone('hair', b.head, 0, 0.2, -0.08);
     for (const [k, s] of [['l', 1], ['r', -1]]) {
-      const h = 1.12 * (0.86 + def.body.m * 0.14);
+      const h = 1.1 * (0.86 + def.body.m * 0.14);
       bone(k + 'Sh', b.torso, s * (0.2 * def.body.w + 0.012), J.sh - J.torso, -0.006).rotation.order = 'XZY';
       bone(k + 'El', b[k + 'Sh'], 0, -J.elbow, 0); bone(k + 'Wr', b[k + 'El'], 0, -J.wrist, 0.006).rotation.order = 'YXZ';
       bone(k + 'Fi', b[k + 'Wr'], 0, -0.1 * h, 0); bone(k + 'Ix', b[k + 'Wr'], 0, -0.1 * h, 0);
@@ -53,7 +53,8 @@ export class Baller {
     if (g.lineup || (g.phase === 'tip' && !(Math.abs(p.x) < 2))) Object.assign(T, IDLES[W.idle](t));
     switch (p.state) {
       case 'run':
-        if (has) { const d = this.ballUp; Object.assign(T, { rwy: 1.4, rwx: -0.35 + d * 0.5, rc: 0.1, ri: 0.1 }); }
+        if (this.inb) Object.assign(T, { ...arms([-1.05, 0.32, 0.55, -1.25]), lwy: -0.5, rwy: 0.5, lc: 0.25, rc: 0.25 });      // two hands on it, looking for a cutter
+        else if (has) { const d = this.ballUp; Object.assign(T, { rwy: 1.4, rwx: -0.35 + d * 0.5, rc: 0.1, ri: 0.1 }); }
         else if (g.phase === 'scored' || g.phase === 'over') {
           const won = g.phase === 'over' ? g.winner === p.team : g.scorer?.team === p.team;
           if (g.scorer === p || (g.phase === 'over' && won)) Object.assign(T, speed > 3.5 ? { ...arms([-0.5, 0.2, 0.25, -1], PARTIES[W.party](t, g.phaseT).rsx < -1.4 ? [-2.7, 0.2, 0, -0.3] : [-0.6, 0.2, 0.25, -1]), rc: 1, ri: 0 } : PARTIES[W.party](t, g.phase === 'over' ? g.phaseT % 2 : g.phaseT));
@@ -118,6 +119,7 @@ export class Baller {
       return p.slammed || p.kind > 1 ? null : { core: 1 - k * 0.6, legs: 1 - k * 0.35, arms: 0.45 * (1 - k), head: 0 };
     }
     if (p.state === 'down' || p.state === 'stumble') return null;
+    if (this.inb) { const name = gait(p, false, false, this.name), c = CLIPS[name]; if (name !== this.name) this.u = 0; this.name = name; this.u = (this.u + dt / c.t) % 1; return { core: 0.6, legs: 1, arms: 0, head: 0.3 }; }
     const set = g.phase === 'tip' && g.phaseT > INTRO, guarding = set || !has && g.phase === 'play' && g.offense !== p.team, name = gait(p, has, guarding || p.state === 'steal', this.name), c = CLIPS[name];
     const moving = c.v > 0.8, from = CLIPS[this.name];
     if (name !== this.name && !(moving && from?.loop && from.v > 0.8)) this.u = Math.random() * 0.2;      // otherwise keep the stride
@@ -133,7 +135,7 @@ export class Baller {
   blend(p, g, dt) {
     const w = this.choose(p, g, dt), b = this.b, c = CLIPS[this.name], key = p.state + (w ? this.name : '') + (p.slammed ? 1 : 0) + (g.phase === 'scored' && g.scorer?.team === p.team ? 's' : '') + (p.state === 'trick' ? p.trickN : '');
     const hip = P3.set(0, b.body.position.y - J.body, 0);
-    if (w) { const m = sample(c, this.u, Q); hip.set(m.x * w.legs, hip.y + (m.y - hip.y) * w.legs, m.z * w.legs); MOVERS.forEach((n, i) => b[n].quaternion.slerp(Q[i], w[GROUP[n] || 'legs'])); }
+    if (w) { const m = sample(c, this.u, Q).multiplyScalar(LEG / 0.85); hip.set(m.x * w.legs, hip.y + (m.y - hip.y) * w.legs, m.z * w.legs); MOVERS.forEach((n, i) => b[n].quaternion.slerp(Q[i], w[GROUP[n] || 'legs'])); }
     if (key !== this.key) {                    // new move: remember how far we are from it, and let that fade
       this.easeT = { shoot: 0.14, trick: 0.12, dunk: 0.16, steal: 0.1, jump: 0.12, down: 0.1, stumble: 0.12 }[p.state] || (this.key ? 0.24 : 0.001); this.ease = 0; this.key = key;
       MOVERS.forEach((n, i) => this.gap[i].copy(this.last[i]).multiply(QT.copy(b[n].quaternion).invert())); this.hipGap.copy(this.hipAt).sub(hip);
@@ -145,7 +147,7 @@ export class Baller {
 
     // Knees soak up landings and hard stops.
     this.dipV += (-this.dip * 240 - this.dipV * 19) * dt; this.dip = clamp(this.dip + this.dipV * dt, -0.05, 0.26);
-    if (this.dip > 0.004 && w && p.y <= 0) { const a = Math.acos(1 - this.dip / 0.85); for (const q of ['l', 'r']) { b[q + 'Hip'].rotateX(-a); b[q + 'Kn'].rotateX(2 * a); b[q + 'An'].rotateX(-a); } hip.y -= this.dip; }
+    if (this.dip > 0.004 && w && p.y <= 0) { const a = Math.acos(1 - this.dip / LEG); for (const q of ['l', 'r']) { b[q + 'Hip'].rotateX(-a); b[q + 'Kn'].rotateX(2 * a); b[q + 'An'].rotateX(-a); } hip.y -= this.dip; }
     b.body.position.set(hip.x, J.body + hip.y, hip.z);
 
     // Eyes on the ball.
@@ -177,6 +179,7 @@ export class Baller {
   update(p, g, dt, time, alpha) {
     const speed = Math.hypot(p.vx, p.vz);
     this.phase += dt * (3 + speed * 1.7);
+    this.inb = g.phase === 'inbound' && g.ball.holder === p;
     this.think(p, g, dt);
     this.apply(this.target(p, g, time), dt); this.blend(p, g, dt); this.lean(p, dt);
     if (p.y <= 0 && this.wasUp > 0.15) this.dipV = 1.9 + this.wasUp * 0.7;
@@ -213,6 +216,7 @@ export class Baller {
     this.side += (swap - this.side) * (1 - Math.exp(-dt * (swap ? 22 : 9)));
     this.b.rWr.localToWorld(out.set(0, -0.12, 0)); if (this.side > 0.01) out.lerp(this.b.lWr.localToWorld(P3.set(0, -0.12, 0)), this.side);
     const fx = Math.sin(p.face), fz = Math.cos(p.face);
+    if (this.inb) { out.lerp(this.b.lWr.localToWorld(P3.set(0, -0.12, 0)), 0.5); out.x += fx * 0.12; out.z += fz * 0.12; return 1; }
     if (p.state === 'run' || p.state === 'trick') {
       const d = this.ballUp;
       out.x += fx * 0.08; out.z += fz * 0.08;

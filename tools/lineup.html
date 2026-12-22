@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#2a3440}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
+<script type="module">
+// Model check: ?crew=0&view=front|side|back|close&pose=idle|rest
+import * as THREE from 'three';
+import { CREWS } from '../src/teams.js';
+import { Baller } from '../src/players.js';
+import { rimLight } from '../src/body.js';
+import { arms } from '../src/poses.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b4a5c');
+scene.add(new THREE.HemisphereLight('#dfe8ff', '#404050', 1.6)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); sun.position.set(3, 6, 5); scene.add(sun);
+rimLight.rimL.value.set('#ff4fa0'); rimLight.rimR.value.set('#4fd8ff'); rimLight.rimPx.value = H / 900;
+const crews = (q.get('crew') ?? '0').split(',').map(Number), list = crews.flatMap((c) => CREWS[c].players.map((p) => [p, CREWS[c]]));
+const view = q.get('view') || 'front', g = { ball: { x: 0, z: 9, holder: null }, phase: 'play', offense: 1, lineup: q.get('pose') === 'idle' };
+list.forEach(([d, crew], i) => {
+  const b = new Baller(d, crew); const p = { x: (i - (list.length - 1) / 2) * 1.1, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vz: 0, vy: 0, face: 0, state: 'run', t: 0, team: 0 };
+  p.px = p.x; b.update(p, g, 0.016, 1, 1); const A = q.get('arms')?.split(',').map(Number); for (let k = 0; k < 40; k++) b.apply({ ...b.target(p, g, 1), ...(A ? arms(A) : {}) }, 0.05);
+  if (q.get('pose') === 'rest') for (const n in b.b) b.b[n].rotation.set(0, 0, 0);
+  b.root.rotation.y = { front: 0, side: Math.PI / 2, back: Math.PI, close: 0.35 }[view]; scene.add(b.root);
+});
+const span = list.length * 1.1, close = view === 'close';
+const cam = new THREE.PerspectiveCamera(close ? 20 : 30, W / H, 0.1, 100);
+cam.position.set(close ? (list.length > 1 ? -span / 2 + 0.55 : 0) : 0, close ? 1.9 : 1.2, close ? 3.2 : Math.max(5, span * 1.9)); cam.lookAt(cam.position.x, close ? 1.55 : 1.05, 0);
+r.render(scene, cam); document.title = 'ready';
+</script></body></html>
