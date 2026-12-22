@@ -209,6 +209,12 @@ function torso(m, d) {
         : [drape(hem + 0.055, 0.22, 0.156, 0.05), drape(hem + 0.012, 0.227, 0.16, 0.04), drape(hem, 0.228, 0.161, 0.04)]),
       drape(hem + 0.005, 0.178, 0.116, 0));
   }
+  // A real midsection under a loose shirt, for when it flies up: stomach muscles in two columns, tucked well inside the cloth.
+  if (cloth) {
+    const abs = (y) => (a) => gut(0.3, 0.05)(a) + (fem ? 0.012 : 0.03) * mu * B2(a, 0.27, 0.2) * (0.55 + 0.45 * Math.cos((y - 1.2) / 0.066 * TAU)) - 0.03 * bump(a, 0, 0.09) + 0.02 * mu * B2(a, 1.05, 0.3);
+    m.loft(Array.from({ length: 15 }, (_, i) => { const y = 1.36 - i * 0.027, k = smooth01((1.36 - y) / 0.2), t = smooth01((1.16 - y) / 0.16);
+      return { y, z: 0.003, p: 2.3, rx: mix(mix(0.165, 0.15, k), 0.143, t) * w ** 0.8 * waist, rz: mix(mix(0.1, 0.098, k), 0.096, t) * dp, f: abs(y), c: d.skin, b: y > 1.2 ? 'torso' : ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)] }; }), { seg: 40 });
+  }
   m.loft(R.map(([y, rx, rz, z, p, f, lift]) => ({
     y, z, p, f, rx: rx * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? loose : 1), rz: rz * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? (y > 1.38 ? (1 + loose) / 2 : loose) : 1), c: '#ffffff',
     point: lift && ((a) => ringAt({ x: 0, y: y + lift(a), z, rx, rz, p, f }, a, 0, 'y')),
