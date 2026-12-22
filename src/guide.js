@@ -30,7 +30,7 @@ export const guide = (duo) => `<div class="cols"><div><h3>Gamepad</h3>${padArt()
   <p><b>Tip-off</b> · Tap Shoot when JUMP! appears. Each team gets one try. Either teammate can tap in co-op.</p>
   <p><b>Shoot</b> · Hold to jump, and a slim meter fills beside you. Let go while its white marker is in the colored zone. Below the zone is early, above it is late. Better shooters get a longer zone.</p>
   <p><b>Pass</b> · Tap for a quick pass. Hold, and the same meter shows up beside your target: let go in the zone for a faster pass that is much harder to steal. Hold too long and the defense reads it.</p>
-  <p><b>Trick</b> · Go toward the basket for between the legs, away for behind the back, or up, down or neutral for a crossover. Hold turbo to spin. Press pass or shoot in the last 0.2 seconds to chain the next move.</p>
+  <p><b>Trick</b> · Which way you push picks the move. <b>Up, down or neutral: crossover</b>, quick and cheap. <b>Toward the basket: between the legs</b>, which does little alone but makes your next move far more likely to drop your defender. <b>Away: behind the back</b>, which can't be stolen and buys room for a shot. <b>With turbo: spin</b>, straight through whoever is in the way, for a lot of turbo. A third move in one possession risks losing the ball. Press pass or shoot in the last 0.2 seconds to go straight into it.</p>
   <p><b>Block Party</b> · Activate a full meter. Your team has ${PARTY_TIME} seconds to start a shot, dunk or lob. Score for one extra point and take one from the other crew, down to zero. A miss or block spends it too.</p>`;
 
 // One line per human, in whichever device they're holding.

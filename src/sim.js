@@ -30,6 +30,17 @@ export const PASS = {
 export const judgePass = (t) => ({ grade: t <= PASS.tap ? 'quick' : Math.abs(t - PASS.ideal) < PASS.window ? 'perfect' : t < PASS.ideal ? 'early' : 'late' });
 export const PARTY_TIME = 12;
 export const TRICK_T = 0.5;
+// Tricks, in the order of p.kind. turbo: what it costs. cool: seconds before the next one, and before a steal. burst: speed out of it.
+// ankles: how often it drops a defender in reach. swipe: how open the ball is to a steal during the first move of a possession,
+// and during any later one, where 1 is as open as a plain dribble.
+export const TRICKS = [
+  { name: 'Crossover', turbo: 0.1, cool: 0.6, burst: 1, ankles: 0.34, swipe: [0.5, 1] },                        // quick and cheap, but the ball crosses in front of them
+  { name: 'Spin cycle', turbo: 0.34, cool: 1.1, burst: 1.12, ankles: 0.4, swipe: [0, 0.5], through: true },     // shoulders past a body in the way
+  { name: 'Behind the back', turbo: 0.2, cool: 0.85, burst: 1.1, ankles: 0.16, swipe: [0, 0], freeze: 0.25 },   // can't be stolen, and leaves them flat-footed
+  { name: 'Between the legs', turbo: 0.08, cool: 0.3, burst: 0.7, ankles: 0.12, swipe: [0, 1], sets: 1.5 },     // little by itself: sets up the next one
+];
+const SET_UP = 2.3;      // how much harder a move bites when it follows between the legs in time
+export const setUp = (g, p) => p.setT > g.time;
 
 export const NO_INPUT = { x: 0, z: 0, shoot: false, pass: false, trick: false, turbo: false, special: false };
 
@@ -62,7 +73,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
       id: players.length, team, idx: i, def,
       x: spot[0] * side, y: 0, z: spot[1] * side, px: 0, py: 0, pz: 0,
       vx: 0, vy: 0, vz: 0, face: side * Math.PI / 2,
-      state: 'run', t: 0, passT: null, cool: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
+      state: 'run', t: 0, passT: null, cool: 0, setT: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
       inp: NO_INPUT, press: {}, ai: { think: 0, spotT: 0, seenX: 0, seenZ: 0 },
       stats: { pts: 0, dunks: 0, blocks: 0, steals: 0, fga: 0, fgm: 0, deep: 0, deepA: 0, reb: 0, ast: 0, tov: 0, long: 0 },
     });
@@ -336,6 +347,7 @@ function bound(p) {
   p.z = clamp(p.z, -HW - 0.6, HW + 0.6);
 }
 
+const spinning = (p) => p.state === 'trick' && TRICKS[p.kind].through;
 // Players are solid circles, so a body between you and the hoop matters.
 function separate(g) {
   const ps = g.players;
@@ -344,8 +356,10 @@ function separate(g) {
     if (a.state === 'dunk' || b.state === 'dunk' || a.state === 'down' || b.state === 'down') continue;
     const d = dist(a, b), min = 0.82;
     if (d >= min) continue;
-    const nx = d > 1e-4 ? (a.x - b.x) / d : 1, nz = d > 1e-4 ? (a.z - b.z) / d : 0, push = (min - d) / 2;
-    a.x += nx * push; a.z += nz * push; b.x -= nx * push; b.z -= nz * push;
+    const nx = d > 1e-4 ? (a.x - b.x) / d : 1, nz = d > 1e-4 ? (a.z - b.z) / d : 0, push = min - d;
+    // A spin holds its line, and whoever is in the way gives ground.
+    const give = a.team === b.team ? 0.5 : spinning(a) ? 0 : spinning(b) ? 1 : 0.5;
+    a.x += nx * push * give; a.z += nz * push * give; b.x -= nx * push * (1 - give); b.z -= nz * push * (1 - give);
     bound(a); bound(b);
   }
 }
@@ -524,15 +538,15 @@ function startPass(g, p, input = p.inp, held = 0) {
   if (h && !humanOf(g, q)) h.pid = q.id;
 }
 
-const TRICKS = ['Crossover', 'Spin cycle', 'Behind the back', 'Between the legs'];
 function startTrick(g, p) {
   const { x, z, turbo } = p.inp, len = Math.hypot(x, z);
   // X is the attacking axis. Diagonals favor the lane change, not a
-  // forward move. CPU handlers retain their existing seeded repertoire.
+  // forward move. CPU handlers name the move they want (see pickMove in ai.js).
   const forward = p.team === 0 ? x : -x;
-  const kind = !humanOf(g, p) ? Math.floor(g.rand() * TRICKS.length)
+  const kind = !humanOf(g, p) ? p.inp.move ?? 0
     : turbo ? 1 : len < 0.25 || Math.abs(z) >= Math.abs(x) ? 0 : forward < 0 ? 2 : 3;
-  const near = g.players.filter((q) => q.team !== p.team && dist(p, q) < 2.6);
+  const near = g.players.filter((q) => q.team !== p.team && dist(p, q) < 2.6), m = TRICKS[kind], combo = !m.sets && setUp(g, p);
+  p.setT = 0;
   setState(p, 'trick', { kind, followUp: null, trickN: (p.trickN || 0) + 1 });
   g.tricks++;                 // per possession: each extra move buys less
   // Two moves is a move; more than that, or doing it gassed, and the ball gets away from you.
@@ -542,19 +556,22 @@ function startTrick(g, p) {
     emit(g, 'fumble', { p });
     return;
   }
-  p.cool = 0.8 + g.tricks * 0.25;
-  const v = maxSpeed(g, p, true) * (p.turbo > 0.15 ? Math.max(0.6, 1.15 - g.tricks * 0.15) : 0.6);
-  if (!p.fire && g.party[p.team] <= 0) p.turbo = Math.max(0, p.turbo - 0.2);
+  p.cool = m.cool + g.tricks * 0.25;
+  if (m.sets) p.setT = g.time + m.sets;
+  const v = maxSpeed(g, p, true) * (p.turbo > 0.15 ? Math.max(0.6, 1.15 - g.tricks * 0.15) : 0.6) * m.burst;
+  if (!p.fire && g.party[p.team] <= 0) p.turbo = Math.max(0, p.turbo - m.turbo);
   if (len > 0.2) { p.vx = p.inp.x / len * v; p.vz = p.inp.z / len * v; }
   if (near.length) {
     addStyle(g, p.team, Math.max(0, 9 - g.tricks * 3));
-    for (const q of near) if (free(q) && dist(p, q) < 1.9 && g.rand() < 0.36 / g.tricks) {
-      setState(q, 'stumble');
-      addStyle(g, p.team, 5);
-      emit(g, 'ankles', { p, victim: q });
+    for (const q of near) if (free(q) && dist(p, q) < 1.9) {
+      if (g.rand() < m.ankles * (combo ? SET_UP : 1) / g.tricks) {
+        setState(q, 'stumble');
+        addStyle(g, p.team, 5);
+        emit(g, 'ankles', { p, victim: q });
+      } else if (m.freeze) { q.vx *= m.freeze; q.vz *= m.freeze; }
     }
   }
-  emit(g, 'trick', { p, name: TRICKS[kind], live: near.length > 0 });
+  emit(g, 'trick', { p, name: m.name, combo, live: near.length > 0 });
 }
 
 // ---------------------------------------------------------------- defense
@@ -575,9 +592,9 @@ function tryStrip(g, p) {
   if (!h || h.team === p.team || g.protect > 0 || dist(p, h) > 1.45 || h.state === 'dunk') return;
   if (h.state === 'trick') {
     if (g.rand() < 0.5 / g.tricks) { setState(p, 'stumble'); addStyle(g, h.team, 5); emit(g, 'ankles', { p: h, victim: p }); return; }
-    if (g.tricks < 2) return;     // the first move is safe, a string of them is not
   }
-  if (g.rand() < 0.12 + p.def.def * 0.03) {
+  const open = h.state === 'trick' ? TRICKS[h.kind].swipe[g.tricks < 2 ? 0 : 1] : 1;
+  if (g.rand() < (0.12 + p.def.def * 0.03) * open) {
     p.stats.steals++; h.stats.tov++;
     addStyle(g, p.team, 8);
     note(g, 'steal', p, h);

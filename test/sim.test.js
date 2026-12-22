@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, makeChance, canDunk, NO_INPUT, HOOP_X, RIM_Y, DT, SHOT_IDEAL, TARGET } from '../src/sim.js';
+import { createGame, step, makeChance, canDunk, NO_INPUT, HOOP_X, RIM_Y, DT, SHOT_IDEAL, TARGET, TRICKS, TRICK_T } from '../src/sim.js';
+import { think } from '../src/ai.js';
 import { CREWS } from '../src/teams.js';
 
 const [A, B] = CREWS;
@@ -320,4 +321,65 @@ test('an unused charge survives an ordinary pass', () => {
   assert.ok(events.some(e => e.type === 'pass'));
   assert.ok(!events.some(e => e.type === 'partyShot'));
   assert.ok(g.party[0] > 3.9);
+});
+
+// The four tricks. A human picks one by direction; x points at the basket for team 0.
+const MOVE = [{ z: 1 }, { x: 1, turbo: true }, { x: -1 }, { x: 1 }];
+// One trick against one defender, then hands off. at: where the defender stands from the handler. rolls: what the dice say.
+function trick(kind, { at = [1, 0], rolls = () => 0.99, secs = TRICK_T, before } = {}) {
+  const { g, p } = withBall(0, 0, 0), q = g.players[3], events = [];
+  Object.assign(q, { x: at[0], z: at[1] }); p.turbo = 1; before?.(g, p, q); g.rand = rolls;
+  const go = { ...NO_INPUT, ...MOVE[kind] };
+  for (let i = 0; i < secs / DT; i++) { q.ai.think = 9; q.cool = 9; step(g, [{ ...go, trick: i === 0 }]); events.push(...g.events.splice(0)); if (i === 0) assert.equal(p.kind, kind); }
+  return { g, p, q, events };
+}
+
+test('a crossover is the quick, cheap move: less turbo and a shorter wait than a spin or behind the back', () => {
+  const after = (k) => { const { p } = trick(k, { secs: 1.5 * DT }); return { turbo: p.turbo, wait: p.cool }; };
+  const cross = after(0); for (const k of [1, 2]) { const o = after(k); assert.ok(cross.turbo > o.turbo + 0.05 && cross.wait < o.wait - 0.15, TRICKS[k].name); }
+});
+
+test('a spin goes through a body that would stop any other move', () => {
+  const past = (solid) => {
+    const was = TRICKS[1].through; if (solid) TRICKS[1].through = false;
+    const { p, q } = trick(1, { at: [1, 0.05] }); TRICKS[1].through = was; return { on: p.x, pushed: q.x - 1 };
+  };
+  const spin = past(false), solid = past(true);
+  assert.ok(spin.on > solid.on + 0.15, `${spin.on.toFixed(2)} m against ${solid.on.toFixed(2)}`);
+});
+
+test('behind the back cannot be stolen, even late in a possession, and opens more room than a crossover', () => {
+  for (const [kind, stolen] of [[2, false], [0, true]]) {
+    const { g, p } = trick(kind, { secs: 0.1, before: (g) => { g.tricks = 1; } }), q = g.players[3]; g.tricks = 1;
+    Object.assign(q, { state: 'steal', t: 0.08, done: false, shove: false, x: p.x + 0.9, z: p.z }); g.protect = 0; let n = 0; g.rand = () => (n++ ? 0 : 0.99);      // the reach isn't made to look silly, and then it's perfect
+    for (let i = 0; i < 6; i++) step(g, [NO_INPUT]);
+    assert.equal(g.ball.holder === q, stolen, TRICKS[kind].name);
+  }
+  const room = (k) => { const { p, q } = trick(k); return Math.hypot(p.x - q.x, p.z - q.z); };
+  assert.ok(room(2) > room(0) + 0.5, `${room(2).toFixed(2)} m against ${room(0).toFixed(2)}`);
+});
+
+test('between the legs makes the next move bite, but only if it comes soon', () => {
+  const second = (first, wait) => {
+    const { g, p } = trick(first, { secs: TRICK_T + DT }), q = g.players[3]; let last = [];
+    for (let t = 0; t < wait; t += DT) { q.ai.think = 9; step(g, [NO_INPUT]); }
+    g.events.length = 0; g.tricks = 1; p.cool = 0; Object.assign(q, { state: 'run', x: p.x + 1, z: p.z }); g.rand = () => 0.3;
+    step(g, [{ ...NO_INPUT, z: 1, trick: true }]); last = g.events.splice(0);
+    return { dropped: last.some((e) => e.type === 'ankles'), combo: !!last.find((e) => e.type === 'trick')?.combo };
+  };
+  assert.deepEqual(second(3, 0.1), { dropped: true, combo: true });
+  assert.deepEqual(second(3, 1.4), { dropped: false, combo: false });
+  assert.deepEqual(second(0, 0.1), { dropped: false, combo: false });
+});
+
+test('computer handlers choose a trick to suit the moment', () => {
+  const pick = (at, roll, set) => {
+    const { g, p } = withBall(0, 0, 0, []); for (const i of [1, 2]) g.players[i].state = 'down';      // nobody to pass to
+    Object.assign(g.players[3], { x: at[0], z: at[1] }); g.possT = 2; p.turbo = 1; p.cool = 0; p.ai.think = 0; if (set) p.setT = g.time + 1;
+    let n = 0; g.rand = () => (n++, roll); const out = think(g, p); return out.trick ? out.move : null;
+  };
+  assert.equal(pick([1.4, 0], 0.1), 1, 'spins through a body in the lane');
+  assert.equal(pick([-1, 0], 0.1), 2, 'protects it from pressure behind');
+  assert.equal(pick([-1.5, 0], 0.1), 0, 'crosses over with a little room');
+  assert.equal(pick([-1, 0], 0.1, true), 0, 'cashes in a set-up');
 });

@@ -216,7 +216,7 @@ function onEvent(e) {
     case 'swipe': sfx('swipe'); break;
     case 'fumble': sfx('squeak'); call(line('fumble'), 1, crew); break;
     case 'jump': case 'land': if (Math.random() < 0.3) sfx('squeak'); break;
-    case 'trick': sfx('squeak'); if (human) sub(e.name); break;
+    case 'trick': sfx('squeak'); if (human) sub(e.combo ? `${e.name} combo` : e.name); break;
     case 'release': if (human) meters[game.humans.findIndex((h) => h.pid === e.p.id)]?.judge('shot', e, e.p, e.p.team === 0 ? -1 : 1, stage.time); break;
     case 'warm': sub(`${who} is heating up`); break;
     case 'fire': sfx('fire'); call(`${who} is on fire`, 0, crew); break;

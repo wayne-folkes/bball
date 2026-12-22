@@ -1,6 +1,6 @@
 // CPU players. Each returns the same input struct a human would, so there is only one rule path.
 import {
-  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget, easesOff,
+  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget, easesOff, setUp,
 } from './sim.js';
 
 // Off-ball spots, as [metres out from the hoop, z].
@@ -100,17 +100,32 @@ function handler(g, p, out) {
       const kick = others.find((q) => openness(g, q) > open + 0.8 && q.state === 'run');
       if (cutter && d < 11 && r() < 0.22) { out.turbo = true; out.pass = true; }
       else if (kick && (wall || late) && r() < 0.3) { out.pass = true; out.x = kick.x - p.x; out.z = kick.z - p.z; norm(out); return; }
-      else if (open < 1.9 && p.cool <= 0 && g.tricks < 2 && p.turbo > 0.3 && r() < 0.24) { out.trick = true; ai.move = 'burst'; }
+      else if (open < 1.9 && p.cool <= 0 && g.tricks < 2 && p.turbo > 0.3 && r() < (setUp(g, p) ? 0.8 : 0.24)) { out.trick = true; ai.move = 'burst'; }
     }
     if (wall) ai.side = Math.sign(p.z - wall.z) || (r() < 0.5 ? 1 : -1);
   }
   const swing = wall ? (ai.side || 1) * 2.8 : 0;
-  if (out.trick) { out.x = Math.sign(hx) * 0.6; out.z = ai.side || 0.8; norm(out); return; }
+  if (out.trick) {
+    out.move = pickMove(g, p, wall, open);
+    // Behind the back gives ground, between the legs edges forward, and the other two go round.
+    [out.x, out.z] = [[0.6, ai.side || 0.8], [1, (ai.side || 1) * 0.6], [-1, (ai.side || 1) * 0.5], [1, 0]][out.move];
+    out.x *= Math.sign(hx); norm(out);
+    return;
+  }
   const turbo = out.turbo || (d > 2 && (!wall || p.turbo > 0.6));
   const tx = wall ? p.x + Math.sign(hx) * 2.4 : hx, tz = wall ? p.z + swing : 0;
   const keep = out.turbo;
   go(out, p, tx, clamp(tz, -6.4, 6.4), turbo);
   out.turbo ||= keep;
+}
+
+// Which trick suits the moment. Numbers as in TRICKS: 0 crossover, 1 spin, 2 behind the back, 3 between the legs.
+function pickMove(g, p, wall, open) {
+  const r = g.rand();
+  if (setUp(g, p)) return wall && p.turbo > 0.5 && r < 0.5 ? 1 : 0;       // cash it in
+  if (wall && p.turbo > 0.55 && r < 0.45) return 1;                       // someone's square in the way: go through
+  if (open < 1.25 && r < 0.75) return 2;                                  // crowded: keep the ball away and back out
+  return g.tricks === 0 && r > 0.5 ? 3 : 0;
 }
 
 function norm(o) { const l = Math.hypot(o.x, o.z) || 1; o.x /= l; o.z /= l; }
