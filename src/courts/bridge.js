@@ -101,6 +101,6 @@ export function build() {
   k.box(31, 0.8, 2.6, lam('#192433'), 0, 0.35, -11.9);
   return {
     kit: k, sun: [-9, 14, 13], sunColor: '#ffdbad', sunPower: 1.62, hemi: ['#91b6dc', '#bd8974', 0.88], fog: ['#755152', 55, 230],
-    rim: ['#ff993e', '#6edcff'], grade: { sat: 1.08, shadow: [0.92, 0.97, 1.04], light: [1.04, 1, 0.94], bloom: 0.14, bloomCut: 1.5, vig: 0.86 },
+    bounceLight: 1, rim: ['#ff993e', '#6edcff'], grade: { sat: 1.08, shadow: [0.92, 0.97, 1.04], light: [1.04, 1, 0.94], bloom: 0.14, bloomCut: 1.5, vig: 0.86 },
   };
 }

@@ -1,6 +1,7 @@
 // After the game: the morning paper. A front page about the winners, the player of the game in a portrait,
 // three awards, the box score, and the tab the losing crew ran up.
 import * as THREE from 'three';
+import { PARTIES, arms } from './poses.js';
 import { Baller } from './players.js';
 import { rimLight } from './body.js';
 
@@ -9,26 +10,66 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const up = (s) => esc(String(s).toUpperCase());
 const m = (n) => n.toFixed(2), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-// The player of the game, drawn once into a picture with a clear background.
-export function portrait(def, crew, team) {
-  const W = 760, H = 960, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  r.setSize(W, H, false); r.outputColorSpace = THREE.SRGBColorSpace; r.setClearColor(0x000000, 0);
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#fff1dc', '#3a2a40', 1.5));
-  const sun = new THREE.DirectionalLight('#fff4e6', 2.4); sun.position.set(-2, 4, 5); scene.add(sun);
-  const keep = [rimLight.rimL.value.clone(), rimLight.rimR.value.clone(), rimLight.rimPx.value];
-  rimLight.rimL.value.set('#ffffff'); rimLight.rimR.value.set(crew.main); rimLight.rimPx.value = H / 900;
-  const b = new Baller(def, crew, ['cool', 'hype'], true), g = { ball: { x: 0, z: 9, holder: null }, phase: 'over', winner: team, offense: team, lineup: true };
-  const p = { x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vz: 0, vy: 0, face: 0, state: 'run', t: 0, team };
-  b.update(p, g, 0.016, 1, 1); for (let k = 0; k < 40; k++) b.apply(b.target(p, g, 1), 0.05);
-  b.setMood('hype'); b.root.rotation.y = -0.45; scene.add(b.root); b.root.updateMatrixWorld(true);
-  const k = def.h / 1.98 * 1.16, cam = new THREE.PerspectiveCamera(24, W / H, 0.1, 100);
-  cam.position.set(-0.35, 1.7 * k, 2.6); cam.lookAt(0.02, 1.58 * k, 0);
-  r.render(scene, cam);
-  const url = r.domElement.toDataURL('image/png');
-  rimLight.rimL.value.copy(keep[0]); rimLight.rimR.value.copy(keep[1]); rimLight.rimPx.value = keep[2];
-  b.dispose(); b.free(); r.dispose(); r.forceContextLoss();
-  return url;
+// Freeze the gesture at a readable beat. A clenched hand needs both finger channels.
+export function victoryCamera(b) {
+  const party = b.def.swag.party;
+  const pose = PARTIES[party](1, 0.6);
+  const fist = [-1.12, 0.37, -0.24, -1.84];
+  const across = [-0.65, 0.16, 1.12, -1.85];
+  const overrides = {
+    drive: { ...arms([-0.4, 0.28, 0.4, -1.2], fist), lz: -0.09, ty: 0.24 },
+    guns: { ...arms([-1.42, 0.08, 0.25, -0.24], across), ty: -0.35 },
+    rattle: { ...arms(fist, [-1.2, 0.54, -0.25, -1.65]), lz: -0.07 },
+    marco: { ...arms([-0.3, 0.4, 0.3, -1.2], across), hy: 0.52, rc: 1 },
+    up: { ...arms([-1.35, 0.35, 0, -1.66], [-1.22, 0.55, -0.2, -1.65]), hx: -0.12 },
+    whistle: { ...arms([-1.48, 0.08, 0, -0.2], across), ty: -0.3 },
+    horn: { ...arms(across, fist), hx: -0.09, lz: 0.08, ty: -0.14 },
+    wave: { ...arms(fist, [0.25, 0.68, 1, -1.6]), lc: 1, lz: -0.12 },
+    gate: { ...arms(across, [-1.4, 0.32, 0, -1.6]), rc: 1, ri: 0 },
+    taxi: { ...arms(across, [-1.23, 0.46, 0, -1.8]), rc: 1, ri: 0 },
+    lock: { ...arms(across, [-0.43, 0.12, 1.22, -1.84]), rwy: 0, hx: -0.08 },
+  };
+  const T = { ...b.pose, lc: 0.5, rc: 0.5, hy: 0.23, ty: -0.14, ...pose, by: 0, ...overrides[party] };
+  T.li = pose.li ?? T.lc; T.ri = overrides[party]?.ri ?? pose.ri ?? T.rc;
+  b.apply(T, 2);
+  b.root.rotation.y = -0.39;
+  b.root.updateMatrixWorld(true);
+
+  // Fit the deformed silhouette, including the ink shell. Only crop below the waist.
+  const box = new THREE.Box3(), v = new THREE.Vector3(), scale = b.root.scale.y;
+  for (const m of b.root.children) if (m.isSkinnedMesh) {
+    for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+      if (v.y >= 0.86 * scale) box.expandByPoint(v);
+    }
+  }
+  const size = Math.max(box.max.x - box.min.x, box.max.y - 0.99 * scale) * 1.07;
+  const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 0.1, 10);
+  cam.position.set((box.min.x + box.max.x) / 2, box.max.y - size * 0.465, 4);
+  return cam;
+}
+
+export function portrait(def, crew) {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const keep = [rimLight.rimL.value.clone(), rimLight.rimR.value.clone(), rimLight.rimPx.value, rimLight.bounceLight.value];
+  let b;
+  try {
+    r.setSize(1200, 1200, false);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight('#ffeedf', '#483154', 1.35));
+    const sun = new THREE.DirectionalLight('#fff1df', 2.5);
+    sun.position.set(-4, 4, 4); scene.add(sun);
+    rimLight.rimL.value.set('#ffcd80'); rimLight.rimR.value.set('#74dfff'); rimLight.rimPx.value = 1.4; rimLight.bounceLight.value = 0;
+    const mood = ['horn', 'drive', 'rattle', 'up', 'tuck'].includes(def.swag.party) ? 'hype' : 'cool';
+    b = new Baller(def, crew, mood === 'cool' ? ['cool'] : ['cool', mood], true);
+    b.setMood(mood);
+    scene.add(b.root);
+    r.render(scene, victoryCamera(b));
+    return r.domElement.toDataURL('image/png');
+  } finally {
+    rimLight.rimL.value.copy(keep[0]); rimLight.rimR.value.copy(keep[1]); rimLight.rimPx.value = keep[2]; rimLight.bounceLight.value = keep[3];
+    b?.dispose(); b?.free(); r.dispose(); r.forceContextLoss();
+  }
 }
 
 // What the player of the game is famous for tonight.
@@ -51,10 +92,17 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
   // Three moments, in the order they happened: something loud early, the biggest run, and the end.
   const log = g.log, end = log.findLast((e) => e.kind === 'winner');
   const runs = log.filter((e) => e.kind === 'run').sort((a, b) => b.pts - a.pts), run = runs[0];
-  const loud = log.filter((e) => e !== end && (e.kind === 'dunk' || e.kind === 'deep' || (e.kind === 'block' && e.oid >= 0)))
+  const parties = log.filter((e) => e.swing);
+  const deductions = [0, 0];
+  for (const e of parties) deductions[1 - by(e.pid).team] += e.stolen;
+  const loud = parties.find((e) => e !== end && e.stolen) || parties.find((e) => e !== end) || log.filter((e) => e !== end && (e.kind === 'dunk' || e.kind === 'deep' || (e.kind === 'block' && e.oid >= 0)))
     .sort((a, b) => (b.far || 0) + (b.kind === 'dunk' ? 3 : b.kind === 'block' ? 2 : 0) - (a.far || 0) - (a.kind === 'dunk' ? 3 : a.kind === 'block' ? 2 : 0))[0];
   const say = (e) => {
     const p = by(e.pid), o = e.oid >= 0 ? by(e.oid) : null;
+    if (e.swing) {
+      const steal = e.stolen ? `, took ${e.stolen} from ${crewN(g.crews[1 - p.team])}` : '';
+      return `Block Party! ${name(p)} put up ${plural(e.pts, 'point')}${steal}${e === end ? ' and ended it' : ''}.`;
+    }
     switch (e.kind) {
       case 'winner': return p.state === 'dunk' || !e.far ? `${name(p)} ended it at the rim. Lights out on ${crewN(L)}.` : `${name(p)} ended it from ${e.far} meters.${o ? ` ${name(o)} with the feed.` : ''} Good night.`;
       case 'run': return `${e.pts} straight for ${crewN(g.crews[e.team])}. The bench went quiet.`;
@@ -87,7 +135,12 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
   const excuses = 3 + (seed % 9);
 
   const [big, what] = signature(mvp.stats), s = mvp.stats, says = mvp.def.says?.score || ['Next.'];
-  const box = `<table class="numbers"><tr><th></th><th>Pts</th><th>FG</th><th>Deep</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>Dunk</th></tr>`
+  // Players keep their earned points. Only the team total pays for a rival's Block Party.
+  const adjustments = g.crews.flatMap((crew, i) => deductions[i] ? [
+    `${crewN(crew)} ${sum(i === w ? won : lost, (s) => s.pts)} − ${deductions[i]} = ${g.score[i]}`,
+  ] : []);
+  const caption = adjustments.length ? `<caption>Block Party deductions · ${adjustments.join(' · ')}</caption>` : '';
+  const box = `<table class="numbers">${caption}<tr><th></th><th>Pts</th><th>FG</th><th>Deep</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>Dunk</th></tr>`
     + P.map((p) => `<tr class="${p.team === w ? 'w' : ''}"><td><i style="background:${g.crews[p.team].main}"></i>${esc(p.def.name)}</td><td>${p.stats.pts}</td><td>${p.stats.fgm}/${p.stats.fga}</td><td>${p.stats.deep}</td><td>${p.stats.reb}</td><td>${p.stats.ast}</td><td>${p.stats.steals}</td><td>${p.stats.blocks}</td><td>${p.stats.dunks}</td></tr>`).join('') + '</table>';
 
   return `

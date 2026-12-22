@@ -8,7 +8,7 @@ import { Post } from './post.js';
 import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
 import { cheer } from './crowd.js';
-import { HOOP_X, INTRO, RIM_Y, SIZE, clamp } from './sim.js';
+import { HOOP_X, INTRO, TIP_TIME, RIM_Y, SIZE, clamp } from './sim.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 const MARK = ['#ffe23d', '#3df0ff'];
@@ -76,6 +76,7 @@ export class Stage {
     this.sun.color.set(c.sunColor); this.sun.intensity = c.sunPower;
     this.hemi.color.set(c.hemi[0]); this.hemi.groundColor.set(c.hemi[1]); this.hemi.intensity = c.hemi[2];
     this.scene.fog = new THREE.Fog(...c.fog); this.scene.background = new THREE.Color(c.kit.top);
+    rimLight.bounceLight.value = c.bounceLight ?? 0;
     rimLight.rimL.value.set(c.rim[0]); rimLight.rimR.value.set(c.rim[1]); this.post.grade(c.grade);
   }
 
@@ -351,16 +352,16 @@ export class Stage {
       // Lean toward whoever is being played as when they are far from the ball, so they stay in the picture too.
       // That shifts slowly, or every pass and switch would whip the camera across the floor.
       const bp = this.ball.position, mine = g.humans.length ? g.humans.reduce((s, h) => s + g.players[h.pid].x, 0) / g.humans.length : bp.x;
-      const want = clamp((mine - bp.x) * 0.4, -4, 4), lean = this.lean = this.snap ? want : (this.lean ?? 0) + (want - (this.lean ?? 0)) * (1 - Math.exp(-dt * 1.5));
+      const want = clamp((mine - bp.x) * 0.4, -5, 5), lean = this.lean = this.snap ? want : (this.lean ?? 0) + (want - (this.lean ?? 0)) * (1 - Math.exp(-dt * 1.5));
       const f = clamp(bp.x * VIEW.follow + lean + clamp((bp.x - (this.wasX ?? bp.x)) / Math.max(dt, 0.004), -9, 9) * 0.09, -8.8, 8.8), deep = clamp(bp.z, -5, 6), up = Math.max(0, bp.y - 3.4), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
-      this.wasX = bp.x; pos.set(f * 0.97, VIEW.up + up * 0.1, VIEW.back + deep * 0.2 + up * 0.4); look.set(f, 0.7 + up * 0.3, -0.4 + deep * 0.2);
+      this.wasX = bp.x; pos.set(f * 0.97, VIEW.up + up * 0.1, VIEW.back + deep * 0.2 + up * 0.4 + clamp((Math.abs(mine - bp.x) - 9) * 0.46, 0, 5)); look.set(f, 0.7 + up * 0.3, -0.4 + deep * 0.2);
       this.settled = g.phase === 'tip' ? 0 : (this.settled ?? 1) + dt; rate = Math.min(3.6, 1.2 + this.settled * 1.6);      // draw back gently after the opening toss
       if (g.phase === 'tip') {        // walk the line: one crew, then the other, then pull back for the toss
         const u = g.phaseT, half = INTRO / 2, side = u < half ? -1 : 1;
         if (u < INTRO) { pos.set(side * (4.9 - (u % half) * 0.6), 1.7, 7.9); look.set(side * 4.2, 1.5, 0); rate = u < 0.05 || (u > half && u < half + 0.1) ? 60 : 4; }
-        else { const c = u - INTRO; pos.set(0, 2.1 + c * 0.25, 12.6 - c * 1.7); look.set(0, 1.9 + c * 0.22, 0); rate = c < 0.1 ? 60 : 6; }     // push in on every count
+        else { const c = Math.min(TIP_TIME, u) - INTRO; pos.set(0, 2.1 + c * 0.25, 12.6 - c * 1.7); look.set(0, 1.9 + c * 0.22, 0); rate = c < 0.1 ? 60 : 6; }     // push in on every count
       }
-      if (dunk) { pos.set(dunk.x * 0.7, 5.6, 13); look.set(dunk.x * 0.8, 2, 0); rate = 4; }      // lean in for a dunk without losing the floor
+      if (dunk && Math.abs(mine - dunk.x) < 12) { pos.set(dunk.x * 0.7, 5.6, 13); look.set(dunk.x * 0.8, 2, 0); rate = 4; }      // lean in for a dunk without losing the floor
     }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * rate); this.snap = false;
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);

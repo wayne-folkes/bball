@@ -172,6 +172,19 @@ export function perform(slot, def, time, sc = score(slot, def)) {
     feet, hands: [on(RIGHT), on(LEFT)], ball: { x: bx, z: bz, low }, face: 'cool',
   };
 
+  if (!sc.live) {
+    // Load the outside leg, then wind the shoulders against the pelvis.
+    // Unwind into the tighter stance for between-the-legs and rear carries.
+    const space = act.move && act.kind !== 'cross' ? 1 - sat(busy) : 1;
+    const load = w / (1 + 0.35 * busy), drive = [1, 0.9, 0.75][slot] * space;
+    const wind = drive * (0.17 * sway + 0.06 * load);
+    plan.hips.x += 0.033 * drive * (load + sway) / 2;
+    plan.hips.y -= 0.025 * drive * load ** 2;
+    plan.hips.yaw += wind * 0.55;
+    plan.chest.yaw -= wind;
+    plan.chest.roll -= 0.055 * drive * (load + sway) / 2;
+  }
+
   // Each palm waits where the ball will reach it, or follows the ball while it dribbles on.
   const gone = leaves(sc, n, def), due = lands(sc, n + 1, def), stay = gone.map((v, i) => mix(v, due[i], fly));
   plan.palm = [RIGHT, LEFT].map((h) => (now === h ? (f < HOLD ? [bx, bz] : next === h ? stay : gone) : next === h ? due : null));

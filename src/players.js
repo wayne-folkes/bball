@@ -1,6 +1,7 @@
 // Brings a character to life: a bone rig posed from game state every frame.
 import * as THREE from 'three';
 import { makeParts, freeParts, BONES, J, LEG } from './body.js';
+import { fabric } from './fabric.js';
 import { IDLES, PARTIES, arms } from './poses.js';
 import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
@@ -44,6 +45,7 @@ export class Baller {
     this.root = new THREE.Group();
     const b = this.b = {}, bone = (name, parent, x, y, z) => { b[name] = new THREE.Bone(); b[name].position.set(x, y, z); parent.add(b[name]); return b[name]; };
     bone('body', this.root, 0, J.body, 0); bone('torso', b.body, 0, J.torso - J.body, 0);
+    bone('hem', b.body, 0, 0, 0);
     bone('head', b.torso, 0, J.neck - J.torso, 0); bone('hair', b.head, 0, 0.2, -0.08);
     for (const [k, s] of [['l', 1], ['r', -1]]) {
       const h = 1.1 * (0.86 + def.body.m * 0.14);
@@ -53,7 +55,17 @@ export class Baller {
       half.updateMatrix = function () { midway(arm.quaternion, this.quaternion); THREE.Object3D.prototype.updateMatrix.call(this); };
       bone(k + 'El', b[k + 'Sh'], 0, -J.elbow, 0); bone(k + 'Wr', b[k + 'El'], 0, -J.wrist, 0.006).rotation.order = 'YXZ';
       bone(k + 'Fi', b[k + 'Wr'], 0, -0.1 * h, 0); bone(k + 'Ix', b[k + 'Wr'], 0, -0.1 * h, 0);
+      // Fold the fingertips into the palm on a fist, leaving a pointing index independent.
+      for (const digit of ['Fi', 'Ix']) {
+        const base = b[k + digit], tip = bone(k + digit + 'Tip', base, -s * 0.009 * h, -0.04 * h, 0);
+        tip.updateMatrix = function () {
+          tip.rotation.z = base.rotation.z * Math.min(0.8, Math.abs(base.rotation.z) * 0.5);
+          THREE.Object3D.prototype.updateMatrix.call(this);
+        };
+      }
       bone(k + 'Hip', b.body, s * 0.098 * (0.75 + 0.25 * def.body.w), J.hip - J.body, 0);
+      bone(k + 'Short', b[k + 'Hip'], 0, 0, 0);
+      bone(k + 'Cuff', arm, 0, 0, 0);
       bone(k + 'Kn', b[k + 'Hip'], 0, -J.knee, 0); bone(k + 'An', b[k + 'Kn'], 0, -J.ankle, 0);
     }
     this.root.updateMatrixWorld(true);
@@ -101,7 +113,10 @@ export class Baller {
         Object.assign(T, { rwy: 1.4, lwy: -1.4, lc: 0.1, rc: 0.1 });
         break;
       }
-      case 'jump': Object.assign(T, { hx: -0.3, ...arms([-2.95, 0.14, 0, -0.1], [-3.05, 0.1, 0, -0.05]), lc: 0, rc: 0 }); break;
+      case 'jump':
+        if (g.phase === 'tip') Object.assign(T, { hx: -0.48, ...arms([-2.53, 0, 0, -0.12], [0.3, 0.5, 0, -0.65]), lc: 0 });
+        else Object.assign(T, { hx: -0.3, ...arms([-2.95, 0.14, 0, -0.1], [-3.05, 0.1, 0, -0.05]), lc: 0, rc: 0 });
+        break;
       case 'steal': {
         const f = Math.sin(clamp(u / 0.42, 0, 1) * Math.PI);
         Object.assign(T, p.shove
@@ -294,12 +309,15 @@ export class Baller {
   perform(p, dt) {
     this.showT = (this.showT ?? -dt) + dt;
     this.setMood(show(this, p.idx, this.showT, this.showBall ??= new THREE.Vector3()).face);
+    (this.drape ??= fabric(this.b, this.def))(dt);
     // Paint the extra expressions ahead of need, one a frame.
     const next = EXTRA_FACES.find((k) => !this.parts.moods[k]); if (next && this.showT > 0) this.parts.face(next);
   }
 
   // Leaving the spotlight: start fresh next time, and hand back the expressions only this screen uses.
   bow() {
+    this.drape?.(1); // reset cloth transforms before the same rig goes on court
+    this.drape = undefined;
     this.showT = undefined; this.setMood('cool');
     for (const k of EXTRA_FACES) { this.parts.moods[k]?.dispose(); delete this.parts.moods[k]; }
   }

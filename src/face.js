@@ -95,18 +95,34 @@ export function paintFace(c, cw, ch, d, crew, face) {
   const grin = !F.relaxed && mood === 'cool' && (smile || ['bop', 'hips'].includes(d.swag?.idle));
   const glance = mark === '<' ? -0.009 : mark === '>' ? 0.009 : !F.relaxed && mood === 'cool' ? (grin ? -0.0025 : 0.003) : 0;
   // Brows and eyes carry most of the expression.
-  const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.047, 0.047], shock: [0.055, 0.053] }[mood], open = mark === '-' ? 0.03 : F.eye * { cool: 0.72, grit: 0.68, hype: 1, shock: 1.45 }[mood];
+  const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.031, 0.042], shock: [0.055, 0.053] }[mood], open = mark === '-' ? 0.03 : F.eye * { cool: 0.72, grit: 0.68, hype: 0.82, shock: 1.45 }[mood];
   for (const s of [-1, 1]) {
-    const cock = smile ? (s > 0 ? 0.009 : 0.004) : mood === 'cool' && s > 0 ? (F.relaxed ? 0.002 : 0.007) : 0, t = 0.0078 * F.brow, [b0, b1] = brow;
-    fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : hc);
-    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, F.relaxed ? 1.03 : 1.18), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
-    c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#efe6da'; c.fill(); c.clip(); c.fillStyle = 'rgba(60,30,20,0.28)'; c.fillRect(0, Y(0.0125 + up * 0.5), cw, ch * 0.02);
-    const ex = s * 0.0345 + glance, ey = 0.0128, er = (mood === 'shock' ? 0.0062 : 0.0092) * px;
-    c.fillStyle = '#3a2013'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * (F.relaxed ? 1.82 : 1.25), er, 0, 0, TAU); c.fill();
-    c.fillStyle = '#0c0708'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * (F.relaxed ? 1.03 : 0.7), er * 0.56, 0, 0, TAU); c.fill();
-    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X(ex + 0.0022, ey), Y(ey + 0.0026), er * (F.relaxed ? 0.16 : 0.3), 0, TAU); c.fill();
-    c.restore();
-    line(lid, F.relaxed ? 0.0028 : d.body.fem ? 0.0042 : 0.0034); line(low, 0.0013, ink, 0.65);
+    const cock = mood === 'hype' && s > 0 ? 0.005 : smile ? (s > 0 ? 0.009 : 0.004) : mood === 'cool' && s > 0 ? (F.relaxed ? 0.002 : 0.007) : 0, t = 0.0078 * F.brow, [b0, b1] = brow;
+    fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : tone(hc, 0.65));
+    // The lid casts a tapered shadow over the iris. Draw pupils in face
+    // coordinates so the UV stretch at the temples doesn't turn them into slits.
+    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open);
+    const eye = (q) => flip(big(q, 0.036, 0.0125, F.relaxed ? 1.03 : 1.12), s);
+    const lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.85], [0.04, 0.013 + up], [0.051, 0.015]]);
+    const low = eye([[0.051, 0.015], [0.04, 0.0125 + dn], [0.026, 0.0105 + dn * 0.75], [0.0175, 0.0095]]);
+    if (mark === '-') {
+      line(low, 0.003);
+    } else {
+      c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#efe6da'; c.fill(); c.clip();
+      const ex = s * 0.0345 + glance, ey = 0.013, er = mood === 'shock' ? 0.0062 : 0.0088;
+      const iris = (dx, dy, r, color) => {
+        const x = ex + dx, y = ey + dy, rx = (X(x + r, y) - X(x - r, y)) / 2;
+        c.fillStyle = color; c.beginPath(); c.ellipse(X(x, y), Y(y), rx, r * px, 0, 0, TAU); c.fill();
+      };
+      iris(0, 0, er, ink);
+      iris(0, -0.0006, er * 0.82, '#663622');
+      iris(0, 0, er * 0.62, '#100a0c');
+      fill([...lid, ...eye([[0.04, 0.01 + up * 0.8], [0.027, 0.0095 + up * 0.6]])], '#27111a', 0.36);
+      iris(0.0026, 0.0022, er * (F.relaxed ? 0.13 : 0.18), '#fff9e7');
+      c.restore();
+      line(lid, F.relaxed ? 0.0028 : d.body.fem ? 0.0042 : 0.0034);
+      line(low.slice(0, 3), 0.0013, ink, 0.65);
+    }
     if (d.body.fem) line(eye([[0.047, 0.0155], [0.0535, 0.0205]]), 0.003);
     line(eye([[0.021, 0.0165 + up * 0.7], [0.035, 0.0185 + up], [0.049, 0.0175 + up * 0.35]]), 0.0015, dark);
     if (mood === 'grit') line(flip([[0.007, 0.03], [0.0085, 0.018]], s), 0.0022, dark);
@@ -134,13 +150,25 @@ export function paintFace(c, cw, ch, d, crew, face) {
     fill(M([[-0.024, -0.057], [-0.009, -0.0495], [0, -0.0512], [0.009, -0.0495], [0.027, -0.0535], [0.012, -0.0655 - 0.002 * F.lip], [-0.01, -0.0665 - 0.002 * F.lip]]), lip);
     line(M([[-0.0265, -0.0585], [-0.01, -0.0572], [0.008, -0.0575], [0.024, -0.054], [0.031, -0.049]]), 0.0027);
   } else if (mood === 'grit') {
-    fill(M([[-0.031, -0.048], [0, -0.0465], [0.031, -0.048], [0.029, -0.068], [0, -0.0715], [-0.029, -0.068]]), lip);
-    fill(M([[-0.0275, -0.0505], [0, -0.0495], [0.0275, -0.0505], [0.0255, -0.0655], [0, -0.0675], [-0.0255, -0.0655]]), '#fffdf4');
-    line(M([[-0.0265, -0.0585], [0, -0.059], [0.0265, -0.0585]]), 0.0016); for (let i = -3; i <= 3; i++) line(M([[i * 0.0072, -0.0505], [i * 0.0072, -0.0665]]), 0.0011, ink, 0.7);
+    // A tense jaw, one corner pulled back. Keep the two rows of teeth
+    // grouped as light shapes so they stay legible on the court.
+    fill(M([[-0.029, -0.054], [-0.013, -0.047], [0.018, -0.05], [0.028, -0.062],
+      [0.011, -0.066], [-0.026, -0.063]]), inside);
+    fill(M([[-0.025, -0.054], [-0.012, -0.049], [0.016, -0.052], [0.023, -0.059],
+      [0.011, -0.063], [-0.021, -0.061]]), '#f7ead1');
+    line(M([[-0.025, -0.056], [-0.012, -0.056], [0.018, -0.0585]]), 0.0012, ink, 0.65);
+    line(M([[-0.014, -0.067], [0.004, -0.069], [0.017, -0.068]]), 0.0026, lip);
   } else if (mood === 'hype') {
-    fill(M([[-0.035, -0.0425], [0, -0.047], [0.035, -0.0425], [0.025, -0.072], [0, -0.083], [-0.025, -0.072]]), lip);
-    c.save(); path(M([[-0.031, -0.0455], [0, -0.0498], [0.031, -0.0455], [0.022, -0.069], [0, -0.0785], [-0.022, -0.069]])); c.fillStyle = inside; c.fill(); c.clip();
-    fill(M([[-0.034, -0.04], [0, -0.044], [0.034, -0.04], [0.028, -0.055], [0, -0.0585], [-0.028, -0.055]]), '#fffdf4'); fill(M([[-0.014, -0.071], [0, -0.067], [0.014, -0.071], [0, -0.085]]), '#d8565c'); c.restore();
+    // The lifted corner follows the raised brow. Tuck the tongue behind
+    // the lower lip and let the upper teeth catch the light.
+    const shout = M([[-0.029, -0.051], [-0.007, -0.051], [0.019, -0.049], [0.031, -0.046],
+      [0.021, -0.065], [0.005, -0.074], [-0.015, -0.071]]);
+    line(M([[-0.017, -0.071], [0.003, -0.076], [0.019, -0.07]]), 0.004, lip);
+    c.save(); path(shout); c.fillStyle = inside; c.fill(); c.clip();
+    fill(M([[-0.031, -0.044], [0.03, -0.041], [0.02, -0.055], [-0.003, -0.059], [-0.02, -0.057]]), '#fff4dc');
+    fill(M([[-0.019, -0.072], [-0.005, -0.068], [0.013, -0.07], [0.017, -0.078], [-0.01, -0.078]]), '#a83e4a');
+    c.restore();
+    line([...shout, shout[0]], 0.0016, ink);
   } else fill(M([[-0.011, -0.055], [0, -0.0475], [0.011, -0.055], [0.01, -0.07], [0, -0.0765], [-0.01, -0.07]]), inside);
 
   if (B === 'stache' || B === 'full' || B === 'big' || B === 'goatee') { const t = B === 'big' ? 0.012 : 0.009; fill([[0, -0.0395], [0.018, -0.0385], [0.034, -0.05], [0.036, -0.0585], [0.02, -0.0405 - t], [0, -0.0395 - t * 0.85], [-0.02, -0.0405 - t], [-0.036, -0.0585], [-0.034, -0.05], [-0.018, -0.0385]], hc); }

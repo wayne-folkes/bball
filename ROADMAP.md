@@ -1,17 +1,61 @@
 # Got Next · streetball audit and handoff
 
-Original baseline d96aa9d. The comparisons below describe that baseline. Run `npm test` and `npm start`. Compare the opening matchup with `/tools/lineup.html?crew=0&pose=idle`, then try crews 1–4, view=side, back and face. Use the same viewport before and after.
+Run `npm test` and `npm start`. Compare the same viewport and pose before and after each model change. Use [RIMLIGHT](https://claude.ai/artifact/3xUWGCyoGdUb1vcoyVJ4Qv) for the silhouette, expression and lighting comparison.
 
-## Where things stand (22 December 2026)
+## Checkpoint for Claude
 
-Everything below marked done is committed on `main`. Vercel builds each push. `main` is not the repository's default branch on GitHub, which is still `claude/nice-mendel-eu4dkj` and is behind.
+Start with the P0 character items below. The shared mesh and garment weights live in `src/body.js`. The selector uses `src/routine.js` for body motion, `src/players.js` for the rig and `src/fabric.js` for damped movement. The fabric solver runs on the featured player only. The shorts geometry and new finger joints are shared. Preserve the matching hip weights at the waistband. Compare the same instants before editing, then inspect the live selector. Use `/#replay-hold`, `/#replay-shot-hold` and `/#recap` for the other views. The portrait gallery uses the same renderer as the recap.
 
-- **Just finished:** the 15-player model audit, and the team select speed and memory work. See the two handoffs below. All 57 tests passed at that point.
-- **Also finished:** the circular shot meter with easier timing, in `src/meter.js`, `src/sim.js`, `src/main.js` and `index.html`. All 67 tests pass. The timing numbers are under P1. How it feels to play belongs in the playtest.
-- **Still to confirm:** the owner's Safari had killed the tab for using too much memory. The fix was measured in Chromium only, so Safari needs a long idle spell on team select.
-- **Next:** the solo and co-op playtest in P0, which needs people. Then the saved tour loop in P2, the first open item an agent can build alone.
+All 78 tests passed with `npm test`. Browser checks covered the 15 portraits, a temporary 21–16 Tugboat recap fixture, Sixth Ave’s crouch and a solo jump ball. No input lost the tip. Tapping J on JUMP won it and transferred control to Chain Link. The window runs from 120 to 480 ms after the toss. See `test/tip.test.js` for CPU, co-op, versus and tie cases. Rebaseline venue measurements after the new tip changed seeded possessions. Safari endurance and human multiplayer remain unverified.
 
-## P0 · Players and rules
+## Current priorities · 22 December 2026
+
+### P0 · Character quality
+
+- [x] Frame all 15 postgame portraits around the posed player. Check Tugboat’s raised fist and opposite forearm at `/tools/portraits.html?only=Tugboat`, then compare the roster at `/tools/portraits.html`.
+- [x] Curl fingertips into the palm for fists while keeping the pointing index independent.
+- [x] Reshape eyes and expressions in close-up. Correct stretched pupils, add lid shadow and vary the jaw and smile during celebrations.
+- [x] Vary fit and folds across jerseys, hoodies, mesh shorts, board shorts and cargo cuffs.
+- [x] Shift weight onto the outside leg and rotate shoulders against the hips in the team selector.
+- [x] Add delayed jersey, sleeve and shorts movement on team select. Narrow the openings and tilt short hems toward gravity when a knee lifts. Check Sixth Ave at `/tools/lineup.html?crew=3&only=0&show=2,2.2,2.4`.
+- [ ] Review the remaining 14 players in motion through deep crouches, especially shorts lining, waistband seams and sleeves. Extend the fabric response to matches and replays after checking fast spins and landings.
+- [x] Improve contrast under the Manhattan Bridge. Average outline loss fell from about 17.4% to 9.9% across eight default frames at `/tools/venues.html?court=bridge`, using rounded frame captions. This sample differs from the earlier venue comparison below.
+- [ ] Compare each build in motion at gameplay distance and in replay. Push differences in proportions, stance and follow-through where silhouettes still look alike. Check darker kits against bridge shadows.
+- [ ] Give each player distinctive celebrations and reactions to getting crossed, blocked or scored on. Check hands, gaze and body language in the postgame crop.
+
+### P0 · Match accuracy, performance and feel
+
+- [x] Replace the opening loose ball with a timed center jump, tap-back and first possession call. First fresh Shoot tap on JUMP wins. Either teammate can tap in co-op. The camera pulls back for players far from the ball.
+- [ ] Playtest tip timing on physical controllers and in local multiplayer. Check countdown overlap with player labels and make missed timing easier to understand.
+
+- [x] Explain Block Party scoring in the recap. Preserve individual points and show team deductions in the box score. `test/recap.test.js` covers the 19–20 to 21–19 finish, deductions on both sides and the zero floor.
+- [ ] Confirm Safari survives a long idle on team select and repeated crew and court changes at large window sizes. The earlier memory results were measured in Chromium.
+- [ ] Reduce the 0.1–0.3 second court-switch hitch. Time shader compilation separately from loading each venue.
+- [ ] Recover from WebGL context loss without reloading the page and losing the match. Rebuild discarded texture sources and verify the score, possession and replay state.
+- [ ] Play full solo and co-op games with new and experienced players. Record crews, scores, steals, blocks and shot timing under pressure. Check early pull-ups, crowded drives, five seconds of backcourt space, ring readability and Block Party use before retuning.
+
+### P1 · Saved tour
+
+- [ ] Save a local tour. Win, recruit one defeated player, choose three starters and a bench, reload and face the next crew.
+- [ ] Create a player with appearance, clothing, attributes, skills and earned upgrades that persist across games.
+- [ ] Expand beyond the six NYC venues with rival crews and unlockable original legends.
+
+### P2 · On-court choices
+
+- [ ] Give the four directional tricks distinct costs and benefits. Try a quick low-cost crossover, a spin through pressure, a protected behind-the-back escape and a between-the-legs combo setup. Compare stamina, exit speed, cooldown and defender reactions.
+- [ ] Add signature dunks, advanced alley-oops and defensive counters with readable timing.
+- [ ] Use playtest results to set selectable difficulty levels. Repeat the defense drills below and compare human results for each level.
+
+### P3 · Sound and atmosphere
+
+- [ ] Add an original voiced MC for steals, streaks, lead changes and game point. Space calls out and duck music during lines.
+- [ ] Expand the four hip-hop loops and vary crowd responses by game situation. Keep player trash talk audible.
+
+## Historical notes
+
+The original audit started at `d96aa9d`. The handoffs below record earlier measurements and decisions. Use the priority list above for remaining work. For model checks start at `/tools/lineup.html?crew=0&pose=idle`, then try crews 1–4 and side, back and face views.
+
+## Earlier handoffs · Players and rules
 
 [RIMLIGHT](https://claude.ai/artifact/3xUWGCyoGdUb1vcoyVJ4Qv) observations cover its main menu and Pick-Up selector. Its low dribble silhouette and isolated, ball-in-hand player make the clothes and gesture readable. A long, loose jersey overlaps wide folded shorts. The narrow calves and chunky shoes accentuate the flare. Got Next has expressive hair, accessories and custom kits, but a round exposed hip piece, nearly straight legs and stiff waists make even different builds look assembled.
 
@@ -22,7 +66,6 @@ Everything below marked done is committed on `main`. Vercel builds each push. `m
 - [x] Permit blocks on descending shots until rim resolution. Test early, late and out-of-reach contests.
 - [x] Balance CPU defense in solo and co-op. Allow time to set up, reduce swipe and shove frequency, and keep drives contested. Sprinting no longer converts a normal CPU reach into a shove. Downed and stumbling players no longer contest jumpers.
 - [x] Teach AI defenders to time jumps for descending shots at the basket. Only one nearby defender can commit per shot. CPU opponents attempt this less often against human teams.
-- [ ] Playtest full solo and co-op games with new and experienced players. Check whether early pull-ups are too easy, whether drives still feel crowded and whether five seconds of backcourt space is enough. Record crew, score, steals and blocks before further tuning.
 
 Full court, six players, untimed play, ones and twos, and foul-free shoving already work. At baseline src/sim.js ends at 21 even with a one-point lead and blocks only during the first 0.34 seconds.
 
@@ -73,24 +116,16 @@ Memory is the total `/tools/perf.html` counts, not what the browser reports. If 
 - `keepParts` frees every player outside the current game. On team select `stage.ballers` holds nulls for players not yet shown.
 - `sharpness()` in `src/stage.js` caps drawing at 3.6 million pixels.
 - After 60 seconds without input, menus draw every other frame. Matches and replays don't.
-- If the browser drops the graphics context the page reloads, which loses a match in progress.
-- Still open: switching courts can hitch for 0.1 to 0.3 seconds, mostly while shaders compile.
 
-## P1 · Presentation and control
+## Earlier handoffs · Presentation and control
 
 - [x] Build a clearer shot meter that makes timing easier. A ring closes on a band around the ball; let go when they meet. The band is drawn as wide as the real perfect window. The ring freezes outside the band for early and inside for late, with a word beside it, and it shrinks for far-side shooters. The perfect window went from 45 ms either way for everyone to 50 ms plus 3 ms per shooting point for people (59 to 77 ms across the roster), and anywhere inside it now counts the same. The best possible make chance is unchanged. `TIMING` in `src/sim.js` holds the numbers. The CPU keeps the old ones, and 18 seeded games played out identically. `test/meter.test.js` guards it.
 - [x] Pull the match camera back so player positions read. It sits 8.6 m up and 17 m back, leans toward your own player and keeps all six in view about 80% of the time on a wide window, up from 33%. `VIEW` in `src/stage.js` holds the numbers and `test/camera.test.js` guards them. Players are drawn smaller, so size labels and meters for that.
 - [x] Hang real chain nets on every court, with the chain sound on every make, so Chain Link's “Hear that? Chains.” is true anywhere. `chainNet()` in `src/kit.js` builds the links. `assets/sfx/swish.mp3` is no longer used.
 - [x] Focus crew selection. RIMLIGHT separates portraits, a huge nickname and stats around one lit player against halftone and a glowing arc. Our six players compete with bright windows, ads and opaque stat boxes. Keep the subway selector, dim the scenery, frame the selected player head to toe and move stats clear of legs.
 - [x] Test a lighting pass under the bridge. The reference uses dark wet pavement, warm pools of light and a narrow contrasting edge on saturated kits. Reduce broad purple fill and background glare in src/stage.js and post.js. Check ball and skin readability during play before extending to other courts.
-- [x] Review remaining venues separately for glare and player contrast. Preserve each court’s own palette. Near-white scenery fell from 8.6% to 4.1% on the rooftop, 17.2% to 10.5% on the Intrepid, 6.9% to 4.7% at the piers and 4.1% to 3.0% in the pool. The rooftop sign no longer mirrors across the floor, and the pool lamps sit low so they can’t pass for the ball. West 4th needed nothing. The bridge now loses the most player outline to its background (14%, others 3–6%). Compare courts with `/tools/venues.html`.
+- [x] Review remaining venues separately for glare and player contrast. Preserve each court’s own palette. Near-white scenery fell from 8.6% to 4.1% on the rooftop, 17.2% to 10.5% on the Intrepid, 6.9% to 4.7% at the piers and 4.1% to 3.0% in the pool. The rooftop sign no longer mirrors across the floor, and the pool lamps sit low so they can’t pass for the ball. West 4th needed nothing. In that earlier sample the bridge lost the most player outline to its background (14%, others 3–6%). Compare courts with `/tools/venues.html`.
 - [x] Audit all 15 player models for shared faults. Closed collars cover the neck, chains lie on the chest, sleeves are one cloth from the shoulder and keep their shape overhead, and pants close cleanly at the seat. Check with `/tools/lineup.html?crew=0,1,2,3,4&only=0,1,2,3,4&show=0&view=front`; `test/body.test.js` guards the collar, head size and mesh.
 - [x] Cut memory and drawing cost on team select. Only the players on screen stay loaded, picture canvases are emptied once uploaded, and big windows are drawn at about a laptop's pixel count. Measure with `/tools/perf.html` and `perf.now()` in the console.
 - [x] Map direction and turbo to deliberate trick choices in src/sim.js and guide.js. CPU handlers still pick at random. Retain turbo lobs, shoves and dunks. Test crossover into lob and spin into finish.
 - [x] Turn Block Party into a recognizable special attempt. Tricks, steals and blocks already charge it. A 12-second boost rewards the next make with an extra point and takes one away down to zero. Give the attempt a distinct gather, finish and scoreboard reaction, and specify consumption on miss or block. The first attempt spends the whole meter, make or miss, and its own finish adds nothing toward the next one. How it feels to play still belongs in the playtest above.
-
-## P2 · Reasons to come back
-
-- [ ] Build one saved tour loop from the current exhibition mode. Win, recruit one defeated player, set a trio, reload and face the next crew. Then add cities beyond the six NYC venues and a creator with earned upgrades.
-- [ ] Give the five fictional crews signature rivals and unlockable original legends. There is no NBA roster. Treat real pro appearances as a separate content decision.
-- [ ] Add an original voiced MC for steals, streaks, lead changes and game point with cooldowns and music ducking. Keep player trash talk, reactive crowds and the four music loops.

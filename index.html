@@ -118,6 +118,10 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 @media (max-width: 900px) { .guide .cols { grid-template-columns: minmax(0, 1fr); } }
 #strip { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 17px 20px 11px; font-size: 19px; font-weight: 700; display: grid; gap: 8px; opacity: 0; transition: opacity .3s; } #strip.on { opacity: 1; } #strip div { display: flex; gap: 22px; justify-content: center; } #strip span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } #strip b { color: var(--go); }
 @media (max-width: 1100px) { #strip { font-size: 14px; } #strip div { gap: 10px; } }
+#tip { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); padding: .55em .9em; width: max-content; max-width: 96vw; text-align: center; font: 700 clamp(13px, 3.3vw, 24px)/1.4 var(--sign); }
+#tip b { color: var(--go); }
+#tip strong { font: 400 clamp(32px, 6vh, 66px)/1 var(--big); }
+#tip.live { background: var(--go); color: var(--plate); box-shadow: 5px 5px var(--plate); transform: translateX(-50%) rotate(-3deg); }
 #count { --d: #e3262e; position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(120px, 34vh, 380px); color: var(--go); opacity: 0; } #count.on { animation: count .78s both; } @keyframes count { 0% { opacity: 0; transform: scale(2.6) rotate(-9deg); } 18% { opacity: 1; transform: scale(.92) rotate(-4deg); } 28% { transform: scale(1) rotate(-4deg); } 78% { opacity: 1; transform: scale(1.02) rotate(-4deg); } 100% { opacity: 0; transform: scale(.8) rotate(-4deg); } }
 #box { font-size: 16px; } #box td + td, #box th + th { text-align: right; padding-left: 20px; font-variant-numeric: tabular-nums; } #box th { color: var(--dim); font-size: 14px; } #box td:first-child { display: flex; gap: 8px; align-items: center; } #box .bullet { font-size: 13px; }
 #howto { right: 124px; } #mute { right: 12px; } #mute, #howto { position: fixed; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
@@ -221,6 +225,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 @keyframes recapIn { from { opacity: 0; transform: translateY(14px); } }
 .recap .paper { position: relative; padding: clamp(14px, 3.4vh, 40px) clamp(16px, 3vw, 48px) clamp(12px, 2.4vh, 28px); display: flex; flex-direction: column; min-height: 0; overflow: auto;
   background: radial-gradient(ellipse at 30% 20%, rgba(255,255,255,.35), transparent 60%), repeating-linear-gradient(0deg, rgba(0,0,0,.012) 0 2px, transparent 2px 4px), var(--paper); }
+.recap .paper > * { flex-shrink: 0; }
 .recap .mast { display: flex; align-items: flex-end; gap: 16px; border-bottom: 4px solid var(--ink2); padding-bottom: 6px; }
 .recap .mast h2 { white-space: nowrap; flex: none; font: 900 clamp(26px, 5vh, 54px)/.9 var(--sign); letter-spacing: -.02em; font-stretch: condensed; transform: scaleY(1.08); }
 .recap .mast .motto { font-size: 13px; color: #5a5446; padding-bottom: 3px; }
@@ -265,19 +270,35 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 .recap .acts button:hover, .recap .acts button:focus-visible { transform: skewX(-8deg) translateY(-2px); outline-color: var(--ink2); }
 .recap .pog { position: relative; background: var(--c); clip-path: polygon(9% 0, 100% 0, 100% 100%, 0 100%); margin-left: -6%; overflow: hidden; color: var(--ink2);
   background-image: radial-gradient(rgba(0,0,0,.12) 1.4px, transparent 1.6px), linear-gradient(160deg, rgba(255,255,255,.18), rgba(0,0,0,.18)); background-size: 14px 14px, 100% 100%; }
-.recap .pog .stat { position: absolute; left: 16%; top: clamp(18px, 5vh, 56px); display: flex; flex-direction: column; align-items: flex-start; z-index: 1; animation: popIn .6s .25s cubic-bezier(.2, 1.6, .4, 1) both; }
+.recap .pog .stat { position: absolute; left: 12%; top: 4%; display: flex; flex-direction: column; align-items: flex-start; z-index: 1; animation: popIn .6s .25s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes popIn { from { opacity: 0; transform: scale(.6) rotate(-6deg); } }
-.recap .pog .stat b { display: block; font: 400 clamp(110px, 28vh, 300px)/.86 var(--news); color: var(--ink2); text-shadow: .03em .03em 0 rgba(255,255,255,.35); }
-.recap .pog .stat strong { display: block; font: 400 clamp(34px, 8vh, 84px)/.88 var(--news); margin: .12em 0 .35em; } .recap .pog .stat span { display: block; white-space: nowrap; font: 400 clamp(15px, 2.6vh, 26px)/1.2 var(--news); letter-spacing: .02em; }
+.recap .pog .stat b { display: block; font: 400 min(15vw, 21vh)/.86 var(--news); color: var(--ink2); text-shadow: .03em .03em 0 rgba(255,255,255,.35); }
+.recap .pog .stat strong { display: block; font: 400 min(4vw, 5.5vh)/.88 var(--news); margin: .12em 0 .35em; } .recap .pog .stat span { display: block; white-space: nowrap; font: 400 min(1.65vw, 2.6vh)/1.2 var(--news); letter-spacing: .02em; }
 .recap .pog q { position: absolute; right: 5%; top: clamp(76px, 11vh, 120px); width: 44%; text-align: right; font: 400 clamp(22px, 4.4vh, 46px)/1 "Sedgwick Ave Display", var(--big); color: #fff;
   paint-order: stroke fill; -webkit-text-stroke: .14em var(--ink2); transform: rotate(-5deg); quotes: none; z-index: 1; }
-.recap .pog img { position: absolute; right: -6%; bottom: 0; height: 74%; max-width: 110%; object-fit: contain; object-position: bottom right; filter: drop-shadow(0 0 0 var(--ink2)) drop-shadow(10px 10px 0 rgba(0,0,0,.25)); animation: slideUp .7s .1s ease-out both; }
+.recap .pog img { position: absolute; right: 0; bottom: 0; height: 78%; max-width: 88%; object-fit: contain; object-position: bottom right; filter: drop-shadow(0 0 0 var(--ink2)) drop-shadow(10px 10px 0 rgba(0,0,0,.25)); animation: slideUp .7s .1s ease-out both; }
 @keyframes slideUp { from { opacity: 0; transform: translateY(40px); } }
 .recap .pog .who { position: absolute; right: 4%; bottom: clamp(14px, 4vh, 40px); text-align: right; display: grid; justify-items: end; gap: 6px; transform: rotate(-6deg); z-index: 1; }
 .recap .pog .who strong { font: 400 clamp(40px, 8vh, 92px)/.9 "Sedgwick Ave Display", var(--big); color: #fff; paint-order: stroke fill; -webkit-text-stroke: .12em var(--ink2); }
 .recap .pog .who span { background: var(--ink2); color: #fff; padding: 6px 12px 5px; font: 700 clamp(12px, 1.8vh, 17px)/1 var(--sign); } .recap .pog .who i { color: var(--c); font-style: normal; margin-left: 6px; }
+@media (min-width: 901px) and (max-height: 820px) {
+  .recap .paper { padding: 14px 2.5vw; }
+  .recap .mast .motto, .recap .tabs .next { display: none; }
+  .recap .head { font-size: min(11vh, calc(47vw / (var(--n) * .52))); }
+  .recap .plays li, .recap .awards > div { padding-block: 5px; }
+  .recap .tab { font-size: 12px; padding: 8px 12px; }
+  .recap .tab li { padding-block: 1px; }
+  .recap .acts button { padding-block: 10px; }
+}
 @media (max-width: 900px) {
   .recap { grid-template-columns: 1fr; grid-template-rows: 42vh 1fr; overflow: auto; } .recap .pog { grid-row: 1; margin: 0; clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%); }
+  .recap .pog .stat { left: 4%; }
+  .recap .pog .stat b { font-size: min(17vw, 11vh); }
+  .recap .pog .stat strong { font-size: min(6vw, 4vh); }
+  .recap .pog .stat span { font-size: min(3.5vw, 2vh); }
+  .recap .pog img { max-width: 74%; height: 90%; }
+  .recap .pog q { display: none; }
+  .recap .pog .who strong { font-size: min(9vw, 5vh); }
   .recap .paper { grid-row: 2; overflow: visible; } .recap .front { grid-template-columns: 1fr; } .recap .head { font-size: min(15vw, calc(88vw / (var(--n) * .52))); }
 }
 @media (prefers-reduced-motion: reduce) { .recap, .recap * { animation: none !important; } }
@@ -322,6 +343,7 @@ body.replay #cine .bar { transform: none; }
   </div>
   <div id="call" class="block" role="status"></div>
   <div id="count" class="block" role="status"></div>
+  <div id="tip" class="plate" role="status" hidden><span><b>Tip-off</b> · Tap <span id="tip-keys"></span> on <b>JUMP</b></span><strong hidden>JUMP!</strong><div></div></div>
   <div id="strip" class="plate"></div>
   <div id="sub" class="plate"></div>
   <div id="tags"></div>

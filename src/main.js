@@ -4,10 +4,10 @@ import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
 import { recap, portrait, wire } from './recap.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
-import { createGame, step, DT, INTRO, TIP_TIME, PARTY_TIME } from './sim.js';
+import { createGame, step, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
 import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
-import { guide, strip } from './guide.js';
+import { guide, strip, tipButtons } from './guide.js';
 import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 
 const $ = (q) => document.querySelector(q);
@@ -45,7 +45,7 @@ function drawMenu() {
   markRow();
 }
 let padsSeen = -1;
-function drawControls() { padsSeen = padCount(); const n = MODES[pick.mode][1].length; $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1); }); }
+function drawControls() { padsSeen = padCount(); const teams = MODES[pick.mode][1], n = teams.length; $('#tip-keys').innerHTML = tipButtons(teams); $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1); }); }
 function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
 
 function change(row, d, to) {
@@ -98,7 +98,7 @@ function startMatch() {
   });
   $('#tags').innerHTML = game.humans.map((_, i) => `<div class="tag" style="--m:${['#ffe23d', '#3df0ff'][i]}"><span></span></div>`).join('');
   meters = game.humans.map((_, i) => new Meter($('#tags'), ['#ffe23d', '#3df0ff'][i]));
-  $('#call').className = 'block'; $('#sub').classList.remove('on'); $('#count').className = 'block'; count = -1;
+  $('#call').className = 'block'; $('#sub').classList.remove('on'); $('#count').className = 'block'; $('#tip').hidden = true; count = -1;
   show('play');
   document.activeElement?.blur();
   bubble = null; intro = -1; callT = -9;
@@ -199,6 +199,7 @@ function onEvent(e) {
   const who = e.p?.def.name, crew = e.p && game.crews[e.p.team], human = e.p && game.humans.some((h) => h.pid === e.p.id);
   switch (e.type) {
     case 'tip': sfx('whistle'); break;
+    case 'tipWon': call(`${game.crews[e.team].name} · First ball`, 0.1, game.crews[e.team]); break;
     case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(line(e.type), 0, crew); burst(e.p, crew); break;
     case 'swish': sfx('chain'); if (e.pts === 2) call(line('deep'), 0, crew); break;
     case 'rim': sfx('rim'); break;
@@ -248,9 +249,21 @@ function chatter(dt) {
     const u = game.phaseT, i = u < INTRO / 2 ? 0 : u < INTRO ? 1 : 2, n = i < 2 ? -1 : 3 - Math.floor((u - INTRO) / (TIP_TIME - INTRO) * 3);
     if (i !== intro) { intro = i; if (i < 2) { call(game.crews[i].name, 0, game.crews[i]); bubble = null; say(game.players[i * 3 + 1], 'talk'); } else { $('#call').classList.remove('on'); bubble = null; } }
     if (n !== count && n > 0) { count = n; tick(n); sfx('count'); }
+    if (i === 2) {
+      const open = u >= TIP_OPEN && u <= TIP_CLOSE, teams = [...new Set(game.humans.map((h) => h.team))];
+      const early = teams.filter((t) => game.tipPress[t] != null && game.tipPress[t] < TIP_OPEN);
+      const locked = early.length === teams.length, tip = $('#tip');
+      if (open && count > 0) { count = 0; sfx('go'); }
+      tip.hidden = u > TIP_CLOSE && !early.length;
+      tip.classList.toggle('live', open && !locked);
+      tip.querySelector('span').hidden = u >= TIP_OPEN || locked;
+      tip.querySelector('strong').hidden = !open || locked;
+      const feedback = tip.querySelector('div'), message = early.length ? (teams.length > 1 ? early.map((t) => 'P' + (t + 1)).join(' + ') + ' · ' : '') + 'Too early!' : '';
+      if (feedback.textContent !== message) feedback.textContent = message;
+    }
     return;
   }
-  if (count > 0) { count = -1; tick('Go!'); sfx('go'); }
+  if (count >= 0) { count = -1; $('#tip').hidden = true; }
   intro = -1; chatT -= dt;
   if (chatT < 0 && game.phase === 'play') { chatT = 7 + Math.random() * 7; say(game.players[Math.floor(Math.random() * 6)], 'talk'); }
 }
@@ -400,7 +413,7 @@ function frame(now) {
   }
   if (cine) stage.update(cine.v, paused ? 0 : cine.dt, cine.alpha, 'replay', null);
   else stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
-  $('#strip').classList.toggle('on', screen === 'play' && !paused && game.time < TIP_TIME + 3);
+  $('#strip').classList.toggle('on', screen === 'play' && !paused && game.time < TIP_TIME + 3 && (game.phase !== 'tip' || game.phaseT < INTRO));
   if (screen === 'play' && !cine) { drawHud(); drawBubble(); chatter(dt); }
   setHype(paused || screen === 'menu' ? 0.1 : stage.hype);
 }

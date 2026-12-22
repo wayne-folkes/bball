@@ -63,3 +63,25 @@ test('big windows are drawn at a pixel count the graphics card can keep up with'
   for (const [w, h] of [[2560, 1440], [3008, 1692], [3840, 2160]]) { const r = sharpness(w, h, 2); assert.ok(w * h * r * r < 3.7e6, `${w}x${h}`); }
   assert.equal(sharpness(1280, 720, 2), 1.75); assert.equal(sharpness(1440, 820, 1), 1); assert.equal(sharpness(1440, 820, 2, 0.1), 0.6);
 });
+
+test('postgame portraits keep every upper-body outline and raised hand inside the picture', async () => {
+  const { Baller } = await import('../src/players.js');
+  const { victoryCamera } = await import('../src/recap.js');
+  const { Vector3 } = await import('three');
+  const v = new Vector3();
+  for (const { d, c } of everyone) {
+    const b = new Baller(d, c, ['cool'], true);
+    const cam = victoryCamera(b);
+    cam.updateMatrixWorld();
+    for (const mesh of b.root.children.filter((obj) => obj.isSkinnedMesh)) {
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+        if (v.y < b.root.scale.y) continue;
+        v.project(cam);
+        if (!(Math.abs(v.x) < 0.97 && v.y < 0.97 && v.y > -1 && Math.abs(v.z) < 1))
+          assert.fail(`${d.name} clipped at ${v.toArray()}`);
+      }
+    }
+    b.dispose(); b.free();
+  }
+});

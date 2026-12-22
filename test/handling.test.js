@@ -124,3 +124,24 @@ test('shoulders follow the arms through whole games without flipping over', () =
   const b = bones(CREWS[0].players[0]); b.b.lSh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2); b.b.lSd.updateMatrix();
   const half = far(b.b.lSd.quaternion, new THREE.Quaternion()); assert.ok(Math.abs(half - Math.PI / 4) < 0.05, `an arm straight out turns it half as far, not ${half.toFixed(3)}`);
 });
+
+test('loose edges lag the selector pose, settle at rest and reset on a dropped frame', async () => {
+  const { fabric } = await import('../src/fabric.js');
+  const def = CREWS[1].players[2];
+  for (const hz of [30, 60, 120]) {
+    const { b } = bones(def), update = fabric(b, def);
+    update(1 / hz);
+    b.body.position.x += 0.12;
+    b.lHip.rotation.x = -0.45;
+    b.rSh.rotation.x = 0.8;
+    for (let i = 0; i < hz / 15; i++) update(1 / hz);
+    assert.ok(b.hem.position.x < -0.01 && b.hem.position.x > -0.04);
+    assert.ok(b.lShort.rotation.x > 0.01 && b.rCuff.rotation.x < -0.01);
+    assert.equal(Math.abs(b.rShort.rotation.x), 0);
+    for (let i = 0; i < hz * 2; i++) update(1 / hz);
+    assert.ok(Math.abs(b.hem.position.x) < 1e-5);
+    b.body.position.x -= 0.12;
+    update(0.5);
+    assert.equal(b.hem.position.length(), 0);
+  }
+});

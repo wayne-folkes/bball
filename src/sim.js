@@ -6,6 +6,7 @@ export const DT = 1 / 60;
 export const HL = 13, HW = 7;             // half length / half width of the painted court
 export const HOOP_X = 11.7, RIM_Y = 3.05;
 export const INTRO = 2.6, TIP_TIME = INTRO + 2.4;       // crews get introduced, 3-2-1, then the ball goes up
+export const TIP_OPEN = TIP_TIME + 0.12, TIP_CLOSE = TIP_TIME + 0.48;
 export const SIZE = 1.16;                    // players are drawn this much larger than life
 export const ARC = 6.2;                   // beyond this a bucket is worth 2
 export const TARGET = 21;
@@ -44,7 +45,7 @@ function rng(seed) {
 
 // humanTeams: one entry per human player, e.g. [] = attract mode, [0] = 1P, [0, 1] = versus, [0, 0] = co-op.
 export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() * 1e9) | 0) {
-  const spots = [[-1, 0.2], [-5.1, 0], [-3.4, 0.5]];
+  const spots = [[-0.51, 0.2], [-5.1, 0], [-3.4, 0.5]];
   const players = [];
   [crewA, crewB].forEach((crew, team) => crew.players.forEach((def, i) => {
     // The tallest player takes the tip.
@@ -66,7 +67,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
     })),
     ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, tried: new Set() },
     score: [0, 0], style: [0, 0], party: [0, 0], tricks: 0,
-    phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
+    tipPress: [null, null], phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
   };
 }
 
@@ -92,18 +93,21 @@ export function step(g, inputs = []) {
   for (const o of [...g.players, g.ball]) { o.px = o.x; o.py = o.y; o.pz = o.z; }
 
   if (g.phase === 'tip' && g.phaseT < INTRO) for (const p of g.players) p.face = Math.sign(p.x) * 0.25;      // face the camera
-  if (g.phase === 'tip' && g.phaseT > TIP_TIME) {
-    g.phase = 'play';
-    loose(g, 0, 2, 0, (g.rand() - 0.5) * 0.8, 7.6, 0);
-    emit(g, 'tip');
-  }
   for (const team of [0, 1]) if (g.party[team] > 0) {
     g.party[team] -= DT;
     if (g.party[team] <= 0) { g.party[team] = 0; emit(g, 'partyEnd', { team }); }
   }
 
   if (g.phase === 'tip' && g.phaseT > 0.4 && g.phaseT < INTRO && g.humans.some((h, i) => inputs[i]?.shoot && !h.was)) g.phaseT = INTRO;      // seen it: straight to the countdown
-  g.humans.forEach((h, i) => { h.was = !!inputs[i]?.shoot; });
+  if (g.phase === 'tip') {
+    for (const p of g.players) updatePlayer(g, p);
+    if (g.phaseT >= TIP_TIME) jumpBall(g, inputs);
+    g.humans.forEach((h, i) => {
+      h.was = !!inputs[i]?.shoot;
+      h.prev = inputs[i] || NO_INPUT; // don't turn a held jump into a shot on the catch
+    });
+    return;
+  }
 
   gatherInput(g, inputs);
   // A teammate can arm a shot on the same tick, regardless of roster order.
@@ -118,11 +122,52 @@ export function step(g, inputs = []) {
   updateBall(g);
 }
 
+// The first fresh tap on JUMP wins. Each crew gets one attempt, including in co-op.
+// Keep the toss and tap-back out of loose-ball pickup and rebound accounting.
+function jumpBall(g, inputs) {
+  const t = g.phaseT, b = g.ball, contact = TIP_TIME + 0.67, catchAt = contact + 0.45;
+  if (!g.tipCPU) {
+    emit(g, 'tip');
+    g.tipCPU = [0, 1].map(team => g.humans.some(h => h.team === team)
+      ? Infinity : TIP_OPEN + 0.2 + g.rand() * 0.13);
+  }
+  for (const team of [0, 1]) {
+    const tapped = g.humans.some((h, i) => h.team === team && inputs[i]?.shoot && !h.was);
+    if (g.tipPress[team] == null && t <= TIP_CLOSE && (tapped || t >= g.tipCPU[team])) {
+      g.tipPress[team] = t;
+      const p = g.players[team * 3 + 2];
+      setState(p, 'jump');
+      p.vy = t < TIP_OPEN ? 4.1 : 5.6;
+      emit(g, 'jump', { p });
+    }
+  }
+  if (t < contact) {
+    const u = (t - TIP_TIME) / (contact - TIP_TIME);
+    b.y = 1.4 + 2.24 * u * (2 - u);
+    return;
+  }
+  if (g.tipWinner == null) {
+    const [a, c] = g.tipPress.map(v => v == null ? TIP_CLOSE + DT : v >= TIP_OPEN ? v : Infinity);
+    g.tipWinner = a === c ? (g.rand() < 0.5 ? 0 : 1) : a < c ? 0 : 1;
+  }
+  // If both miss the cue, the center collects the falling ball instead of a phantom tap.
+  const missed = !(g.tipPress[g.tipWinner] >= TIP_OPEN);
+  const receiver = g.players[g.tipWinner * 3 + (missed ? 2 : 1)];
+  const u = Math.min(1, (t - contact) / (missed ? 0.68 : catchAt - contact));
+  b.x = receiver.x * u; b.z = receiver.z * u;
+  b.y = missed ? 3.64 - 2.24 * u * u : 3.64 - 2.24 * u + 1.6 * u * (1 - u);
+  if (u >= 1) {
+    g.phase = 'play'; g.phaseT = 0; g.possT = 0; g.protect = 0.8;
+    setHolder(g, receiver);
+    emit(g, 'tipWon', { team: receiver.team, p: receiver });
+  }
+}
+
 function gatherInput(g, inputs) {
   for (const p of g.players) {
     const h = humanOf(g, p);
     const prev = h ? h.prev : p.inp;
-    const cur = g.phase === 'tip' || g.phase === 'over' ? NO_INPUT
+    const cur = g.phase === 'over' ? NO_INPUT
       : h ? inputs[g.humans.indexOf(h)] || NO_INPUT : think(g, p);
     p.press = {};
     for (const k of ['shoot', 'pass', 'trick', 'special']) p.press[k] = cur[k] && !prev[k];

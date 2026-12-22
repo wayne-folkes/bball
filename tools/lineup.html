@@ -10,6 +10,7 @@ import { Baller } from '../src/players.js';
 import { rimLight } from '../src/body.js';
 import { arms } from '../src/poses.js';
 import { TRICK_T } from '../src/sim.js';
+import { fabric } from '../src/fabric.js';
 import { show } from '../src/showcase.js';
 const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
@@ -27,7 +28,14 @@ list.forEach(([d, crew], i) => {
   p.px = p.x; b.update(p, g, 0.016, 1, 1); const A = q.get('arms')?.split(',').map(Number); if (q.get('pose') === 'guard') for (let k = 0; k < 40; k++) b.update(p, g, 0.03, 1 + k * 0.03, 1);
   else for (let k = 0; k < 40; k++) b.apply({ ...b.target(p, g, 1), ...(A ? arms(A) : {}) }, 0.05);
   if (q.has('show') && !q.has('move')) {
-    const c = crew.players.indexOf(d), at = times ? times[i] : +q.get('show'), ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshLambertMaterial({ color: '#e8751a' })), P = show(b, c, at, ball.position);
+    const c = crew.players.indexOf(d), at = times ? times[i] : +q.get('show'), ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshLambertMaterial({ color: '#e8751a' }));
+    const drape = fabric(b.b, d);
+    for (let i = 30; i > 0; i--) {
+      show(b, c, Math.max(0, at - i / 60), ball.position);
+      drape(1 / 60);
+    }
+    const P = show(b, c, at, ball.position);
+    drape(1 / 60);
     // Faces share one material per player, so give each copy its own.
     const skin = b.root.children.find((o) => o.isSkinnedMesh); skin.material = [...b.parts.mats]; const m = skin.material[2] = b.parts.mats[2].clone(); m.map = b.parts.face(P.face); m.onBeforeCompile = b.parts.mats[2].onBeforeCompile; m.customProgramCacheKey = b.parts.mats[2].customProgramCacheKey;
     ball.scale.setScalar(1 / b.root.scale.y); b.root.add(ball);

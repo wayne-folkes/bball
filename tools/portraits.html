@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Postgame portraits</title>
+<style>
+body { margin:0; background:#181622; display:grid; grid-template-columns:repeat(5,1fr) }
+img { display:block; width:100%; height:calc(100vh / 3); object-fit:contain; object-position:bottom }
+body.single { display:block } .single img { height:100vh }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
+<body>
+<script type="module">
+import { CREWS } from '../src/teams.js';
+import { portrait } from '../src/recap.js';
+const only = new URLSearchParams(location.search).get('only');
+if (only) document.body.className = 'single';
+for (const crew of CREWS) for (const def of crew.players) {
+  if (only && only !== def.name) continue;
+  const img = new Image();
+  img.alt = def.name;
+  img.style.background = crew.main;
+  img.src = portrait(def, crew);
+  document.body.append(img);
+  await img.decode();
+}
+</script>
