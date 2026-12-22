@@ -5,7 +5,8 @@ import { think } from './ai.js';
 export const DT = 1 / 60;
 export const HL = 13, HW = 7;             // half length / half width of the painted court
 export const HOOP_X = 11.7, RIM_Y = 3.05;
-export const TIP_TIME = 3.6;                 // crews get introduced, then the ball goes up
+export const INTRO = 2.6, TIP_TIME = INTRO + 2.4;       // crews get introduced, 3-2-1, then the ball goes up
+export const SIZE = 1.16;                    // players are drawn this much larger than life
 export const ARC = 6.2;                   // beyond this a bucket is worth 2
 export const TARGET = 21;
 const GRAV = 15;                          // players: snappy hops
@@ -14,6 +15,7 @@ const JUMP_V = 6.3;
 export const SHOT_IDEAL = 0.36;           // seconds after take-off that is a perfect release
 export const SHOT_MAX = 0.66;
 const PARTY_TIME = 12;
+export const TRICK_T = 0.5;
 
 export const NO_INPUT = { x: 0, z: 0, shoot: false, pass: false, trick: false, turbo: false, special: false };
 
@@ -80,7 +82,7 @@ export function step(g, inputs = []) {
   g.protect = Math.max(0, g.protect - DT);
   for (const o of [...g.players, g.ball]) { o.px = o.x; o.py = o.y; o.pz = o.z; }
 
-  if (g.phase === 'tip' && g.phaseT < 3) for (const p of g.players) p.face = Math.sign(p.x) * 0.25;      // face the camera
+  if (g.phase === 'tip' && g.phaseT < INTRO) for (const p of g.players) p.face = Math.sign(p.x) * 0.25;      // face the camera
   if (g.phase === 'tip' && g.phaseT > TIP_TIME) {
     g.phase = 'play';
     loose(g, 0, 2, 0, (g.rand() - 0.5) * 0.8, 7.6, 0);
@@ -90,6 +92,9 @@ export function step(g, inputs = []) {
     g.party[team] -= DT;
     if (g.party[team] <= 0) { g.party[team] = 0; emit(g, 'partyEnd', { team }); }
   }
+
+  if (g.phase === 'tip' && g.phaseT > 0.4 && g.phaseT < INTRO && g.humans.some((h, i) => inputs[i]?.shoot && !h.was)) g.phaseT = INTRO;      // seen it: straight to the countdown
+  g.humans.forEach((h, i) => { h.was = !!inputs[i]?.shoot; });
 
   gatherInput(g, inputs);
   for (const p of g.players) updatePlayer(g, p);
@@ -128,8 +133,8 @@ function switchDefender(g, p) {
 
 // ---------------------------------------------------------------- players
 export function maxSpeed(g, p, turbo) {
-  let v = 4.5 + p.def.spd * 0.17;
-  if (turbo) v *= 1.38;
+  let v = 5.5 + p.def.spd * 0.2;
+  if (turbo) v *= 1.42;
   if (g.ball.holder === p) v *= 0.94;
   if (p.fire) v *= 1.06;
   return v;
@@ -159,7 +164,7 @@ function updatePlayer(g, p) {
       if (!p.done && p.t > 0.09) { p.done = true; tryStrip(g, p); }
       if (p.state === 'steal' && p.t > 0.42) setState(p, 'run');
       break;
-    case 'trick': if (p.t > 0.42) setState(p, 'run'); break;
+    case 'trick': if (p.t > TRICK_T) setState(p, 'run'); break;
     case 'stumble': if (p.t > 0.95) setState(p, 'run'); break;
     case 'down': if (p.t > 1.25) setState(p, 'run'); break;
   }
@@ -200,7 +205,7 @@ function move(g, p) {
   let { x, z } = p.inp;
   const len = Math.hypot(x, z);
   if (len > 1) { x /= len; z /= len; }
-  let speed = maxSpeed(g, p, p.sprint), accel = 34;
+  let speed = maxSpeed(g, p, p.sprint), accel = 46;
   if (p.state === 'jump' || p.state === 'shoot') { speed *= 0.6; accel = 6; }
   else if (p.state === 'trick') accel = 5;
   else if (p.state === 'steal') { speed *= 0.5; accel = 16; }
@@ -258,7 +263,7 @@ function startShot(g, p) {
 
 function startDunk(g, p, oop) {
   const hx = hoopX(p.team), d = Math.max(hoopDist(p), 0.01);
-  const T = 0.5 + d * 0.075;
+  const T = 0.44 + d * 0.066;
   // Finish on the court side of the rim, whatever angle the drive came from.
   let nx = (p.x - hx) / d, nz = p.z / d;
   if (nx * Math.sign(hx) > -0.35) { nx = -Math.sign(hx) * 0.35; nz = Math.sign(nz || 1) * 0.94; }
@@ -277,7 +282,7 @@ function updateDunk(g, p) {
   const hx = hoopX(p.team), has = g.ball.holder === p;
   face(p, hx, 0);
   if (!p.slammed) {
-    const top = RIM_Y + 0.12 - p.def.h * 1.2;
+    const top = RIM_Y + 0.12 - p.def.h * 1.2 * SIZE;
     p.x = p.from.x + (p.to.x - p.from.x) * s;
     p.z = p.from.z + (p.to.z - p.from.z) * s;
     p.y = Math.max(0, top * s + 4 * p.lift * s * (1 - s));
@@ -382,9 +387,9 @@ function startPass(g, p) {
   b.tried.clear();
   if (lob) {
     startDunk(g, q, true);
-    const T = q.wait + q.T * 0.74, s = 0.74, hy = RIM_Y + 0.12 - q.def.h * 1.2;
+    const T = q.wait + q.T * 0.74, s = 0.74, hy = RIM_Y + 0.12 - q.def.h * 1.2 * SIZE;
     const cx = q.from.x + (q.to.x - q.from.x) * s, cz = q.from.z + (q.to.z - q.from.z) * s;
-    const cy = hy * s + 4 * q.lift * s * (1 - s) + q.def.h * 1.25;
+    const cy = hy * s + 4 * q.lift * s * (1 - s) + q.def.h * 1.25 * SIZE;
     Object.assign(b, { mode: 'lob', T, vx: (cx - b.x) / T, vz: (cz - b.z) / T, vy: (cy - b.y + 0.5 * BALL_G * T * T) / T });
   }
   emit(g, lob ? 'lob' : 'pass', { p, to: q });
@@ -397,7 +402,7 @@ const TRICKS = ['Crossover', 'Spin cycle', 'Behind the back', 'Between the legs'
 function startTrick(g, p) {
   const len = Math.hypot(p.inp.x, p.inp.z), kind = Math.floor(g.rand() * TRICKS.length);
   const near = g.players.filter((q) => q.team !== p.team && dist(p, q) < 2.6);
-  setState(p, 'trick', { kind });
+  setState(p, 'trick', { kind, trickN: (p.trickN || 0) + 1 });
   g.tricks++;                 // per possession: each extra move buys less
   // Two moves is a move; more than that, or doing it gassed, and the ball gets away from you.
   if (g.rand() < Math.max(0, g.tricks - 2) * 0.22 + (p.turbo < 0.12 && !p.fire ? 0.25 : 0)) {
@@ -465,6 +470,7 @@ function loose(g, x, y, z, vx, vy, vz, notFor = null) {
 
 function setHolder(g, p) {
   const b = g.ball;
+  if (b.mode === 'pass' || b.mode === 'lob') emit(g, 'catch', { p });
   if (g.offense !== p.team || b.mode === 'loose') { g.possT = 0; g.tricks = 0; }
   Object.assign(b, { holder: p, mode: 'held', t: 0 });
   g.offense = p.team;

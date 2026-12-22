@@ -1,0 +1,38 @@
+// The controls, drawn: a gamepad with its buttons labelled, a key table, and the strip shown before tip-off.
+import { MOVES, COMBOS, padFaces, padCount } from './input.js';
+
+const TONE = { A: '#3ddc6a', B: '#ff4b45', X: '#3fa2ff', Y: '#ffd91f' }, by = Object.fromEntries(MOVES.map((m) => [m.id, m]));
+const chip = (id, col, pad) => { const m = by[id]; if (!pad) return `<kbd>${m.keys[col]}</kbd>`; const f = padFaces(); return TONE[m.pad] ? `<i class="pb" style="--b:${TONE[m.pad]}">${f[m.pad] || m.pad}</i>` : `<i class="pb wide">${f[m.pad] || (m.pad === 'L' ? 'Stick' : m.pad)}</i>`; };
+
+function padArt() {
+  const f = padFaces(), n = (k) => f[k] || k;
+  const face = (x, y, k) => `<circle cx="${x}" cy="${y}" r="17" fill="${TONE[k]}" stroke="#0d0d14" stroke-width="3"/><text x="${x}" y="${y + 7}" class="k">${n(k)}</text>`;
+  // side: which way the label hangs. Lines run from the button to its words.
+  const note = (x, y, tx, ty, side, on, off) => `<path d="M${x} ${y}L${tx} ${ty}" class="wire"/><text x="${tx + (side > 0 ? 8 : -8)}" y="${ty + (off ? -1 : 6)}" text-anchor="${side > 0 ? 'start' : 'end'}" class="on">${on}</text>${off ? `<text x="${tx + (side > 0 ? 8 : -8)}" y="${ty + 18}" text-anchor="${side > 0 ? 'start' : 'end'}" class="off">${off}</text>` : ''}`;
+  return `<svg viewBox="60 14 720 296" role="img" aria-label="Gamepad controls">
+    <g fill="#3a3a4a" stroke="#fff" stroke-width="4" stroke-linejoin="round"><rect x="232" y="26" width="78" height="40" rx="14"/><rect x="450" y="26" width="78" height="40" rx="14"/>
+    <path fill="#23232f" d="M262 60C300 48 330 58 345 66H415C430 58 460 48 498 60C545 76 575 190 566 252C560 292 520 300 492 262C476 240 462 226 440 226H320C298 226 284 240 268 262C240 300 200 292 194 252C185 190 215 76 262 60Z"/></g>
+    <text x="271" y="52" class="t">${n('LT')}</text><text x="489" y="52" class="t">${n('RT')}</text>
+    <circle cx="272" cy="124" r="31" fill="#0d0d14" stroke="#fff" stroke-width="4"/><circle cx="272" cy="124" r="17" fill="#8b8b9c"/>
+    <path d="M318 168h18v16h16v18h-16v16h-18v-16h-16v-18h16z" fill="#8b8b9c"/><circle cx="430" cy="190" r="22" fill="#0d0d14" stroke="#66667a" stroke-width="3"/>
+    <rect x="394" y="96" width="26" height="13" rx="6" fill="#8b8b9c"/>
+    ${face(492, 88, 'Y')}${face(460, 121, 'X')}${face(524, 121, 'B')}${face(492, 154, 'A')}
+    ${note(528, 42, 592, 36, 1, 'Turbo', 'either trigger')}${note(509, 88, 592, 88, 1, 'Block Party', 'when the meter is full')}${note(541, 124, 592, 142, 1, 'Trick move', 'defense: steal')}${note(505, 166, 592, 200, 1, 'Pass', 'defense: switch player')}
+    ${note(241, 124, 168, 112, -1, 'Move', 'stick or d-pad')}${note(407, 95, 168, 40, -1, 'Pause')}
+    <path d="M460 139V268H592" class="wire"/><text x="600" y="267" class="on">Shoot, dunk</text><text x="600" y="286" class="off">defense: jump, block</text></svg>`;
+}
+
+const table = (duo) => `<table class="ctl"><tr><th>${duo ? 'P1' : 'Key'}</th>${duo ? '<th>P2</th>' : ''}<th>With the ball</th><th>On defense</th></tr>${MOVES.map((m) => `<tr><td>${chip(m.id, duo ? 1 : 0)}</td>${duo ? `<td>${chip(m.id, 2)}</td>` : ''}<td>${m.on}</td><td>${m.off}</td></tr>`).join('')}</table>`;
+const combos = (col, pad) => COMBOS.map(([a, b, what]) => `<span>${chip(a, col, pad)}<em>+</em>${chip(b, col, pad)}${what}</span>`).join('');
+
+export const guide = (duo) => `<div class="cols"><div><h3>Gamepad</h3>${padArt()}<div class="combo">${combos(0, true)}</div></div><div><h3>Keyboard</h3>${table(duo)}<div class="combo">${combos(duo ? 1 : 0, false)}</div></div></div>
+  <p>Hold shoot to jump, let go at the top. The green zone on the bar above your player is the sweet spot.</p>`;
+
+// One line per human, in whichever device they're holding.
+export function strip(humans) {
+  const n = padCount();
+  return Array.from({ length: humans }, (_, i) => {
+    const pad = humans === 1 ? n > 0 : n > 1 || (n === 1 && i === 1), col = humans === 1 ? 0 : i + 1;
+    return `<div>${humans > 1 ? `<b>P${i + 1}</b>` : ''}${['move', 'shoot', 'pass', 'trick', 'turbo'].map((id) => `<span>${chip(id, col, pad)}${{ shoot: 'Shoot / block', pass: 'Pass / switch', trick: 'Trick / steal' }[id] || by[id].on}</span>`).join('')}</div>`;
+  }).join('');
+}

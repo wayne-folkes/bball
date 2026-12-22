@@ -2,9 +2,10 @@
 import { Stage } from './stage.js';
 import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
-import { createGame, step, DT, SHOT_IDEAL, SHOT_MAX } from './sim.js';
-import { watchKeys, clearTaps, readHumans, padNav, HELP } from './input.js';
-import { startAudio, sfx, setBpm, setHype, setMuted, setMusicLevel } from './audio.js';
+import { createGame, step, DT, INTRO, TIP_TIME, SHOT_IDEAL, SHOT_MAX } from './sim.js';
+import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
+import { guide, strip } from './guide.js';
+import { startAudio, sfx, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
@@ -18,14 +19,6 @@ const crewBullet = (c) => bullet(c.letter, c.main);
 // ---------------------------------------------------------------- menu
 const STATS = [['Run', 'spd'], ['Shot', 'sht'], ['Dunk', 'dnk'], ['Stop', 'def']];
 
-function helpTable() {
-  const duo = pick.mode > 0, rows = HELP[duo ? 'duo' : 'solo'];
-  return `<table>${duo ? '<tr><th></th><th>P1</th><th>P2</th></tr>' : ''}${rows.map((r) => `<tr>${r.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>
-    <p>Let go of shoot at the top of the jump. Turbo at the rim dunks, turbo and pass throws the lob, turbo and steal is a shove.</p>
-    <p>Gamepad: X shoot, A pass, B trick, Y Block Party, triggers turbo.</p>`;
-}
-const hints = (col, who) => `<div>${who ? `<b>${who}</b>` : ''}${HELP[col ? 'duo' : 'solo'].map((r) => `<span><kbd>${r[col || 1]}</kbd>${r[0]}</span>`).join('')}</div>`;
-
 function drawMenu() {
   const crew = CREWS[pick.crew], rival = CREWS[pick.rival], p2 = pick.mode === 1, court = COURTS[pick.court];
   const head = (row, c, label) => {
@@ -38,10 +31,11 @@ function drawMenu() {
   $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
   $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><i></i><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div></button>`).join('');
   $('#where').textContent = court.name;
-  $('#keys').innerHTML = pick.mode ? hints(1, 'P1') + hints(2, 'P2') : hints(0);
-  $('#phelp').innerHTML = helpTable();
+  drawControls();
   markRow();
 }
+let padsSeen = -1;
+function drawControls() { padsSeen = padCount(); const n = MODES[pick.mode][1].length; $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1); }); }
 function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
 
 function change(row, d, to) {
@@ -60,7 +54,7 @@ function change(row, d, to) {
 
 function attract(reactTo) {          // both crews line up on the court you picked
   stage.setCourt(pick.court);
-  setBpm(COURTS[pick.court].bpm);
+  setTrack(COURTS[pick.court].track);
   newGame([], true);
   if (reactTo) game.players.forEach((p) => { if ((p.team === 0) === (reactTo === 'crew')) stage.ballers[p.id].react('hype', 0.9 + p.idx * 0.25); });
 }
@@ -76,7 +70,7 @@ function show(name) {
   document.body.dataset.screen = name;
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
-  $('#mute').hidden = name === 'play';
+  $('#mute').hidden = $('#howto').hidden = name === 'play'; $('#how').hidden = true;
   setMusicLevel(name === 'play' ? 0.24 : 0.34);
 }
 
@@ -89,16 +83,18 @@ function startMatch() {
     el.innerHTML = (t ? parts.reverse() : parts).join('') + '<div class="mtr"><i></i></div>';
   });
   $('#tags').innerHTML = game.humans.map((_, i) => `<div class="tag" style="--m:${['#ffe23d', '#3df0ff'][i]}"><div class="shot" hidden><u style="left:${(SHOT_IDEAL - 0.075) / SHOT_MAX * 100}%;width:${0.15 / SHOT_MAX * 100}%"></u><i></i></div><span></span></div>`).join('');
-  $('#call').className = 'block'; $('#sub').classList.remove('on');
+  $('#call').className = 'block'; $('#sub').classList.remove('on'); $('#count').className = 'block'; count = -1;
   show('play');
   document.activeElement?.blur();
   bubble = null; intro = -1; callT = -9;
 }
 function toMenu() { show('menu'); attract(); drawMenu(); }
 function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
-const act = { resume: () => setPause(false), rematch: startMatch, menu: toMenu };
+function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
+const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: startMatch, menu: toMenu };
 
 function nav(k) {
+  if (!$('#how').hidden) { if (k !== 'up' && k !== 'down' && k !== 'left' && k !== 'right') showHow(false); return; }
   if (screen === 'play' && !paused) { if (k === 'pause') setPause(true); return; }
   if (screen === 'menu') {
     if (k === 'up' || k === 'down') { pick.row = (pick.row + (k === 'up' ? -1 : 1) + ROWS.length) % ROWS.length; sfx('move'); markRow(); }
@@ -174,6 +170,8 @@ function sub(text) { const el = $('#sub'); el.textContent = text; el.classList.a
 function onEvent(e) {
   stage.onEvent(e, game);
   if (screen !== 'play') return;
+  if (e.type === 'score') sfx(e.pts > 1 || e.swing || e.p.state === 'dunk' ? 'roar' : 'cheer');
+  if (e.type === 'rim' || e.type === 'steal') sfx('ooh');
   if (e.type === 'dunk' || e.type === 'oop') say(e.p, 'dunk', 0.8);
   if (e.type === 'block') say(e.p, 'block', 0.75);
   if (e.type === 'steal') say(e.p, 'steal', 0.6);
@@ -191,6 +189,7 @@ function onEvent(e) {
     case 'shove': sfx('thud'); call(line('shove'), 1, crew); break;
     case 'bounce': sfx('bounce'); break;
     case 'pass': case 'lob': sfx('pass'); break;
+    case 'catch': sfx('catch'); break;
     case 'swipe': sfx('swipe'); break;
     case 'fumble': sfx('squeak'); call(line('fumble'), 1, crew); break;
     case 'jump': case 'land': if (Math.random() < 0.3) sfx('squeak'); break;
@@ -209,15 +208,18 @@ function onEvent(e) {
   }
 }
 
+function tick(text) { const el = $('#count'); el.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 // Introductions during the tip, then the odd bit of chat while the ball is in play.
-let chatT = 6, intro = -1;
+let chatT = 6, intro = -1, count = -1;
 function chatter(dt) {
   if (paused) return;
   if (game.phase === 'tip') {
-    const i = game.phaseT < 1.5 ? 0 : game.phaseT < 3 ? 1 : 2;
-    if (i !== intro) { intro = i; if (i < 2) { call(game.crews[i].name, 0, game.crews[i]); bubble = null; say(game.players[i * 3 + 1], 'talk'); } else call(COURTS[pick.court].station); }
+    const u = game.phaseT, i = u < INTRO / 2 ? 0 : u < INTRO ? 1 : 2, n = i < 2 ? -1 : 3 - Math.floor((u - INTRO) / (TIP_TIME - INTRO) * 3);
+    if (i !== intro) { intro = i; if (i < 2) { call(game.crews[i].name, 0, game.crews[i]); bubble = null; say(game.players[i * 3 + 1], 'talk'); } else { $('#call').classList.remove('on'); bubble = null; } }
+    if (n !== count && n > 0) { count = n; tick(n); sfx('count'); }
     return;
   }
+  if (count > 0) { count = -1; tick('Go!'); sfx('go'); }
   intro = -1; chatT -= dt;
   if (chatT < 0 && game.phase === 'play') { chatT = 7 + Math.random() * 7; say(game.players[Math.floor(Math.random() * 6)], 'talk'); }
 }
@@ -265,6 +267,7 @@ function frame(now) {
   const real = (now - last) / 1000 || 0, dt = Math.min(0.05, real); last = now;
   stage.tune(real);
   padNav(nav);
+  if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } drawControls(); }
   if (screen === 'menu') placeCards();
   else if (!paused) {
     slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
@@ -283,6 +286,7 @@ function frame(now) {
     }
   }
   stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
+  $('#strip').classList.toggle('on', screen === 'play' && !paused && game.time < TIP_TIME + 3);
   if (screen === 'play') { drawHud(); drawBubble(); chatter(dt); }
   setHype(paused || screen === 'menu' ? 0.1 : stage.hype);
 }

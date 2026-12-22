@@ -100,8 +100,8 @@ function torso(m, d) {
   const pecs = (k) => (a) => 1 + k * (bump(a, 0.55, 0.5) + bump(a, -0.55, 0.5)) - 0.05 * bump(a, Math.PI, 0.35);
   const gut = (k) => (a) => 1 + belly * k * bump(a, 0, 0.95);
   const R = [
-    [1.672, 0.058 * dp ** 0.6, 0.06, -0.012, 2], [1.64, 0.072 * dp, 0.07, -0.014, 2], [1.622, 0.122 * w, 0.082 * dp, -0.014, 2], [1.598, 0.18 * w, 0.094 * dp, -0.01, 2.2],
-    [1.545, 0.205 * w, 0.108 * dp, -0.004, 2.5], [1.47, 0.208 * w, 0.122 * dp, 0.004, 2.5, pecs(0.05 * mu)], [1.39, 0.198 * w * waist ** 0.4, 0.124 * dp, 0.006, 2.5, pecs(0.06 * mu)],
+    [1.672, 0.058 * dp ** 0.6, 0.06, -0.012, 2], [1.64, 0.072 * dp, 0.07, -0.014, 2], [1.622, 0.122 * w, 0.082 * dp, -0.014, 2], [1.598, 0.194 * w, 0.1 * dp, -0.01, 2.2],
+    [1.545, 0.224 * w, 0.118 * dp, -0.004, 2.5], [1.47, 0.226 * w, 0.134 * dp, 0.004, 2.5, pecs(0.07 * mu)], [1.39, 0.211 * w * waist ** 0.4, 0.133 * dp, 0.006, 2.5, pecs(0.08 * mu)],
     [1.29, 0.178 * w * waist, 0.114 * dp, 0.004, 2.4, gut(0.2)], [1.19, 0.162 * w * waist, 0.108 * dp, 0.002, 2.3, gut(0.42)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
     [1.01, 0.18 * w ** 0.7, 0.124 * dp, 0, 2.3, gut(0.3)], [0.925, 0.192 * w ** 0.7, 0.135 * dp, 0, 2.3, gut(0.2)], [0.93, 0.17 * w ** 0.7, 0.118 * dp, 0, 2.3],
   ];
@@ -112,8 +112,8 @@ function torso(m, d) {
 }
 
 function arm(m, d, s, crew) {
-  const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * (0.2 * d.body.w + 0.012), mu = d.body.m * (d.body.fem ? 0.9 : 1), gear = d.fit.gear, top = d.fit.top;
-  const [sh, el, wr, fi, ix] = ['Sh', 'El', 'Wr', 'Fi', 'Ix'].map((b) => side + b), k = Math.sqrt(mu);
+  const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * (0.214 * d.body.w + 0.016), mu = d.body.m * (d.body.fem ? 0.9 : 1), gear = d.fit.gear, top = d.fit.top;
+  const [sh, el, wr, fi, ix] = ['Sh', 'El', 'Wr', 'Fi', 'Ix'].map((b) => side + b), k = Math.sqrt(mu) * 1.16;
   const sleeve = gear.includes('sleeve' + S) ? crew.trim : null, wrist = gear.includes('wrist' + S) ? (crew.trim === '#17131f' ? crew.main : crew.trim) : null;
   const cloth = top === 'tee' || top === 'hoodie' ? crew.main : null, sail = top === 'sailor';
   const y = J.sh, bi = (a) => 1 + 0.16 * (mu - 0.6) * bump(a, 0, 0.7) + 0.1 * (mu - 0.6) * bump(a, Math.PI, 0.6);
@@ -137,7 +137,7 @@ function arm(m, d, s, crew) {
     for (let i = 0; i < 6; i++) m.tube([{ p: [x + s * 0.062, y + 0.045, -0.055 + i * 0.02], r: 0.007, c: '#f0c23a', b: sh }, { p: [x + s * 0.088, y - 0.02, -0.055 + i * 0.02], r: 0.007 , c: '#f0c23a', b: sh }], { seg: 6 });
   }
   // Hand: palm faces the thigh, fingers slightly spread, index on its own bone so it can point.
-  const glove = gear.includes('gloves') ? '#ffffff' : d.skin, h = 1.12 * (0.86 + d.body.m * 0.14), y0 = y - J.elbow - J.wrist, X = (v) => x + v * h;
+  const glove = gear.includes('gloves') ? '#ffffff' : d.skin, h = 1.3 * (0.86 + d.body.m * 0.14), y0 = y - J.elbow - J.wrist, X = (v) => x + v * h;
   m.loft([[0.012, 0.024, 0.026], [-0.02, 0.022, 0.034], [-0.055, 0.021, 0.043], [-0.085, 0.019, 0.044], [-0.102, 0.014, 0.04], [-0.108, 0.004, 0.02]].map(([o, rx, rz]) => ({ x, y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.6, c: glove, b: wr })), { seg: 14 });
   [[0.031, 0.082, ix], [0.0105, 0.092, fi], [-0.0105, 0.086, fi], [-0.031, 0.068, fi]].forEach(([z, len, b]) => {
     const t = (u, bendX) => [X(-s * bendX), y0 - (0.094 + len * u) * h, 0.002 + z * h * (1 + u * 0.18)];
@@ -147,7 +147,7 @@ function arm(m, d, s, crew) {
 }
 
 function leg(m, d, s, crew) {
-  const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * 0.098 * (0.75 + 0.25 * d.body.w), k = d.body.leg, gear = d.fit.gear, dp = 0.6 + d.body.m * 0.4;
+  const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * 0.098 * (0.75 + 0.25 * d.body.w), k = d.body.leg * 1.12, gear = d.fit.gear, dp = 0.6 + d.body.m * 0.4;
   const [hip, kn, an] = ['Hip', 'Kn', 'An'].map((b) => side + b), ky = J.hip - J.knee;
   const tight = gear.includes('leg' + S) ? crew.trim : null, pad = gear.includes('knee' + S) ? '#1b1b20' : null, sock = '#f7f5ef';
   const calf = (q) => (a) => 1 + q * bump(a, Math.PI + 0.3 * s, 0.75), quad = (a) => 1 + 0.1 * k * bump(a, 0.25 * s, 0.7);
@@ -163,7 +163,7 @@ function leg(m, d, s, crew) {
   m.loft([...legR.map(([y, rx, rz], i) => ({ x: x * 1.02, y, rx: rx * k ** 0.7, rz: rz * k ** 0.7, p: 2.3, f: i > 2 ? (a) => 1 + 0.035 * Math.sin(a * 5 + s) * (i - 2) / 3 : undefined, c: '#ffffff', b: ['body', hip, [0.45, 0.8, 1, 1, 1, 1][i]] })),
     { x: x * 1.02, y: hem + 0.02, rx: (hem < 0.3 ? 0.07 : 0.1) * k ** 0.7, rz: (hem < 0.3 ? 0.08 : 0.108) * k ** 0.7, c: '#777777', b: hip }], { seg: 24, mat: CLOTH, uv: (r, u) => [s > 0 ? 1 - u : u, Math.max(0.004, (r.y - 0.5) / (1.02 - 0.5) * 0.38)] });
   // High-top sneaker.
-  const sc = d.fit.shoe, dark = shade(sc, 0.55), f = 1.1 * k ** 0.35, A = J.hip - J.knee - J.ankle, Z = (z) => z * f, bx = x + s * 0.004;
+  const sc = d.fit.shoe, dark = shade(sc, 0.55), f = 1.16 * k ** 0.35, A = J.hip - J.knee - J.ankle, Z = (z) => z * f, bx = x + s * 0.004;
   m.loft([[0.2, 0.05, crew.main], [0.185, 0.054, crew.main], [0.16, 0.053, sc], [0.12, 0.054, sc], [0.08, 0.056, sc]].map(([y, r, c]) => ({ x, y, z: -0.008, rx: r * k ** 0.5, rz: (r + 0.004) * k ** 0.5, c, b: y > 0.15 ? [kn, an, 0.5] : an })), { seg: 16 });
   m.loft([[-0.092, 0.016, 0.02, 0.062], [-0.084, 0.04, 0.046, 0.07], [-0.05, 0.05, 0.062, 0.078], [0, 0.05, 0.07, 0.082], [0.045, 0.05, 0.058, 0.074], [0.09, 0.055, 0.044, 0.062], [0.135, 0.058, 0.036, 0.054], [0.16, 0.056, 0.032, 0.05], [0.192, 0.044, 0.025, 0.046], [0.21, 0.018, 0.012, 0.042]]
     .map(([z, rx, ry, y], i) => ({ x: bx, y: y + A - 0.08, z: Z(z), rx: rx * f, rz: ry, p: 2.4, c: i >= 7 ? shade(sc, 0.86) : i === 1 ? crew.main : sc, b: an })), { seg: 18, axis: 'z' });
@@ -178,7 +178,7 @@ function pelvis(m, d) {
 }
 
 // ---------------------------------------------------------------- head, hair and headgear
-const HS = 1.29;      // slight caricature: heads run a touch large
+const HS = 1.14;      // slight caricature: heads run a touch large
 function head(m, d, crew) {
   const cy = J.neck + 0.137, hs = HS * d.body.head, F = d.face;
   const at = ([x, y, z]) => [x * hs, cy + y * hs, 0.012 + z * hs];
