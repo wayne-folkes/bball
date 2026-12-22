@@ -252,7 +252,7 @@ export class Stage {
     const flat = (r1, r2, color, op) => {
       const geo = new THREE.RingGeometry(r1, r2, 48, 1, Math.PI / 2, Math.PI * 2); geo.rotateX(-Math.PI / 2);
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      m.visible = false; this.scene.add(m); return m;
+      m.visible = false; m.renderOrder = 2; this.scene.add(m); return m;      // over the shadows at the feet
     };
     // Inner ring says who you are; the outer arc is your turbo.
     this.marks = MARK.map((c) => ({ ring: flat(0.46, 0.56, c, 0.95), back: flat(0.62, 0.72, '#000000', 0.35), arc: flat(0.62, 0.72, '#ffffff', 0.95) }));
@@ -406,6 +406,29 @@ export class Stage {
     this.points.material.uniforms.px.value = this.renderer.domElement.height / (2 * Math.tan(this.camera.fov * Math.PI / 360));
   }
 
+  // Whatever the camera would like to do, the ball and whoever has it stay inside the picture, corners included: slide over
+  // first, and pull back when that isn't enough. Your own player gets the same, as far as pulling back a little allows.
+  keepIn(g, pos, look, dt) {
+    const F = this.fit ??= { d: new THREE.Vector3(), r: new THREE.Vector3(), u: new THREE.Vector3(), me: new THREE.Vector3(), left: 0, right: 0, low: 0 }, tv = Math.tan(this.camera.fov * Math.PI / 360), th = tv * this.camera.aspect;
+    const b = this.ball.position, own = g.ball.holder, me = g.humans.length ? g.players[g.humans[0].pid] : null, from = pos.z;
+    if (me) { V2.set(me.x, 0, me.z); F.me.lerp(V2, this.snap ? 1 : 1 - Math.exp(-dt * 1.2)); }      // slowly, or switching players would throw the camera
+    const see = (x, y, z) => {
+      const vx = x - pos.x, vy = y - pos.y, vz = z - pos.z, far = vx * F.d.x + vy * F.d.y + vz * F.d.z, side = vx * F.r.x + vy * F.r.y + vz * F.r.z, over = Math.abs(side) - far * th * 0.84;
+      if (over > 0) { if (side < 0) F.left = Math.max(F.left, over); else F.right = Math.max(F.right, over); }
+      F.low = Math.max(F.low, -(vx * F.u.x + vy * F.u.y + vz * F.u.z) - far * tv * 0.8);
+    };
+    for (let i = 0; i < 6; i++) {
+      F.d.subVectors(look, pos).normalize(); F.r.set(-F.d.z, 0, F.d.x).normalize(); F.u.crossVectors(F.r, F.d); F.left = F.right = F.low = 0;
+      see(b.x, b.y, b.z); see(b.x, 0, b.z); if (own) { see(own.x, 0, own.z); see(own.x, 2, own.z); }
+      if (me && i < 3) see(F.me.x, 0, F.me.z);
+      const back = Math.max(F.low / (0.8 * tv - F.d.y), F.left && F.right ? (F.left + F.right) / (1.7 * th) : 0), slide = F.left && F.right ? (F.right - F.left) / 2 : F.right - F.left;
+      const room = Math.min(back, Math.max(0, 23.5 - pos.z), from + 6 - pos.z);
+      pos.x += slide; look.x += slide; if (room > 0) { pos.z += room; look.z += room * 0.35; }
+    }
+    // Hurry when the ball is already near the edge of what's on screen.
+    V2.copy(b).project(this.camera); this.rush = 1 + clamp((Math.max(Math.abs(V2.x), Math.abs(V2.y)) - 0.75) * 6, 0, 1.4);
+  }
+
   moveCamera(g, dt, mode) {
     const b = g.ball, pos = V, look = this.look ??= new THREE.Vector3();
     let rate = 3.6;
@@ -446,9 +469,10 @@ export class Stage {
         if (u < INTRO) { pos.set(side * (4.9 - (u % half) * 0.6), 1.7, 7.9); look.set(side * 4.2, 1.5, 0); rate = u < 0.05 || (u > half && u < half + 0.1) ? 60 : 4; }
         else { const c = Math.min(TIP_TIME, u) - INTRO; pos.set(0, 2.1 + c * 0.25, 12.6 - c * 1.7); look.set(0, 1.9 + c * 0.22, 0); rate = c < 0.1 ? 60 : 6; }     // push in on every count
       }
-      if (dunk && Math.abs(mine - dunk.x) < 12) { pos.set(dunk.x * 0.7, 5.6, 13); look.set(dunk.x * 0.8, 2, 0); rate = 4; }      // lean in for a dunk without losing the floor
+      else this.keepIn(g, pos, look, dt);
+      if (dunk && Math.abs(mine - dunk.x) < 12) { pos.set(dunk.x * 0.7, 5.6, 13); look.set(dunk.x * 0.8, 2, 0); rate = 4; this.rush = 1; }      // lean in for a dunk without losing the floor
     }
-    const k = this.snap ? 1 : 1 - Math.exp(-dt * rate); this.snap = false;
+    const k = this.snap ? 1 : 1 - Math.exp(-dt * rate * (this.rush ?? 1)); this.snap = false; this.rush = 1;
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
     this.shake = Math.max(0, this.shake - dt * 1.3);
     const s = this.shake * this.shake;
@@ -462,7 +486,7 @@ export class Stage {
   // Pose everyone from a game state without drawing, so a replay starts with the rigs already in step.
   // `fresh` says the rigs are jumping to another moment, so velocity-driven springs (lean, landing dip) shouldn't kick.
   animate(g, dt, fresh = false) {
-    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
+    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), sunk: undefined, landed: undefined, ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
   }
 
   // Skip the glide when jumping between the menu and a game.

@@ -23,7 +23,7 @@ function halfway(s) {
   return (arm, out) => { d.set(0, -1, 0).applyQuaternion(arm); return mid(out).multiply(rest); };
 }
 
-const SOLE = J.hip - J.knee - J.ankle, M1 = new THREE.Matrix4();      // from the ankle bone down to the floor in a flat shoe
+const SOLE = J.hip - J.knee - J.ankle, LEGS = [['lHip', 'lKn', 'lAn'], ['rHip', 'rKn', 'rAn']], M1 = new THREE.Matrix4();      // SOLE: from the ankle bone down to the floor in a flat shoe
 export class Baller {
   constructor(def, crew, moods, own) {
     this.def = def; this.crew = crew;
@@ -255,19 +255,25 @@ export class Baller {
   }
 
   // The recordings and the hand-made poses don't agree on where the floor is, so players used to hover a hand's width above it.
-  // Find the lowest point of either shoe and bring the hips down by that much. Going down is quick and coming up is slow, so a
-  // run keeps its moment off the ground. In the air it lets go, because a dunk has to reach the rim.
+  // Find the lowest point of either shoe and move the hips by that much. A shoe is never left in the floor. Settling onto it is
+  // quick after a landing and slow otherwise, so a run keeps its moment off the ground. In the air this lets go, because a dunk
+  // has to reach the rim.
   plant(p, hip, dt) {
-    const b = this.b; let low = Infinity;
+    const b = this.b, up = J.body + hip.y - b.body.position.y, tilt = this.tilt, sx = Math.sin(tilt.x), cx = Math.cos(tilt.x), sz = Math.sin(tilt.z), cz = Math.cos(tilt.z);
+    let low = Infinity;
     b.body.updateMatrix();
-    for (const q of ['l', 'r']) {
+    for (const leg of LEGS) {
       M1.copy(b.body.matrix);
-      for (const n of ['Hip', 'Kn', 'An']) { b[q + n].updateMatrix(); M1.multiply(b[q + n].matrix); }
-      const e = M1.elements, y = e[13] - b.body.position.y + J.body + hip.y - SOLE * e[5];
-      low = Math.min(low, y + e[9] * 0.24, y - e[9] * 0.12);      // toe and heel
+      for (const n of leg) { b[n].updateMatrix(); M1.multiply(b[n].matrix); }
+      const e = M1.elements;
+      for (let end = 0; end < 2; end++) {      // heel, then toe, with the whole body's lean on top
+        const z = end ? 0.24 : -0.12, x = e[12] - SOLE * e[4] + z * e[8], y = e[13] + up - SOLE * e[5] + z * e[9], d = e[14] - SOLE * e[6] + z * e[10];
+        low = Math.min(low, (x * sz + y * cz) * cx - d * sx);
+      }
     }
-    const free = p.y > 0 || p.state === 'dunk', want = free ? 0 : p.state === 'down' ? Math.min(0, low) : low, now = this.sunk ?? want;
-    return this.sunk = now + (clamp(want, -0.5, 0.3) - now) * (1 - Math.exp(-dt * (free ? 10 : want < now ? 30 : 5)));
+    const free = p.y > 0 || p.state === 'dunk', want = free ? 0 : clamp(p.state === 'down' ? Math.min(0, low) : low, -0.5, 0.3), now = this.sunk ?? want;
+    this.landed = free ? 0 : (this.landed ?? 1) + dt;
+    return this.sunk = !free && want < now ? want : now + (want - now) * (1 - Math.exp(-dt * (free ? 10 : this.landed < 0.3 ? 35 : 5)));
   }
 
   // Lower the hips by d and fold the legs to match.
@@ -298,9 +304,9 @@ export class Baller {
     const speed = Math.hypot(p.vx, p.vz);
     this.phase += dt * (3 + speed * 1.7);
     this.inb = g.phase === 'inbound' && g.ball.holder === p;
+    this.lean(p, dt);      // first, so the feet are planted with the lean already in
     if (g.lineup && p.id != null && p.id === g.featured) this.perform(p, dt);
     else { this.think(p, g, dt); this.apply(this.target(p, g, time), dt); this.handle(p, g, dt); this.blend(p, g, dt); }
-    this.lean(p, dt);
     if (p.y <= 0 && this.wasUp > 0.15) this.dipV = 1.9 + this.wasUp * 0.7;
     this.wasUp = p.y > 0 ? Math.max(this.wasUp || 0, p.y) : 0;
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);

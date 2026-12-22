@@ -9,6 +9,7 @@ const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href
 registerHooks({ resolve: (name, ctx, next) => (name === 'three' ? { url: THREE_URL, format: 'module', shortCircuit: true } : next(name, ctx)) });
 const THREE = await import('three');
 const { Baller } = await import('../src/players.js');
+const { Stage } = await import('../src/stage.js');
 
 // A dribble starts at a random point early in the stride. The very start is the hardest on the ball, so always test that one.
 Math.random = () => 0.03;
@@ -123,4 +124,29 @@ test('shoulders follow the arms through whole games without flipping over', () =
   }
   const b = bones(CREWS[0].players[0]); b.b.lSh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2); b.b.lSd.updateMatrix();
   const half = far(b.b.lSd.quaternion, new THREE.Quaternion()); assert.ok(Math.abs(half - Math.PI / 4) < 0.05, `an arm straight out turns it half as far, not ${half.toFixed(3)}`);
+});
+
+// How far the lowest heel or toe is from the floor, measured on the finished rig in world space.
+const SOLES = [new THREE.Vector3(), new THREE.Vector3()];
+function clearance(b) {
+  b.root.updateMatrixWorld(true); let low = Infinity;
+  for (const n of ['lAn', 'rAn']) { SOLES[0].set(0, -0.09, 0.24); SOLES[1].set(0, -0.09, -0.12); for (const v of SOLES) low = Math.min(low, v.applyMatrix4(b.b[n].matrixWorld).y); }
+  return low;
+}
+
+test('shoes stand on the floor: never in it on the move, and never hovering at a standstill', () => {
+  for (const { crew, slot, name } of everyone) {
+    let deep = 0, high = 0;
+    const end = play(crew, slot, [[2, {}], [2, { x: 1, turbo: true }], [0.8, { x: -1 }], [2.5, {}]], (b, p, _, t) => { if (p.y > 0) return; const c = clearance(b); deep = Math.min(deep, c); if (t > 1 && t < 2 || t > 6.8) high = Math.max(high, c); });
+    assert.ok(end > 7); assert.ok(deep > -0.02, `${name} sinks ${(-100 * deep).toFixed(1)} cm`); assert.ok(high < 0.05, `${name} hovers ${(100 * high).toFixed(1)} cm`);
+  }
+});
+
+test('a landing puts the shoes down at once, and a replay cut forgets where they were', () => {
+  const g = createGame(CREWS[0], CREWS[1], [], 3), p = g.players[0]; g.phase = 'play';
+  const b = bones(p.def), pose = (y, n) => { for (let i = 0; i < n; i++) { p.y = p.py = y; b.update(p, g, DT, 0, 1); } };
+  Object.assign(p, { vx: 0, vz: 0 }); pose(0, 60); pose(0.6, 40); pose(0, 14);
+  assert.ok(Math.abs(clearance(b)) < 0.04, `${(100 * clearance(b)).toFixed(1)} cm`);
+  const cut = (sunk) => { b.sunk = sunk; let seen; const real = b.update; b.update = () => { seen = b.sunk; }; Stage.prototype.animate.call({ ballers: [b], time: 0 }, { players: [p] }, 0, true); b.update = real; return seen; };
+  assert.equal(cut(0.3), undefined);
 });

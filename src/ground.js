@@ -35,7 +35,7 @@ export class Contacts {
       const low = Math.min(l[13], r[13]) - SOLE * s, span = Math.hypot(l[12] - r[12], l[14] - r[14]);
       // A broad, faint patch under the whole player, stretched between the feet.
       this.put((l[12] + r[12] + h[12]) / 3, (l[14] + r[14] + h[14]) / 3, l[12] - r[12], l[14] - r[14], 0.75 * s, 0.8 * s + span * 1.1, 0.42 * fade(low, 1.5));
-      for (const e of [l, r]) { const y = Math.max(0, e[13] - SOLE * s), k = 1 + y * 1.2; this.put(e[12] + e[8] / s * 0.05, e[14] + e[10] / s * 0.05, e[8], e[10], 0.25 * s * k, 0.48 * s * k, 0.85 * fade(y, 0.5)); }
+      for (let i = 0; i < 2; i++) { const e = i ? r : l, y = Math.max(0, e[13] - SOLE * s), k = 1 + y * 1.2; this.put(e[12] + e[8] / s * 0.05, e[14] + e[10] / s * 0.05, e[8], e[10], 0.25 * s * k, 0.48 * s * k, 0.85 * fade(y, 0.5)); }
     }
     if (ball?.visible) { const p = ball.position, y = Math.max(0, p.y - 0.17), k = 0.3 + y * 0.16; this.put(p.x, p.z, 0, 1, k, k, 0.7 * fade(y, 2.2)); }
     this.mesh.instanceMatrix.needsUpdate = this.dark.needsUpdate = true;
