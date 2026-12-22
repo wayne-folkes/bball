@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, makeChance, canDunk, NO_INPUT, HOOP_X, SHOT_IDEAL, TARGET } from '../src/sim.js';
+import { createGame, step, makeChance, canDunk, NO_INPUT, HOOP_X, RIM_Y, DT, SHOT_IDEAL, TARGET } from '../src/sim.js';
 import { CREWS } from '../src/teams.js';
 
 const [A, B] = CREWS;
@@ -30,7 +30,7 @@ test('CPU games always finish, for every pairing, with sane state', () => {
       for (const o of [...g.players, g.ball]) assert.ok(Number.isFinite(o.x + o.y + o.z), `NaN in game ${i} at ${g.time}`);
     }
     assert.equal(g.phase, 'over', `game ${i} stalled`);
-    assert.ok(g.score[g.winner] >= TARGET && g.score[1 - g.winner] < TARGET);
+    assert.ok(g.score[g.winner] >= TARGET && g.score[g.winner] - g.score[1 - g.winner] >= 2);
   }
 });
 
@@ -104,4 +104,43 @@ test('three straight buckets by one player sets them on fire; a miss puts it out
   g.phase = 'play';
   step(g);
   assert.equal(p.fire, false);
+});
+
+// A one-pointer on its way through the hoop on the next tick.
+function atRim() {
+  const { g, p } = withBall(1, HOOP_X - 4, 0);
+  Object.assign(g.ball, { mode: 'shot', holder: null, shooter: p, made: true, pts: 1,
+    x: HOOP_X, y: RIM_Y + 0.08, z: 0, vy: -5, t: 1 - DT, T: 1 });
+  return g;
+}
+
+test('win by two applies to the recap and game over after the full Block Party swing', () => {
+  for (const [start, party, end, won] of [
+    [[20, 20], false, [21, 20], false],
+    [[21, 21], false, [22, 21], false],
+    [[21, 20], false, [22, 20], true],
+    [[19, 20], true, [21, 19], true],
+  ]) {
+    const g = atRim();
+    g.score = start;
+    if (party) g.party[0] = 1;
+    step(g);
+    assert.deepEqual(g.score, end);
+    assert.equal(g.phase, won ? 'over' : 'scored');
+    assert.equal(g.events.some(e => e.type === 'over'), won);
+    assert.equal(g.log.some(e => e.kind === 'winner'), won);
+  }
+});
+
+test('an airborne defender can swat a rising or descending shot only within reach', () => {
+  for (const [rising, z, blocked] of [[true, 0, true], [false, 0, true], [false, 2, false]]) {
+    const g = atRim(), q = g.players[3];
+    g.rand = () => 0;
+    if (rising) Object.assign(g.ball, { t: 0.1, vy: 4 });
+    Object.assign(q, { x: HOOP_X, y: 0.7, z, state: 'jump' });
+    step(g);
+    assert.equal(q.stats.blocks, Number(blocked));
+    assert.equal(g.ball.mode, blocked ? 'loose' : 'dead');
+    assert.deepEqual(g.score, blocked ? [0, 0] : [1, 0]);
+  }
 });

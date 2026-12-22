@@ -522,7 +522,8 @@ function updateBall(g) {
     b.y = up ? reach(h) : 1;
   } else if (b.mode === 'shot') {
     fly(b);
-    if (b.t < 0.34) for (const q of g.players) {
+    // Goaltending is legal through the last frame before rim resolution.
+    for (const q of g.players) {
       if (q.team === b.shooter.team || q.y < 0.2 || b.tried.has(q.id)) continue;
       if (dist(q, b) > 0.85 || Math.abs(reach(q) - b.y) > 0.6) continue;
       b.tried.add(q.id);
@@ -628,7 +629,7 @@ function score(g, p, pts) {
   const helper = g.assist && g.assist.to === p && g.assist.p.team === team && g.time - g.assist.t < 5 ? g.assist.p : null; g.assist = null;
   if (helper) helper.stats.ast++;
   if (g.run.team === team) g.run.pts += pts; else g.run = { team, pts, told: false };
-  const won = g.score[team] >= TARGET;
+  const won = g.score[team] >= TARGET && g.score[team] - g.score[1 - team] >= 2;
   note(g, won ? 'winner' : dunk ? 'dunk' : b.pts === 2 ? 'deep' : helper ? 'assist' : 'bucket', p, helper, { pts, far, swing });
   if (!won && before <= 0 && g.score[team] > g.score[1 - team] && g.log.length > 2) note(g, 'lead', p, null, { team });
   if (g.run.pts >= 6 && !g.run.told) { g.run.told = true; note(g, 'run', p, null, { team, pts: g.run.pts }); }
@@ -646,5 +647,5 @@ function score(g, p, pts) {
   g.inSpot = { x: Math.sign(hoopX(team)) * (HL + 0.5), z: g.inbounder.z < 0 ? -1.8 : 1.8 };
   g.phase = 'scored'; g.phaseT = 0;
   emit(g, 'score', { p, team, pts, swing });
-  if (g.score[team] >= TARGET) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); }
+  if (won) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); }
 }

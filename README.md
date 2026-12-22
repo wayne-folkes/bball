@@ -1,6 +1,6 @@
 # Got Next
 
-Fast 3-on-3 street basketball in the browser. Six New York courts, five crews, first to 21.
+Fast 3-on-3 street basketball in the browser. Six New York courts, five crews, play to 21 and win by two.
 
 ## Run it
 
@@ -23,6 +23,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 | Turbo | Shift | Left Shift | Right Shift | Triggers |
 | Block Party | I | T | M | Y |
 
+- Baskets count for one, or two beyond the arc. You can block shots even on the way down.
 - Let go of shoot at the top of the jump.
 - Turbo at the rim dunks. Turbo and pass throws the lob. Turbo and steal is a shove.
 - Tricks, dunks and blocks fill your meter. When it's full, start a Block Party.
