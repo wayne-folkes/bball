@@ -2,7 +2,7 @@
 // Everything is authored in the rest pose (arms down, facing +z, 1.98 m tall) and scaled by the player's height.
 import * as THREE from 'three';
 import { canvasTex, toon } from './toon.js';
-import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS } from './face.js';
+import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS, tankLine, TANK, RIB_V } from './face.js';
 
 // Parts are authored against J0; build() stretches them onto J, which gives longer legs and a shorter trunk.
 const J0 = { body: 0.96, torso: 1.06, neck: 1.66, sh: 1.54, elbow: 0.31, wrist: 0.285, hip: 0.93, knee: 0.44, ankle: 0.41 };
@@ -71,6 +71,7 @@ class Mesher {
   loft(rings, { seg = 16, axis = 'y', uv = null, ...opt } = {}) {
     const last = { c: undefined, b: undefined };
     rings = rings.map((r) => { r = { x: 0, y: 0, z: 0, p: 2, ...r }; r.c ??= last.c; r.b ??= last.b; r.rz ??= r.rx; last.c = r.c; last.b = r.b; return r; });
+    this.last = { rings, axis };        // so trims and overlays can be fitted to it with hug()
     this.grid(rings.length, seg, (i, j) => {
       const r = rings[i], a = j / seg * TAU - Math.PI, s = Math.sin(a), c = Math.cos(a), k = r.f ? r.f(a) : 1;
       const u = Math.sign(s) * Math.abs(s) ** (2 / r.p) * r.rx * k, w = Math.sign(c) * Math.abs(c) ** (2 / r.p) * r.rz * k;
@@ -108,6 +109,25 @@ class Mesher {
     return { g, shell };
   }
 }
+
+// Point on a lofted surface (m.last) at height h along its axis and angle a, pushed out by off. Clothing trims,
+// sock cuffs and shoe overlays use it to sit on whatever shape is underneath.
+const ringAt = (r, a, off, axis) => {
+  const s = Math.sin(a), c = Math.cos(a), k = r.f ? r.f(a) : 1;
+  const u = Math.sign(s) * Math.abs(s) ** (2 / r.p) * r.rx * k, w = Math.sign(c) * Math.abs(c) ** (2 / r.p) * r.rz * k, g = 1 + off / (Math.hypot(u, w) || 1);
+  return axis === 'y' ? [r.x + u * g, r.y, r.z + w * g] : [r.x + u * g, r.y + w * g, r.z];
+};
+const span = ({ rings: R, axis }, h) => {
+  const key = axis === 'y' ? 'y' : 'z', dir = Math.sign(R[1][key] - R[0][key]); let i = 0;
+  if ((h - R[0][key]) * dir > 0) while (i < R.length - 2 && (h - R[i][key]) * (h - R[i + 1][key]) > 0) i++;
+  const p = R[i][key], q = R[i + 1][key];
+  return [i, q === p ? 0 : Math.max(0, Math.min(1, (h - p) / (q - p)))];
+};
+const hug = (L, h, a, off = 0) => { const [i, t] = span(L, h), p = ringAt(L.rings[i], a, off, L.axis), q = ringAt(L.rings[i + 1], a, off, L.axis); return p.map((v, k) => mix(v, q[k], t)); };
+const hugBone = (L, h) => { const [i, t] = span(L, h); return L.rings[t < 0.5 ? i : i + 1].b; };
+// A thin two-sided patch on a lofted surface: pt(i, t, off) for rows i and t 0..1 across.
+const patch = (m, rows, cols, pt, row, { off = 0.002, under = 0.0004, ...opt } = {}) =>
+  m.grid(rows, cols * 2, (i, j) => (j < cols ? pt(i, j / (cols - 1), off) : pt(i, 1 - (j - cols) / (cols - 1), under)), row, { ink: 0.002, ...opt });
 
 const SHORTS = 1.08 - 0.5;       // shorts texture spans y 0.5 to 1.08
 const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
@@ -197,25 +217,60 @@ function leg(m, d, s, crew) {
   const ys = [[0.84, 0.093, quad], [0.74, 0.089, quad], [0.64, 0.078, quad], [0.585, 0.066, vmo(0.08)], [0.545, 0.059, vmo(0.06)], [0.515, 0.056, knee(0.11, 0.02)],
     [0.485, 0.055, knee(0.13, 0.04)], [0.455, 0.052, knee(0.07, 0.01)], [0.43, 0.053, calf(0.17, 0.85)], [0.395, 0.057, calf(0.24, 0.6)], [0.35, 0.059, calf(0.27, 0.35)],
     [0.3, 0.054, calf(0.2, 0.15)], [0.25, 0.046, shin(0.06)], [0.2, 0.04, shin(0.04)], [0.17, 0.0365, ankle], [0.14, 0.036, ankle], [0.08, 0.036]];
+  const pants = d.fit.short < 0.3, st = pants ? d.fit.sock : Math.max(d.fit.sock, 0.27);        // crew socks at least clear the shoe collar
   m.loft(ys.map(([y, r, f]) => {
-    let c = tight && y > 0.22 ? tight : y <= d.fit.sock + 0.001 ? sock : d.skin;
+    let c = tight && y > 0.22 ? tight : y <= st + 0.001 ? sock : d.skin;
     if (y > d.fit.short + 0.05) { r *= 0.62; f = undefined; }       // hidden under the shorts
-    if (d.fit.sock > 0.3 && y === 0.35) c = crew.main;           // tall sock stripe
+    else if (y > d.fit.short - 0.01) { r = Math.min(r, 0.066); f = undefined; }      // keep the thigh from poking through the shorts hem
     return { x, y, z: y < 0.42 ? -0.006 : 0, rx: r * k * 0.96, rz: r * k, f, c, b: y > 0.12 ? [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] : [kn, an, 0.4] };
   }), { seg: 22 });
+  // Ribbed sock cuff: a raised band with a rolled top edge, striped on tall socks.
+  const legL = m.last, SEG = 32, band = d.fit.sock > 0.3 ? crew.main : sock;
+  const cuff = [[0, 0.001, sock], [-0.003, 0.0045, sock], ...(band !== sock ? [[-0.012, 0.0042, band], [-0.019, 0.0042, sock], [-0.025, 0.0042, band], [-0.032, 0.0042, sock]] : []), [-0.045, 0.0036, sock], [-0.05, 0, sock]];
+  if (!pants) m.grid(cuff.length, SEG, (i, j) => { const [o, off] = cuff[i]; return hug(legL, st + o, j / SEG * TAU - Math.PI, off > 0.002 ? off - 0.0016 * (j % 2) : off); },
+    (i) => ({ c: cuff[i][2], b: hugBone(legL, st + cuff[i][0]) }), { ink: 0.004 });
   if (pad) m.loft([[0.56, 0.05], [0.555, 0.066], [0.49, 0.068], [0.43, 0.062], [0.425, 0.045]].map(([y, r]) => ({ x, y, z: 0, rx: r * k, c: pad, b: [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] })), { seg: 16 });
   // Baggy shorts leg, flaring at the hem.
   const hem = d.fit.short, top = 0.95, legR = [[top, 0.074, 0.088 * dp], [0.88, 0.084, 0.092 * dp], [0.8, 0.083, 0.087], [mix(0.8, hem, 0.5), 0.08, 0.082], [hem + 0.012, hem < 0.3 ? 0.056 : 0.077, hem < 0.3 ? 0.064 : 0.08], [hem, hem < 0.3 ? 0.057 : 0.078, hem < 0.3 ? 0.065 : 0.081]];
   m.loft([...legR.map(([y, rx, rz], i) => ({ x: x * 1.02, y, rx: rx * k, rz: rz * k, p: 2.3, f: i > 2 ? (a) => 1 + 0.02 * Math.sin(a * 5 + s) * (i - 2) / 3 : undefined, c: '#ffffff', b: ['body', hip, [0.45, 0.8, 1, 1, 1, 1][i]] })),
     { x: x * 1.02, y: hem + 0.02, rx: (hem < 0.3 ? 0.047 : 0.066) * k, rz: (hem < 0.3 ? 0.054 : 0.069) * k, c: '#777777', b: hip }], { seg: 24, mat: CLOTH, uv: (r, u) => [s > 0 ? 1 - u : u, Math.max(0.004, (r.y - 0.5) / SHORTS * 0.38)] });
-  // High-top sneaker.
-  const sc = d.fit.shoe, dark = shade(sc, 0.55), f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004;
+  // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
+  // and a white midsole on a dark rubber outsole.
+  const sc = d.fit.shoe, f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
+  col.set(sc); const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11, accent = sc === crew.main ? crew.trim : crew.main;
+  const capC = lum > 0.7 ? '#cfd2db' : shade(sc, 0.72), tongue = lum > 0.7 ? '#eceef3' : shade(sc, 0.82), lace = lum > 0.7 ? '#2a2a33' : '#ffffff';
   m.loft([[0.2, 0.05, crew.main], [0.185, 0.054, crew.main], [0.16, 0.053, sc], [0.12, 0.054, sc], [0.08, 0.056, sc]].map(([y, r, c]) => ({ x, y, z: -0.008, rx: r * k ** 0.5, rz: (r + 0.004) * k ** 0.5, c, b: y > 0.15 ? [kn, an, 0.5] : an })), { seg: 16 });
-  m.loft([[-0.092, 0.016, 0.02, 0.062], [-0.084, 0.04, 0.046, 0.07], [-0.05, 0.05, 0.062, 0.078], [0, 0.05, 0.07, 0.082], [0.045, 0.05, 0.058, 0.074], [0.09, 0.055, 0.044, 0.062], [0.135, 0.058, 0.036, 0.054], [0.16, 0.056, 0.032, 0.05], [0.192, 0.044, 0.025, 0.046], [0.21, 0.018, 0.012, 0.042]]
-    .map(([z, rx, ry, y], i) => ({ x: bx, y: y + A - 0.08, z: Z(z), rx: rx * f, rz: ry, p: 2.4, c: i >= 7 ? shade(sc, 0.86) : i === 1 ? crew.main : sc, b: an })), { seg: 18, axis: 'z', surf: GLOSS });
-  m.loft([[-0.1, 0.03, 0.016], [-0.092, 0.052, 0.019], [0, 0.055, 0.019], [0.1, 0.062, 0.02], [0.17, 0.058, 0.021], [0.206, 0.042, 0.019], [0.222, 0.018, 0.013]].map(([z, rx, ry]) => ({ x: bx, y: 0.021 + A - 0.08, z: Z(z), rx: rx * f, rz: ry, p: 4, c: '#fbfaf5', b: an })), { seg: 16, axis: 'z' });
-  for (const q of [-1, 1]) m.tube([[-0.05, 0.085], [0.0, 0.055], [0.06, 0.052], [0.1, 0.07]].map(([z, y]) => ({ p: [bx + q * (0.052 * f), y, Z(z)], r: 0.0075, c: sc === crew.main ? crew.trim : crew.main, b: an })), { seg: 6, ink: 0 });
-  for (let i = 0; i < 4; i++) m.tube([[-0.028, 0], [0, 0.006], [0.028, 0]].map(([q, up]) => ({ p: [bx + q * f, 0.152 - i * 0.0155 + up, Z(0.022 + i * 0.021)], r: 0.0045, c: sc === '#ffffff' ? dark : '#ffffff', b: an })), { seg: 5, ink: 0 });
+  const collar = m.last;
+  m.loft([[-0.096, 0.0005, 0.0005, 0.062], [-0.092, 0.016, 0.02, 0.062], [-0.084, 0.04, 0.046, 0.07], [-0.05, 0.05, 0.062, 0.078], [0, 0.05, 0.07, 0.082], [0.045, 0.05, 0.058, 0.074], [0.09, 0.055, 0.044, 0.062], [0.135, 0.058, 0.036, 0.054], [0.16, 0.056, 0.032, 0.05], [0.192, 0.044, 0.025, 0.046], [0.21, 0.018, 0.012, 0.042], [0.213, 0.0005, 0.0005, 0.042]]
+    .map(([z, rx, ry, y]) => ({ x: bx, y: y + G, z: Z(z), rx: rx * f, rz: ry, p: 2.4, c: sc, b: an })), { seg: 18, axis: 'z', surf: GLOSS });
+  const up = m.last, over = (list, c, seg = 18) => m.grid(list.length, seg, (i, j) => hug(up, Z(list[i][0]), j / seg * TAU - Math.PI, list[i][1]), () => ({ c, b: an }), { surf: GLOSS, ink: 0.003 });
+  over([[0.118, 0], [0.122, 0.0028], [0.15, 0.003], [0.18, 0.003], [0.2, 0.0028], [0.209, 0.0024], [0.2125, 0.0016], [0.2135, -0.002]], capC);       // toe cap
+  over([[-0.1, -0.004], [-0.097, 0.0025], [-0.085, 0.003], [-0.06, 0.003], [-0.034, 0.0026], [-0.03, 0]], accent);       // heel counter
+  // Tongue up the instep and the collar front, laced across.
+  patch(m, 6, 6, (i, t, off) => hug(up, Z(0.035 + i * 0.016), (t - 0.5) * 1.0, off), () => ({ c: tongue, b: an }));
+  patch(m, 5, 6, (i, t, off) => hug(collar, 0.198 - i * 0.021, (t - 0.5) * 0.95, off), (i) => ({ c: tongue, b: i < 2 ? [kn, an, 0.5] : an }), { off: 0.0045 });
+  const holes = [...[0.19, 0.163, 0.136].map((y) => (q) => hug(collar, y, q * 0.34, 0.0065)), ...[0.06, 0.083, 0.106].map((z) => (q) => hug(up, Z(z), q * 0.36, 0.0038))];
+  for (let i = 0; i < holes.length - 1; i++) for (const q of [-1, 1]) {
+    const p0 = holes[i](q), p1 = holes[i + 1](-q), mid = p0.map((v, n) => (v + p1[n]) / 2 + (n === 1 ? 0.002 : n === 2 ? 0.003 : 0));
+    m.tube([p0, mid, p1].map((p) => ({ p, r: 0.0032, c: lace, b: an })), { seg: 4, ink: 0 });
+  }
+  m.tube([holes[0](-1), hug(collar, 0.193, 0, 0.007), holes[0](1)].map((p) => ({ p, r: 0.0034, c: lace, b: [kn, an, 0.5] })), { seg: 4, ink: 0 });
+  // Side stripe.
+  for (const q of [-1, 1]) m.tube([[-0.05, 0.085], [0.0, 0.055], [0.06, 0.052], [0.1, 0.07]].map(([z, y]) => ({ p: [bx + q * (0.052 * f), y, Z(z)], r: 0.0075, c: accent, b: an })), { seg: 6, ink: 0 });
+  // Midsole and outsole.
+  const sole = [[-0.104, 0.0005], [-0.1, 0.03], [-0.092, 0.052], [0, 0.055], [0.1, 0.062], [0.17, 0.058], [0.206, 0.042], [0.222, 0.018], [0.226, 0.0005]];
+  m.loft(sole.map(([z, rx]) => ({ x: bx, y: 0.026 + G + Math.max(0, z - 0.16) * 0.15, z: Z(z), rx: rx * f, rz: Math.min(0.0155, rx * 0.8 + 0.0005), p: 4, c: '#fbfaf5', b: an })), { seg: 16, axis: 'z' });
+  m.loft(sole.map(([z, rx]) => ({ x: bx, y: 0.0075 + G + Math.max(0, z - 0.16) * 0.15, z: Z(z * 1.004), rx: rx * f * 1.01, rz: Math.min(0.0075, rx * 0.4 + 0.0005), p: 4, c: '#2b2731', b: an })), { seg: 12, axis: 'z', ink: 0.004 });
+}
+
+// Ribbed binding round the neck and armholes: a raised lip that samples the knit-rib strip of the kit texture.
+function binding(m, d, T) {
+  const top = d.fit.top, lines = top === 'tee' ? [Array.from({ length: 33 }, (_, i) => [i / 32 * TAU - Math.PI, 1.642])] : top === 'hoodie' ? [] : [tankLine(0, TANK.front), tankLine(Math.PI, TANK.back)];
+  for (const L of lines) {
+    const pts = L.map(([a, y]) => hug(T, y, a, 0.0022)), run = [0];
+    for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(...pts[i].map((v, k) => v - pts[i - 1][k])));
+    m.tube(pts.map((p) => ({ p, r: 0.0058, c: '#ffffff', b: 'torso' })), { seg: 5, mat: CLOTH, ink: 0.0022, uv: (i) => [run[i] / 1.2, RIB_V] });
+  }
 }
 
 function pelvis(m, d) {
@@ -563,7 +618,7 @@ export function makeParts(d, crew, list = MOODS) {
   if (cache.has(d.name)) return cache.get(d.name);
   const m = new Mesher(), hairy = new Set([d.hairCol, d.tips].filter(Boolean)), shiny = new Set(['#f0c23a', '#c3ccd4', '#aeb7bf', '#e2b13c']);
   m.surfOf = (c) => (c === d.skin ? SKIN : hairy.has(c) ? HAIR : shiny.has(c) ? GLOSS : 0);
-  m.warp = trunk; torso(m, d); pelvis(m, d);
+  m.warp = trunk; torso(m, d); binding(m, d, m.last); pelvis(m, d);
   for (const s of [1, -1]) { m.warp = limb; arm(m, d, s, crew); m.warp = trunk; leg(m, d, s, crew); }
   m.warp = lift; head(m, d, crew);
   const { g, shell } = m.build();
