@@ -129,7 +129,11 @@ const hugBone = (L, h) => { const [i, t] = span(L, h); return L.rings[t < 0.5 ? 
 const patch = (m, rows, cols, pt, row, { off = 0.002, under = 0.0004, ...opt } = {}) =>
   m.grid(rows, cols * 2, (i, j) => (j < cols ? pt(i, j / (cols - 1), off) : pt(i, 1 - (j - cols) / (cols - 1), under)), row, { ink: 0.002, ...opt });
 
-const SHORTS = 1.08 - 0.5;       // shorts texture spans y 0.5 to 1.08
+// Fit the atlas to each cut so even below-knee shorts keep the stitched hem.
+function bottomV(d, y) {
+  const base = Math.min(0.5, d.fit.short - 0.01);
+  return Math.max(0.004, (y - base) / (1.08 - base) * 0.38);
+}
 const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const bump = (a, at, w) => { let d = Math.abs(a - at); d = Math.min(d, TAU - d); return Math.exp(-(d * d) / (w * w)); };
 
@@ -152,8 +156,19 @@ function torso(m, d) {
     [1.29, 0.176 * w * waist, 0.113 * dp, 0.006, 2.4, gut(0.2, 0.05)], [1.19, 0.161 * w * waist, 0.107 * dp, 0.004, 2.3, gut(0.42, 0.06)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
     [1.02, 0.156 * w ** 0.7, 0.108 * dp, 0, 2.3, gut(0.3)], [0.96, 0.148 * w ** 0.7, 0.1 * dp, 0, 2.3, gut(0.2)], [0.965, 0.12 * w ** 0.7, 0.08 * dp, 0, 2.3],
   ];
+  if (!d.wear?.crop && !d.street) {
+    // Drape from the ribs over the waistband, then turn the hem inward.
+    const drape = (y, width, depth, fold) => [
+      y, width * w ** 0.7 * (d.wear?.baggy ? 1.07 : 1), depth * dp, 0, 2.45,
+      (a) => gut(0.31)(a) + fold * (Math.sin(6 * a + 9 * y) + 0.6 * Math.cos(9 * a - 15 * y)),
+    ];
+    R.splice(-6, 6, drape(1.29, 0.187, 0.122, 0.012), drape(1.19, 0.19, 0.128, 0.026),
+      drape(1.115, 0.2, 0.14, 0.038), drape(1.08, 0.193, 0.133, 0.03),
+      drape(1.015, 0.214, 0.151, 0.044), drape(0.978, 0.211, 0.15, 0.028),
+      drape(0.98, 0.17, 0.11, 0));
+  }
   m.loft(R.map(([y, rx, rz, z, p, f], i) => ({
-    y, z, p, f, rx: rx * (y < 1.42 && y > 1.05 ? loose : 1), rz: rz * (y < 1.42 && y > 1.05 ? (y > 1.38 ? (1 + loose) / 2 : loose) : 1), c: '#ffffff',
+    y, z, p, f, rx: rx * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? loose : 1), rz: rz * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? (y > 1.38 ? (1 + loose) / 2 : loose) : 1), c: '#ffffff',
     b: y > 1.2 ? 'torso' : ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)],
   })), { seg: 40, mat: CLOTH, uv: (r, u) => [u, 0.4 + (r.y - 0.92) / (1.68 - 0.92) * 0.6] });
 }
@@ -232,10 +247,34 @@ function leg(m, d, s, crew) {
   if (!pants) m.grid(cuff.length, SEG, (i, j) => { const [o, off] = cuff[i]; return hug(legL, st + o, j / SEG * TAU - Math.PI, off > 0.002 ? off - 0.0016 * (j % 2) : off); },
     (i) => ({ c: cuff[i][2], b: hugBone(legL, st + cuff[i][0]) }), { ink: 0.004 });
   if (pad) m.loft([[0.56, 0.05], [0.555, 0.066], [0.49, 0.068], [0.43, 0.062], [0.425, 0.045]].map(([y, r]) => ({ x, y, z: 0, rx: r * k, c: pad, b: [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] })), { seg: 16 });
-  // Baggy shorts leg, flaring at the hem.
-  const hem = d.fit.short, top = 0.95, legR = [[top, 0.074, 0.088 * dp], [0.88, 0.084, 0.092 * dp], [0.8, 0.083, 0.087], [mix(0.8, hem, 0.5), 0.08, 0.082], [hem + 0.012, hem < 0.3 ? 0.056 : 0.077, hem < 0.3 ? 0.064 : 0.08], [hem, hem < 0.3 ? 0.057 : 0.078, hem < 0.3 ? 0.065 : 0.081]];
-  m.loft([...legR.map(([y, rx, rz], i) => ({ x: x * 1.02, y, rx: rx * k, rz: rz * k, p: 2.3, f: i > 2 ? (a) => 1 + 0.02 * Math.sin(a * 5 + s) * (i - 2) / 3 : undefined, c: '#ffffff', b: ['body', hip, [0.45, 0.8, 1, 1, 1, 1][i]] })),
-    { x: x * 1.02, y: hem + 0.02, rx: (hem < 0.3 ? 0.047 : 0.066) * k, rz: (hem < 0.3 ? 0.054 : 0.069) * k, c: '#777777', b: hip }], { seg: 24, mat: CLOTH, uv: (r, u) => [s > 0 ? 1 - u : u, Math.max(0.004, (r.y - 0.5) / SHORTS * 0.38)] });
+  // Progressively deepen the pleats away from the seat. Pants follow the
+  // shin below the knee, while loose basketball shorts swing with the thigh.
+  const hem = d.fit.short, width = d.body.leg ** 0.7;
+  const rings = [
+    [0.97, 0.09, 0.108 * dp, 0.28], [0.91, 0.104, 0.124 * dp, 0.64],
+    [0.81, 0.11, 0.119 * dp, 1],
+    ...(pants ? [
+      [0.62, 0.094, 0.102], [ky + 0.05, 0.087, 0.096], [ky, 0.085, 0.092],
+      [ky - 0.05, 0.081, 0.089], [0.31, 0.078, 0.086],
+      [hem + 0.064, 0.066, 0.071], [hem + 0.036, 0.076, 0.08],
+      [hem + 0.022, 0.061, 0.067], [hem, 0.06, 0.066],
+    ] : [
+      [mix(0.81, hem, 0.5), 0.109, 0.115], [hem + 0.04, 0.12, 0.123],
+      [hem + 0.015, 0.117, 0.118], [hem, 0.12, 0.121],
+    ]),
+  ];
+  const cloth = rings.map(([y, rx, rz, weight = 1], i) => {
+    const bend = Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1));
+    const pleat = Math.min(1, i / 3) * (pants ? 0.047 : 0.073);
+    return {
+      x: x * (1 + 0.14 * Math.min(1, i / 3)), y, rx: rx * width, rz: rz * width, p: 2.45,
+      f: (a) => 1 + pleat * (Math.sin(6 * a + s * y * 4) + 0.55 * Math.cos(9 * a - s * y * 6)),
+      c: '#ffffff', b: pants && bend ? [hip, kn, bend] : ['body', hip, weight],
+    };
+  });
+  const edge = cloth.at(-1);
+  cloth.push({ ...edge, y: hem + 0.02, rx: edge.rx * 0.81, rz: edge.rz * 0.81 });
+  m.loft(cloth, { seg: 32, mat: CLOTH, uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
   if (hem < 0.3 && d.wear?.cuff) m.loft([[hem + 0.05, 0.05], [hem + 0.045, 0.055], [hem - 0.005, 0.054], [hem - 0.01, 0.045]].map(([y, r]) => ({ x, y, z: -0.006, rx: r * k, rz: r * k * 1.08, c: d.wear.cuff, b: [kn, an, 0.6] })), { seg: 18 });     // jogger cuff
   // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
   // and a white midsole on a dark rubber outsole.
@@ -278,7 +317,7 @@ function binding(m, d, T) {
 
 function pelvis(m, d) {
   const k = d.body.w ** 0.7, dp = 0.6 + d.body.m * 0.4;
-  m.loft([[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125], [0.92, 0.18, 0.128], [0.87, 0.158, 0.116], [0.85, 0.08, 0.08]].map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp * (1 + d.body.belly * 0.18), p: 2.3, c: '#ffffff', b: 'body' })), { seg: 26, mat: CLOTH, uv: (r, u) => [u < 0.5 ? u : 1 - u, Math.max(0.004, Math.min(0.39, (r.y - 0.5) / SHORTS * 0.38))] });
+  m.loft([[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125], [0.94, 0.19, 0.127], [0.89, 0.175, 0.115], [0.82, 0.11, 0.069], [0.81, 0.01, 0.01]].map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp * (1 + d.body.belly * 0.18), p: 2.3, c: '#ffffff', b: 'body' })), { seg: 26, mat: CLOTH, uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, r.y)] });
 }
 
 // ---------------------------------------------------------------- hair

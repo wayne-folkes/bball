@@ -255,7 +255,7 @@ export function paintKit(c, cw, ch, d, crew) {
   c.fillStyle = trim; c.fillRect(0, split, cw, ch * 0.02); c.fillStyle = tone(trim, 0.7); for (let x = 0; x < cw; x += 4) c.fillRect(x, split, 2, ch * 0.02);
 
   const SM = W.bottom || main, ST = W.balt || trim, bp = W.bprint || 'mesh', sseam = tone(SM, 0.58); fm = SM;
-  if (!d.street && d.fit.short < 0.3) {       // joggers or track pants: the legs below the hem all sample the bottom rows
+  if (!d.street && d.fit.short < 0.3) {       // joggers or track pants: full-length panels
     c.fillStyle = SM; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
     if (bp === 'camo') { c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip(); for (let i = 0; i < 60; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.75)][i % 3]; c.beginPath(); c.ellipse(hash(i + 3) * cw, ch * 0.62 + hash(i * 2.3) * ch * 0.38, 30 + 30 * hash(i * 5.1), 18 + 14 * hash(i * 1.9), hash(i) * 3, 0, TAU); c.fill(); } c.restore(); }
     if (bp === 'track') { c.fillStyle = ST; for (const o of [-16, 8]) c.fillRect(cw * 0.25 + o - 4, ch * 0.62, 12, ch * 0.38); }
@@ -269,7 +269,8 @@ export function paintKit(c, cw, ch, d, crew) {
     return;
   }
   // Shorts. On the legs u = 0.5 is the front, 0.25 the outer seam, 0.75 the inseam, 0 and 1 the back; on the hips u runs 0 (back) to 0.5 (front).
-  const V = (y) => ch - (y - 0.5) / (1.08 - 0.5) * 0.38 * ch, hemY = V(d.fit.short), U = (u) => cw * u;
+  const base = Math.min(0.5, d.fit.short - 0.01);
+  const V = (y) => ch - (y - base) / (1.08 - base) * 0.38 * ch, hemY = V(d.fit.short), U = (u) => cw * u;
   c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip();
   c.fillStyle = SM; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
   if (bp === 'camo') for (let i = 0; i < 70; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.72)][i % 3]; c.beginPath(); c.ellipse(hash(i + 9) * cw, ch * 0.62 + hash(i * 2.7) * ch * 0.38, 34 + 34 * hash(i * 5.3), 20 + 16 * hash(i * 1.3), hash(i * 4) * 3, 0, TAU); c.fill(); }
