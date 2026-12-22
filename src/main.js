@@ -301,14 +301,31 @@ function frame(now) {
   setHype(paused || screen === 'menu' ? 0.1 : stage.hype);
 }
 
+// The loader is a subway line: each stop lights as a stage of the build finishes.
+function loadStep(n) {
+  const l = $('#load'); l.style.setProperty('--s', n);
+  l.querySelectorAll('.ld-line li').forEach((li, i) => { li.className = i < n ? 'on' : i === n ? 'now' : ''; });
+}
+// Let the browser paint the loader between heavy steps (rAF stalls in a background tab, so a timer backs it up).
+const paint = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 80); });
+// Crew trash talk joins the tips on the loader.
+if (window.loadLines) for (const c of CREWS) for (const p of c.players) for (const line of [p.says?.talk?.[0], p.says?.score?.[0]]) if (line) window.loadLines.push([c.main, c.text, c.letter, `${p.name}: \u201c${line}\u201d`]);
+
 async function boot() {
+  loadStep(1); await paint();
   // Court lettering is painted to textures, so give the spray font a moment to arrive.
   await Promise.race([Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
-  try { stage = new Stage($('#view')); } catch { $('#load').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
+  loadStep(2); await paint();
+  try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
   watchKeys(onKey);
   addEventListener('blur', () => setPause(true));
+  loadStep(3); await paint();
+  stage.setCourt(pick.court);
+  loadStep(4); await paint();
   attract(); drawMenu(); show('menu');
-  $('#load').hidden = true;
+  loadStep(5);
+  // ?loading keeps the loader up over the menu, for looking at it; the game behind still boots normally.
+  if (!new URLSearchParams(location.search).has('loading')) $('#load').hidden = true;
   window.gotNext = { get game() { return game; }, stage };     // handy in the console
   requestAnimationFrame(frame);
 }

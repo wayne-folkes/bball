@@ -92,7 +92,54 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 #count { --d: #e3262e; position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(120px, 34vh, 380px); color: var(--go); opacity: 0; } #count.on { animation: count .78s both; } @keyframes count { 0% { opacity: 0; transform: scale(2.6) rotate(-9deg); } 18% { opacity: 1; transform: scale(.92) rotate(-4deg); } 28% { transform: scale(1) rotate(-4deg); } 78% { opacity: 1; transform: scale(1.02) rotate(-4deg); } 100% { opacity: 0; transform: scale(.8) rotate(-4deg); } }
 #box { font-size: 16px; } #box td + td, #box th + th { text-align: right; padding-left: 20px; font-variant-numeric: tabular-nums; } #box th { color: var(--dim); font-size: 14px; } #box td:first-child { display: flex; gap: 8px; align-items: center; } #box .bullet { font-size: 13px; }
 #howto { right: 124px; } #mute { right: 12px; } #mute, #howto { position: fixed; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
-#load { position: fixed; inset: 0; display: grid; place-content: center; background: #111214; font-size: 22px; font-weight: 700; padding: 20px; text-align: center; }
+/* Loading: a night court warming up. Everything moves on transform/opacity only, so it keeps going while the main thread builds models. */
+#load { --s: 0; position: fixed; inset: 0; z-index: 10; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: clamp(8px, 2.2vh, 22px); padding: 20px; text-align: center; font-weight: 700;
+  background: radial-gradient(120% 80% at 50% 110%, #2a1240 0%, #120c22 45%, #07070d 100%); }
+#load > * { position: relative; }
+#load .ld-bg, #load .ld-city, #load .ld-fence, #load .ld-fx { position: absolute; inset: 0; pointer-events: none; }
+.ld-bg i { position: absolute; width: 70vmax; height: 70vmax; left: var(--x); top: var(--y); margin: -35vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c), transparent); opacity: .6; animation: ld-drift var(--t) ease-in-out infinite alternate; will-change: transform; }
+@keyframes ld-drift { to { transform: translate(var(--dx), var(--dy)) scale(1.15); } }
+.ld-fence { opacity: .09; background: repeating-linear-gradient(45deg, #fff 0 2px, transparent 2px 26px), repeating-linear-gradient(-45deg, #fff 0 2px, transparent 2px 26px); -webkit-mask: linear-gradient(#000, transparent 70%); mask: linear-gradient(#000, transparent 70%); }
+#load .ld-city { top: auto; height: 26vh; background: linear-gradient(90deg, transparent 40%, #06060b 40%) 0 0 / 16px 100%, linear-gradient(transparent 40%, #06060b 40%) 0 0 / 100% 20px,
+    linear-gradient(90deg, rgba(6, 6, 11, .9) 0 30%, transparent 30% 55%, rgba(6, 6, 11, .75) 55% 70%, transparent 70%) 0 0 / 112px 100%, linear-gradient(rgba(6, 6, 11, .8) 0 20%, transparent 20% 60%, rgba(6, 6, 11, .6) 60% 80%, transparent 80%) 0 0 / 100% 140px, linear-gradient(#ffd27a, #ff7a3d);
+  clip-path: polygon(0 40%, 6% 40%, 6% 18%, 13% 18%, 13% 52%, 18% 52%, 18% 8%, 21% 0, 24% 8%, 24% 46%, 31% 46%, 31% 26%, 39% 26%, 39% 60%, 46% 60%, 46% 14%, 52% 14%, 52% 38%, 58% 38%, 58% 4%, 63% 4%, 63% 48%, 70% 48%, 70% 22%, 78% 22%, 78% 56%, 84% 56%, 84% 12%, 90% 12%, 90% 42%, 100% 42%, 100% 100%, 0 100%); }
+.ld-city::after { content: ""; position: absolute; inset: auto 0 0; height: 30%; background: linear-gradient(transparent, #07070d); }
+/* Paint strokes streaking past like a train covered in pieces. */
+.ld-streak { position: absolute; left: 0; top: var(--y); width: clamp(140px, 22vw, 360px); height: clamp(16px, 3vh, 30px); background: var(--c); border: 3px solid #0d0d14; box-shadow: 6px 6px 0 #0d0d14, inset 0 4px 0 rgba(255, 255, 255, .35); transform: translateX(-120%) skewX(-18deg); animation: ld-streak var(--t) linear var(--w) infinite; will-change: transform; }
+@keyframes ld-streak { to { transform: translateX(110vw) skewX(-18deg); } }
+.ld-spark { position: absolute; left: var(--x); top: var(--y); width: 22px; height: 22px; background: var(--c); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: ld-twinkle 1.6s ease-in-out var(--w) infinite; }
+@keyframes ld-twinkle { 0%, 100% { transform: scale(.2) rotate(0); opacity: .2; } 50% { transform: scale(1.2) rotate(45deg); opacity: 1; } }
+.ld-logo { --d: #e3262e; font-size: clamp(40px, min(13vh, 14vw), 150px); white-space: nowrap; color: var(--go); padding: .15em .2em 0; animation: ld-logo 1.8s ease-in-out infinite alternate; }
+@keyframes ld-logo { from { transform: rotate(-5deg) scale(1); } to { transform: rotate(-3deg) scale(1.04); } }
+/* The ball: ink outline, spin, squash on the floor, a little pow where it lands. */
+.ld-court { width: clamp(120px, 22vh, 220px); height: clamp(110px, 21vh, 210px); margin-bottom: clamp(4px, 1.4vh, 14px); display: grid; justify-items: center; align-items: end; }
+.ld-court > * { grid-area: 1 / 1; }
+.ld-bounce { width: 46%; aspect-ratio: 1; transform-origin: 50% 100%; animation: ld-bounce .86s infinite; will-change: transform; }
+.ld-bounce svg { width: 100%; height: 100%; display: block; overflow: visible; animation: ld-spin 1.3s linear infinite; }
+@keyframes ld-spin { to { transform: rotate(360deg); } }
+@keyframes ld-bounce { 0%, 100% { transform: translateY(-118%) scale(.94, 1.06); animation-timing-function: cubic-bezier(.45, 0, .9, .55); } 46% { transform: translateY(0) scale(.92, 1.08); } 52% { transform: translateY(0) scale(1.24, .76); animation-timing-function: cubic-bezier(.1, .45, .55, 1); } 60% { transform: translateY(-14%) scale(.95, 1.05); } }
+.ld-shadow { width: 44%; height: 9%; margin-bottom: -4%; border-radius: 50%; background: #000; opacity: .55; animation: ld-shadow .86s infinite; }
+@keyframes ld-shadow { 0%, 100% { transform: scale(.45); opacity: .25; animation-timing-function: cubic-bezier(.45, 0, .9, .55); } 49% { transform: scale(1.15); opacity: .6; animation-timing-function: cubic-bezier(.1, .45, .55, 1); } }
+.ld-pow { width: 100%; height: 30%; margin-bottom: -6%; opacity: 0; animation: ld-pow .86s infinite; }
+.ld-pow path { fill: none; stroke: var(--go); stroke-width: 5; stroke-linecap: round; }
+@keyframes ld-pow { 0%, 46% { opacity: 0; transform: scale(.6); } 52% { opacity: 1; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.25); } }
+/* Progress runs like a subway line: each crew's bullet is a stop that lights as the game gets built. */
+.ld-line { list-style: none; padding: 0; width: min(640px, 92vw); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ld-line::before, .ld-line::after { content: ""; position: absolute; left: 10%; top: calc(clamp(34px, 9vw, 44px) / 2 - 5px); height: 10px; width: 80%; background: #2b2b3a; border: 2px solid #0d0d14; }
+.ld-line::after { width: calc(min(var(--s), 4) * 20%); background: repeating-linear-gradient(115deg, var(--go) 0 14px, #fff 14px 22px) 0 0 / 52px 100%; transition: width .45s cubic-bezier(.3, 1.4, .5, 1); animation: ld-march .6s linear infinite; }
+@keyframes ld-march { to { background-position: 52px 0; } }
+.ld-line li { z-index: 1; display: grid; justify-items: center; gap: 6px; color: #6d6d82; font-size: clamp(10px, min(1.7vh, 2.6vw), 15px); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.ld-line .bullet { width: clamp(34px, 9vw, 44px); height: clamp(34px, 9vw, 44px); font: 400 clamp(17px, 4.5vw, 22px)/1 var(--big); padding-top: 3px; background: #23232f; color: #55556a; border: 4px solid #3a3a4c; transition: transform .25s cubic-bezier(.3, 1.8, .5, 1), background .2s; }
+.ld-line li.on, .ld-line li.now { color: #fff; }
+.ld-line li.on .bullet { background: var(--c); color: var(--t); border-color: #fff; transform: scale(1.12); box-shadow: 0 0 0 3px #0d0d14, 0 0 24px var(--c); }
+.ld-line li.now .bullet { border-color: var(--go); background: #0d0d14; color: var(--go); animation: ld-now .7s ease-in-out infinite alternate; }
+@keyframes ld-now { to { transform: scale(1.22); box-shadow: 0 0 0 3px #0d0d14, 0 0 20px var(--go); } }
+.ld-msg { display: flex; align-items: center; gap: 10px; min-width: min(520px, 92vw); max-width: 92vw; min-height: 64px; font-size: clamp(15px, 2.2vh, 20px); justify-content: center; box-shadow: 6px 6px 0 rgba(0, 0, 0, .6); }
+.ld-msg .bullet { font: 400 15px/1 var(--big); padding-top: 2px; border: 2px solid #fff; }
+.ld-msg.in { animation: ld-in .35s cubic-bezier(.3, 1.6, .5, 1); } @keyframes ld-in { from { transform: translateY(12px) scale(.96); opacity: 0; } }
+#load.fail .ld-court, #load.fail .ld-line { display: none; }
+@media (max-height: 560px) { .ld-court { display: none; } }
+@media (prefers-reduced-motion: reduce) { #load *, #load *::before, #load *::after { animation: none !important; transition: none !important; } .ld-streak, .ld-pow { display: none; } .ld-shadow { transform: scale(1.1); } .ld-logo { transform: rotate(-4deg); } }
 @media (max-width: 900px) { #cards, #keys { display: none; } .pickrow[data-row=crew], .pickrow[data-row=rival] { width: auto; left: 10px; right: 10px; text-align: left; } .pickrow[data-row=rival] { top: 45vh; } [data-row=rival] .who { justify-content: flex-start; } #base { grid-template-columns: minmax(0, 1fr); height: auto; gap: 10px; } .side .nm { font-size: 14px; } }
 @media (max-width: 640px) { .stop b { font-size: 12px; } .stop .rt { display: none; } .side .nm { display: none; } .side, .side.b { grid-template-columns: 1fr; } }
 @media (max-height: 800px) and (min-width: 901px) { .card em { display: none; } #cards { bottom: 170px; } #menu h1 { font-size: 9vh; } .pickrow[data-row=crew] { top: 18.5vh; } .pickrow[data-row=rival] { top: 23vh; } .who strong { font-size: 5vh; }  }
@@ -145,7 +192,36 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 </section>
 <button id="howto" data-act="how">Controls</button>
 <button id="mute" aria-pressed="false">Sound on</button>
-<div id="load">Lacing up…</div>
+<div id="load" role="status" aria-live="polite">
+  <div class="ld-bg" aria-hidden="true"><i style="--c:#ff6319;--x:12%;--y:20%;--dx:14vw;--dy:10vh;--t:9s"></i><i style="--c:#8b2fa8;--x:85%;--y:30%;--dx:-16vw;--dy:12vh;--t:11s"></i><i style="--c:#0b6f78;--x:55%;--y:55%;--dx:10vw;--dy:-14vh;--t:13s"></i><i style="--c:#1557c0;--x:25%;--y:50%;--dx:12vw;--dy:-8vh;--t:10s"></i></div>
+  <div class="ld-fence" aria-hidden="true"></div>
+  <div class="ld-city" aria-hidden="true"></div>
+  <div class="ld-fx" aria-hidden="true"><i class="ld-streak" style="--c:#ff6319;--y:9%;--t:5.2s;--w:0s"></i><i class="ld-streak" style="--c:#1557c0;--y:17%;--t:7.4s;--w:-3.1s"></i><i class="ld-streak" style="--c:#8b2fa8;--y:63%;--t:6.1s;--w:-1.4s"></i><i class="ld-streak" style="--c:#d8232a;--y:71%;--t:8.3s;--w:-5.6s"></i><i class="ld-streak" style="--c:#fccc0a;--y:80%;--t:5.7s;--w:-2.2s"></i><i class="ld-streak" style="--c:#0b6f78;--y:88%;--t:6.8s;--w:-4.4s"></i><i class="ld-spark" style="--c:#fccc0a;--x:12%;--y:30%;--w:0s"></i><i class="ld-spark" style="--c:#fff;--x:86%;--y:26%;--w:-0.5s"></i><i class="ld-spark" style="--c:#ff6319;--x:22%;--y:52%;--w:-1.1s"></i><i class="ld-spark" style="--c:#0bd3e0;--x:78%;--y:48%;--w:-0.8s"></i><i class="ld-spark" style="--c:#ff4fd8;--x:92%;--y:64%;--w:-1.3s"></i><i class="ld-spark" style="--c:#fccc0a;--x:6%;--y:70%;--w:-0.3s"></i></div>
+  <div class="ld-logo block" aria-hidden="true">Got Next</div>
+  <div class="ld-court" aria-hidden="true">
+    <i class="ld-shadow"></i>
+    <svg class="ld-pow" viewBox="0 0 200 60"><path d="M30 50L8 38M44 34L30 12M156 34L170 12M170 50L192 38M100 24V4"/></svg>
+    <div class="ld-bounce"><svg viewBox="-50 -50 100 100"><circle r="44" fill="#ff7a1a" stroke="#0d0d14" stroke-width="7"/><path d="M-30-14a40 40 0 0 1 22-26" fill="none" stroke="#ffc08a" stroke-width="6" stroke-linecap="round"/><g fill="none" stroke="#0d0d14" stroke-width="5"><path d="M0-44V44M-44 0H44"/><path d="M-31-31C-12-14-12 14-31 31M31-31C12-14 12 14 31 31"/></g></svg></div>
+  </div>
+  <ol class="ld-line" aria-hidden="true"><li style="--c:#ff6319;--t:#fff" class="now"><span class="bullet">B</span>Doors</li><li style="--c:#1557c0;--t:#fff"><span class="bullet">P</span>Paint</li><li style="--c:#8b2fa8;--t:#fff"><span class="bullet">H</span>Lights</li><li style="--c:#d8232a;--t:#fff"><span class="bullet">C</span>Court</li><li style="--c:#fccc0a;--t:#10262b"><span class="bullet">D</span>Crews</li></ol>
+  <p class="ld-msg plate"><span class="bullet" style="background:#fccc0a;color:#10262b">!</span><span class="ld-txt">Lacing up…</span></p>
+</div>
+<script>
+// Rotates street tips (and, once the game code arrives, crew trash talk) under the loader until it goes away.
+(() => {
+  const el = document.getElementById('load'), msg = el.querySelector('.ld-msg'), dot = msg.querySelector('.bullet'), txt = msg.querySelector('.ld-txt');
+  const Y = ['#fccc0a', '#10262b', '!'];
+  window.loadLines = [[...Y, 'Hold shoot to jump, let go at the top'], [...Y, 'Green zone on the shot bar is the sweet spot'], [...Y, 'Pass on defense switches your player'], [...Y, 'Trick on offense, steal on defense'],
+    [...Y, 'Fill the meter, then throw a Block Party'], [...Y, 'Turbo up the lane, then dunk on somebody']];
+  let i = 0;
+  const t = setInterval(() => {
+    if (el.hidden || el.classList.contains('fail')) return clearInterval(t);
+    const L = window.loadLines, [bg, fg, letter, line] = L[(i = (i + 1 + (Math.random() * (L.length - 1) | 0)) % L.length)];
+    dot.style.background = bg; dot.style.color = fg; dot.textContent = letter; txt.textContent = line;
+    msg.classList.remove('in'); void msg.offsetWidth; msg.classList.add('in');
+  }, 2300);
+})();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
