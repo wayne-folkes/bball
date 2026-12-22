@@ -135,8 +135,8 @@ function onKey(e) {
   if (/^(Arrow|Space|Slash|Period|Comma)/.test(e.code)) e.preventDefault();
   if (e.repeat && k !== 'left' && k !== 'right') return;
   if (playing) { if (k === 'pause') nav(k); return; }
-  // Let a button the person tabbed to handle its own Enter or Space.
-  if (k === 'ok' && document.activeElement?.tagName === 'BUTTON') { if (e.code === 'Space') document.activeElement.click(); return; }
+  // Let a button or link the person tabbed to handle its own Enter or Space.
+  if (k === 'ok' && /^(BUTTON|A)$/.test(document.activeElement?.tagName)) { if (e.code === 'Space') document.activeElement.click(); return; }
   if (k) nav(k);
 }
 

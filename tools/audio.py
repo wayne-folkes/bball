@@ -227,7 +227,8 @@ def sfxs():
     return S
 
 if what == 'music':
-    for n in only or ['crosstown', 'riverside', 'penthouse', 'drained']: globals()[n]().out(f'{OUT}/music/{n}.mp3')
+    os.makedirs(f'{OUT}/music-old', exist_ok=True)      # not assets/music, which holds the tunes in use
+    for n in only or ['crosstown', 'riverside', 'penthouse', 'drained']: globals()[n]().out(f'{OUT}/music-old/{n}.mp3')
 else:
     for n, x in sfxs().items():
         x = norm(np.nan_to_num(x), .92); long = len(x) > 1.2 * SR; save(x, f'{OUT}/sfx/{n}.mp3', 80 if long else 64, mono=n not in ('cheer', 'cheer2', 'roar', 'bed', 'ooh'))

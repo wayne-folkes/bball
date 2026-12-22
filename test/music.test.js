@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { TRACKS } from '../src/audio.js';
+import { TRACKS, loopPoints } from '../src/audio.js';
 import { guide } from '../src/guide.js';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url));
@@ -20,8 +20,9 @@ function seconds(b) {
 
 test('every tune is as long as its loop says, with a bar to spare at each end', () => {
   for (const name of names) {
-    const [bpm, bars] = TRACKS[name], want = (bars + 2) * 240 / bpm, got = seconds(read(`assets/music/${name}.mp3`));
+    const [bpm, bars] = TRACKS[name], want = (bars + 2) * 240 / bpm, got = seconds(read(`assets/music/${name}.mp3`)), [from, to] = loopPoints(name);
     assert.ok(got >= want && got < want + 0.15, `${name}: ${got.toFixed(2)} s, wants ${want.toFixed(2)}`);
+    assert.ok(Math.abs(to - from - bars * 240 / bpm) < 1e-9, 'a whole number of bars'); assert.ok(from > 1 && got - to > 1, 'room at both ends');
   }
 });
 
@@ -33,5 +34,6 @@ test('courts, files and tunes agree, and no old tune is left behind', () => {
 });
 
 test('the artist is credited in the game and in the credits file, as the license asks', () => {
-  for (const text of [guide(false), guide(true), read('assets/CREDITS.md').toString()]) for (const w of ['Alex-Productions', 'CC BY 3.0', 'creativecommons.org/licenses/by/3.0', 'Old School Hip-Hop Vlog Music', 'Funky Lo-Fi Hip Hop', 'Flow', 'Stylish Cool Rap Hip-Hop']) assert.ok(text.includes(w), w);
+  for (const text of [guide(false), guide(true), read('assets/CREDITS.md').toString()]) for (const w of ['Alex-Productions', 'CC BY 3.0', 'creativecommons.org/licenses/by/3.0', 'Old School Hip-Hop Vlog Music', 'Funky Lo-Fi Hip Hop', 'Flow', 'Stylish Cool Rap Hip-Hop', 'free-stock-music.com', 'onsound.eu']) assert.ok(text.includes(w), w);
+  assert.ok(guide(false).includes('cut into loops') && read('assets/CREDITS.md').toString().includes('We changed them'), 'says what was changed');
 });

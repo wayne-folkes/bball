@@ -9,6 +9,7 @@ const SFX = {
 };
 // [beats a minute, bars in the loop]. Each file is one bar of run-up, the loop, then one bar over. Built by tools/loops.py.
 export const TRACKS = { oldschool: [90, 32], funky: [90, 24], flow: [94, 24], style: [86, 24] };
+export const loopPoints = (name) => { const [bpm, bars] = TRACKS[name], bar = 240 / bpm; return [bar, bar * (bars + 1)]; };      // seconds into the file
 
 let ac, master, music, duck, crowd, bed, muted = false, level = 0.34, want = null, playing = null;
 const buf = new Map();
@@ -38,9 +39,9 @@ export async function setTrack(name) {
   if (!ac || playing?.name === name) return;
   const b = await load(`music/${name}.mp3`);
   if (!b || want !== name || playing?.name === name) return;
-  const src = ac.createBufferSource(), g = ac.createGain(), [bpm, bars] = TRACKS[name], bar = 240 / bpm, t = ac.currentTime;
-  src.buffer = b; src.loop = true; src.loopStart = bar; src.loopEnd = bar * (bars + 1);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.25); src.connect(g).connect(music); src.start(t, bar);
+  const src = ac.createBufferSource(), g = ac.createGain(), [from, to] = loopPoints(name), t = ac.currentTime;
+  src.buffer = b; src.loop = true; src.loopStart = from; src.loopEnd = to;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.25); src.connect(g).connect(music); src.start(t, from);
   if (playing) { const old = playing; old.g.gain.setTargetAtTime(0, t, 0.12); old.src.stop(t + 0.8); buf.delete(`music/${old.name}.mp3`); }      // decoded tunes are big, so keep one
   playing = { name, src, g };
 }
