@@ -33,7 +33,7 @@ export function victoryCamera(b) {
   T.li = pose.li ?? T.lc; T.ri = overrides[party]?.ri ?? pose.ri ?? T.rc;
   b.apply(T, 2);
   b.root.rotation.y = -0.39;
-  b.root.updateMatrixWorld(true);
+  b.cloth?.reset(); b.cloth?.step(0); b.root.updateMatrixWorld(true);
 
   // Fit the deformed silhouette, including the ink shell. Only crop below the waist.
   const box = new THREE.Box3(), v = new THREE.Vector3(), scale = b.root.scale.y;

@@ -95,7 +95,7 @@ export function paintFace(c, cw, ch, d, crew, face) {
   const grin = !F.relaxed && mood === 'cool' && (smile || ['bop', 'hips'].includes(d.swag?.idle));
   const glance = mark === '<' ? -0.009 : mark === '>' ? 0.009 : !F.relaxed && mood === 'cool' ? (grin ? -0.0025 : 0.003) : 0;
   // Brows and eyes carry most of the expression.
-  const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.031, 0.042], shock: [0.055, 0.053] }[mood], open = mark === '-' ? 0.03 : F.eye * { cool: 0.72, grit: 0.68, hype: 0.82, shock: 1.45 }[mood];
+  const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.031, 0.042], shock: [0.055, 0.053] }[mood], open = mark === '-' ? 0.03 : F.eye * { cool: 0.72, grit: 0.6, hype: 0.82, shock: 1.45 }[mood];
   for (const s of [-1, 1]) {
     const cock = mood === 'hype' && s > 0 ? 0.005 : smile ? (s > 0 ? 0.009 : 0.004) : mood === 'cool' && s > 0 ? (F.relaxed ? 0.002 : 0.007) : 0, t = 0.0078 * F.brow, [b0, b1] = brow;
     fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : tone(hc, 0.65));
@@ -150,14 +150,27 @@ export function paintFace(c, cw, ch, d, crew, face) {
     fill(M([[-0.024, -0.057], [-0.009, -0.0495], [0, -0.0512], [0.009, -0.0495], [0.027, -0.0535], [0.012, -0.0655 - 0.002 * F.lip], [-0.01, -0.0665 - 0.002 * F.lip]]), lip);
     line(M([[-0.0265, -0.0585], [-0.01, -0.0572], [0.008, -0.0575], [0.024, -0.054], [0.031, -0.049]]), 0.0027);
   } else if (mood === 'grit') {
-    // A tense jaw, one corner pulled back. Keep the two rows of teeth
-    // grouped as light shapes so they stay legible on the court.
-    fill(M([[-0.029, -0.054], [-0.013, -0.047], [0.018, -0.05], [0.028, -0.062],
-      [0.011, -0.066], [-0.026, -0.063]]), inside);
-    fill(M([[-0.025, -0.054], [-0.012, -0.049], [0.016, -0.052], [0.023, -0.059],
-      [0.011, -0.063], [-0.021, -0.061]]), '#f7ead1');
-    line(M([[-0.025, -0.056], [-0.012, -0.056], [0.018, -0.0585]]), 0.0012, ink, 0.65);
-    line(M([[-0.014, -0.067], [0.004, -0.069], [0.017, -0.068]]), 0.0026, lip);
+    // Working hard looks different on everyone: biting the lip, a set jaw, or a snarl off one side.
+    const how = d.face.grit ?? d.num % 3, side = d.num % 2 ? 1 : -1, G = (q) => big(q.map(([x, y]) => [x * side, y]), 0, -0.058, 1.12);
+    if (how === 0) {
+      fill(G([[-0.025, -0.0575], [-0.009, -0.0505], [0, -0.0522], [0.009, -0.0505], [0.027, -0.0555], [0.012, -0.0595], [-0.01, -0.06]]), lip);
+      fill(G([[-0.0165, -0.0575], [0, -0.0572], [0.0185, -0.0565], [0.0165, -0.0632], [0, -0.0645], [-0.0145, -0.0635]]), '#f3e7d0');
+      for (const x of [-0.0085, -0.0005, 0.0075]) line(G([[x, -0.058], [x, -0.0632]]), 0.0009, inside, 0.45);
+      line(G([[-0.027, -0.059], [-0.0165, -0.0575], [0, -0.0568], [0.0185, -0.0562], [0.029, -0.0545]]), 0.0024, inside);
+      line(G([[-0.0185, -0.0632], [0, -0.0655], [0.0195, -0.0625]]), 0.0022, inside); line(G([[-0.012, -0.0685], [0.002, -0.0698], [0.014, -0.068]]), 0.0032, lip);
+    } else if (how === 1) {
+      fill(G([[-0.026, -0.0605], [-0.01, -0.0525], [0, -0.0535], [0.01, -0.0525], [0.026, -0.0605], [0.011, -0.0665], [-0.011, -0.0665]]), lip);
+      line(G([[-0.03, -0.0645], [-0.024, -0.0605], [-0.008, -0.0588], [0.008, -0.0588], [0.024, -0.0605], [0.03, -0.0645]]), 0.0029, inside);
+      line(G([[-0.011, -0.0725], [0, -0.0712], [0.011, -0.0725]]), 0.002, dark);
+    } else {
+      const bare = G([[-0.02, -0.0585], [-0.004, -0.0555], [0.014, -0.0505], [0.0285, -0.0475], [0.0265, -0.0585], [0.012, -0.0635], [-0.006, -0.062]]);
+      line(G([[-0.022, -0.0565], [-0.004, -0.0528], [0.014, -0.0475], [0.029, -0.0445]]), 0.0036, lip);
+      c.save(); path(bare); c.fillStyle = inside; c.fill(); c.clip();
+      fill(G([[-0.012, -0.0565], [0.012, -0.05], [0.0265, -0.0478], [0.025, -0.0555], [0.01, -0.0595], [-0.008, -0.0602]]), '#f3e7d0');
+      for (const [x, y] of [[0.001, -0.0555], [0.009, -0.0525], [0.0165, -0.0505], [0.0225, -0.049]]) line(G([[x, y], [x - 0.0006, y - 0.0075]]), 0.0009, inside, 0.45);
+      c.restore(); line([...bare, bare[0]], 0.0016, ink); line(G([[-0.01, -0.0665], [0.004, -0.0685], [0.017, -0.0665]]), 0.0034, lip);
+      line(G([[0.0215, -0.029], [0.032, -0.036], [0.0365, -0.049]]), 0.0022, dark);      // the cheek folds on that side
+    }
   } else if (mood === 'hype') {
     // The lifted corner follows the raised brow. Tuck the tongue behind
     // the lower lip and let the upper teeth catch the light.
@@ -201,11 +214,17 @@ export function paintKit(c, cw, ch, d, crew) {
   // Soft fold: a blurred shadow stroke with a highlight just beside it.
   let fm = main;
   const fold = (pts, w, k = 1) => {
-    const path = (dx, dy) => { c.beginPath(); c.moveTo(pts[0][0] + dx, pts[0][1] + dy); if (pts.length === 3) c.quadraticCurveTo(pts[1][0] + dx, pts[1][1] + dy, pts[2][0] + dx, pts[2][1] + dy); else c.lineTo(pts[1][0] + dx, pts[1][1] + dy); };
-    c.lineCap = 'round'; soft(w * 0.45);
-    c.globalAlpha = 0.45 * k; c.strokeStyle = tone(fm, 0.5); c.lineWidth = w; path(0, 0); c.stroke();
-    c.globalAlpha = 0.3 * k; c.strokeStyle = tone(fm, 1.25, 18); c.lineWidth = w * 0.7; path(w * 0.75, -w * 0.2); c.stroke();
-    c.globalAlpha = 1; soft(0);
+    // A wedge: broad where the cloth is pinched, dying to a point, with a hard edge and a sliver of light along one side.
+    const [a, b, e] = pts.length === 3 ? pts : [pts[0], [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2], pts[1]];
+    const wedge = (wide, dx, dy) => {
+      const L = [], R = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12, u = 1 - t, x = u * u * a[0] + 2 * u * t * b[0] + t * t * e[0], y = u * u * a[1] + 2 * u * t * b[1] + t * t * e[1], tx = u * (b[0] - a[0]) + t * (e[0] - b[0]), ty = u * (b[1] - a[1]) + t * (e[1] - b[1]), l = Math.hypot(tx, ty) || 1, q = wide * Math.sin(Math.PI * (0.12 + 0.88 * t) ** 0.62) ** 0.9; L.push([x + dx - ty / l * q, y + dy + tx / l * q]); R.unshift([x + dx + ty / l * q, y + dy - tx / l * q]); }
+      c.beginPath(); [...L, ...R].forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.fill();
+    };
+    c.globalAlpha = 0.4 * k; c.fillStyle = tone(fm, 1.3, 22); wedge(w * 0.42, w * 0.6, -w * 0.3);
+    c.globalAlpha = 0.75 * k; c.fillStyle = tone(fm, 0.66); wedge(w * 0.72, 0, 0);
+    c.globalAlpha = 0.8 * k; c.fillStyle = tone(fm, 0.42); wedge(w * 0.2, -w * 0.12, 0);
+    c.globalAlpha = 1;
   };
 
   // Streetwear prints, painted inside the garment's outline. Angles: X(0) is the chest, X(±π) the back.

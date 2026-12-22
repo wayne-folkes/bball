@@ -5,24 +5,43 @@ import { CREWS } from '../src/teams.js';
 
 const url = new URL('../vendor/three.module.min.js', import.meta.url).href;
 registerHooks({ resolve: (name, ctx, next) => name === 'three' ? { url, format: 'module', shortCircuit: true } : next(name, ctx) });
+const ctx = new Proxy({}, { get: (t, k) => t[k] ?? (k === 'measureText' ? () => ({ width: 10 }) : String(k).startsWith('create') ? () => ({ addColorStop() {} }) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
 const { Baller } = await import('../src/players.js');
-const { shortDrop } = await import('../src/body.js');
-const { fabric } = await import('../src/fabric.js');
-const { Vector3 } = await import('three');
+const { COLS, ROWS } = await import('../src/fabric.js');
+const everyone = CREWS.flatMap((c) => c.players.map((d) => ({ c, d })));
+const HEM = COLS * (ROWS - 1), make = ({ c, d }) => new Baller(d, c, ['cool'], true);
+const run = (b, secs, hz = 60, each = () => {}) => { for (let i = 0; i < secs * hz; i++) { each(i / hz); b.cloth.step(1 / hz); } };
+const leg = (b) => b.cloth.panels.find((p) => p.name === 'lLeg');
+const stray = (b) => Math.max(...b.cloth.panels.flatMap((p) => Array.from({ length: p.n }, (_, i) => Math.hypot(...[0, 1, 2].map((k) => p.x[i * 3 + k] - p.to[i * 3 + k])))));
 
-test('raised thighs tilt the shorts toward gravity without displacing the opening', () => {
-  for (const def of CREWS.flatMap((c) => c.players)) {
-    if (def.fit.short < 0.3) continue;
-    const rig = Object.create(Baller.prototype);
-    rig.rig(def);
-    const b = rig.b, drape = fabric(b, def);
-    const center = new Vector3(0, -shortDrop(def), 0);
-    b.lHip.rotation.x = -1.1;
-    drape(0.5);
-    b.lShort.updateMatrix();
-    assert.ok(center.clone().applyMatrix4(b.lShort.matrix).distanceTo(center) < 1e-6, def.name);
-    const front = center.clone().add(new Vector3(0, 0, 0.1)).applyMatrix4(b.lShort.matrix);
-    assert.ok(front.y < center.y, def.name);
-    if (def.fit.short >= 0.65) assert.ok(front.y < center.y - 0.035, def.name);
+test('cloth hangs in its cut shape on someone standing still', () => {
+  for (const w of everyone) { const b = make(w); run(b, 2); assert.ok(stray(b) < 0.045, `${w.d.name} ${stray(b)}`); }
+});
+
+test('shorts on a raised thigh hang down behind it instead of standing off like a bell', () => {
+  for (const w of everyone) {
+    if (w.d.fit.short < 0.3 || w.d.fit.short > 0.62) continue;
+    const b = make(w); b.b.lHip.rotation.x = -1.2; b.b.lKn.rotation.x = 1.2; run(b, 2);
+    const p = leg(b); let drop = 0, wide = [1e9, -1e9], was = [1e9, -1e9];
+    for (let j = 0; j < COLS; j++) { const a = (HEM + j) * 3; drop = Math.max(drop, p.to[a + 1] - p.x[a + 1]); for (const [v, r] of [[p.x[a], wide], [p.to[a], was]]) { r[0] = Math.min(r[0], v); r[1] = Math.max(r[1], v); } }
+    assert.ok(drop > (w.d.wear?.bprint === 'denim' ? 0.015 : 0.035), `${w.d.name} hem only fell ${drop.toFixed(3)}`);
+    assert.ok(wide[1] - wide[0] < was[1] - was[0], `${w.d.name}'s leg opening should flatten as it hangs`);
   }
+});
+
+test('cloth trails a sprint, settles, and never tears or blows up', () => {
+  for (const w of everyone) for (const hz of [24, 60, 144]) {
+    const b = make(w); run(b, 0.5, hz);
+    let most = 0;
+    run(b, 2, hz, (t) => { b.root.position.z = Math.sin(t * 5) * 1.6; b.root.rotation.y = t * 6; b.b.lHip.rotation.x = Math.sin(t * 14); b.b.rHip.rotation.x = -Math.sin(t * 14); b.b.lSh.rotation.x = -Math.sin(t * 14); most = Math.max(most, stray(b)); });
+    assert.ok(most > 0.02 && most < 0.34, `${w.d.name} at ${hz}: ${most}`);
+    for (const m of b.cloth.out) for (const v of m.matrixWorld.elements) assert.ok(Number.isFinite(v));
+    for (const n of ['lHip', 'rHip', 'lSh']) b.b[n].rotation.x = 0;
+    run(b, 2.5, hz); assert.ok(stray(b) < 0.045, `${w.d.name} at ${hz} settles: ${stray(b)} in ${b.cloth.panels.map((p) => p.name + Math.max(...Array.from({ length: p.n }, (_, i) => Math.hypot(...[0, 1, 2].map((k) => p.x[i * 3 + k] - p.to[i * 3 + k])))).toFixed(2))}`);
+  }
+});
+
+test('a cut to another spot drops the cloth in place instead of dragging it across the court', () => {
+  const b = make(everyone[0]); run(b, 1); b.root.position.x = 9; b.cloth.step(1 / 60); assert.ok(stray(b) < 0.06, String(stray(b)));
 });

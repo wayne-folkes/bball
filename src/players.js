@@ -1,7 +1,7 @@
 // Brings a character to life: a bone rig posed from game state every frame.
 import * as THREE from 'three';
-import { makeParts, freeParts, BONES, J, LEG } from './body.js';
-import { fabric } from './fabric.js';
+import { makeParts, freeParts, inkMat, BONES, J, LEG } from './body.js';
+import { Drape, spareBones } from './fabric.js';
 import { IDLES, PARTIES, arms } from './poses.js';
 import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
@@ -11,7 +11,6 @@ import { BONES as MOVERS, CLIPS, sample, flipSides, bounce, gait } from './moves
 // Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
 const GROUP = { body: 'core', torso: 'core', head: 'head', lSh: 'arms', lEl: 'arms', rSh: 'arms', rEl: 'arms' }, Q = MOVERS.map(() => new THREE.Quaternion()), ID = new THREE.Quaternion(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3();
 const EASED = [...MOVERS, 'lWr', 'rWr'];      // the recordings stop at the elbow, but wrists have to carry over between moves too
-const inkMat = new THREE.MeshBasicMaterial({ color: '#120d16', side: THREE.BackSide });
 const JOINTS = ['by', 'lx', 'lz', 'spin', 'flip', 'tx', 'ty', 'hx', 'hy', 'hz', 'lsx', 'lsz', 'ltw', 'lex', 'rsx', 'rsz', 'rtw', 'rex',
   'lhx', 'lhz', 'lkx', 'rhx', 'rhz', 'rkx', 'lwx', 'lwy', 'lwz', 'rwx', 'rwy', 'rwz', 'lc', 'rc', 'li', 'ri'];
 
@@ -30,13 +29,15 @@ export class Baller {
     this.phase = def.num; this.pose = Object.fromEntries(JOINTS.map((j) => [j, 0]));
     this.parts = makeParts(def, crew, moods, own);
     this.rig(def);
-    this.skeleton = new THREE.Skeleton(BONES.map((n) => this.b[n]));
+    const bones = BONES.map((n) => this.b[n]), spare = spareBones();
+    this.skeleton = new THREE.Skeleton([...bones, ...spare], [...bones.map((b) => b.matrixWorld.clone().invert()), ...spare.map(() => new THREE.Matrix4())]);
     for (const [geo, mat, main] of [[this.parts.g, this.parts.mats, true], [this.parts.shell, inkMat, false]]) {
       const m = new THREE.SkinnedMesh(geo, mat);
       m.frustumCulled = false; m.castShadow = main; m.receiveShadow = false;
       this.root.add(m); m.bind(this.skeleton, new THREE.Matrix4());
     }
     this.root.scale.setScalar(def.h / 1.98 * (def.street ? 1 : SIZE));
+    this.cloth = new Drape(this);
     this.setMood('cool');
   }
 
@@ -45,7 +46,6 @@ export class Baller {
     this.root = new THREE.Group();
     const b = this.b = {}, bone = (name, parent, x, y, z) => { b[name] = new THREE.Bone(); b[name].position.set(x, y, z); parent.add(b[name]); return b[name]; };
     bone('body', this.root, 0, J.body, 0); bone('torso', b.body, 0, J.torso - J.body, 0);
-    bone('hem', b.body, 0, 0, 0);
     bone('head', b.torso, 0, J.neck - J.torso, 0); bone('hair', b.head, 0, 0.2, -0.08);
     for (const [k, s] of [['l', 1], ['r', -1]]) {
       const h = 1.1 * (0.86 + def.body.m * 0.14);
@@ -64,8 +64,6 @@ export class Baller {
         };
       }
       bone(k + 'Hip', b.body, s * 0.098 * (0.75 + 0.25 * def.body.w), J.hip - J.body, 0);
-      bone(k + 'Short', b[k + 'Hip'], 0, 0, 0);
-      bone(k + 'Cuff', arm, 0, 0, 0);
       bone(k + 'Kn', b[k + 'Hip'], 0, -J.knee, 0); bone(k + 'An', b[k + 'Kn'], 0, -J.ankle, 0);
     }
     this.root.updateMatrixWorld(true);
@@ -285,6 +283,7 @@ export class Baller {
     const f = p.vx * Math.sin(p.face) + p.vz * Math.cos(p.face), r = p.vx * Math.cos(p.face) - p.vz * Math.sin(p.face), k = 1 - Math.exp(-dt * 7);
     this.sway.x += (clamp(f * 0.085 - p.vy * 0.09, -0.8, 1) + Math.sin(this.phase * 2) * 0.05 - this.sway.x) * k; this.sway.z += (clamp(-r * 0.07, -0.5, 0.5) - this.sway.z) * k;
     this.b.hair.rotation.set(this.sway.x, 0, this.sway.z);
+    this.cloth?.step(dt);
   }
 
   apply(T, dt) {
@@ -309,15 +308,13 @@ export class Baller {
   perform(p, dt) {
     this.showT = (this.showT ?? -dt) + dt;
     this.setMood(show(this, p.idx, this.showT, this.showBall ??= new THREE.Vector3()).face);
-    (this.drape ??= fabric(this.b, this.def))(dt);
     // Paint the extra expressions ahead of need, one a frame.
     const next = EXTRA_FACES.find((k) => !this.parts.moods[k]); if (next && this.showT > 0) this.parts.face(next);
   }
 
   // Leaving the spotlight: start fresh next time, and hand back the expressions only this screen uses.
   bow() {
-    this.drape?.(1); // reset cloth transforms before the same rig goes on court
-    this.drape = undefined;
+    this.cloth?.reset();      // the same rig goes on court next
     this.showT = undefined; this.setMood('cool');
     for (const k of EXTRA_FACES) { this.parts.moods[k]?.dispose(); delete this.parts.moods[k]; }
   }

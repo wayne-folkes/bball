@@ -10,7 +10,6 @@ import { Baller } from '../src/players.js';
 import { rimLight } from '../src/body.js';
 import { arms } from '../src/poses.js';
 import { TRICK_T } from '../src/sim.js';
-import { fabric } from '../src/fabric.js';
 import { show } from '../src/showcase.js';
 const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
@@ -29,13 +28,13 @@ list.forEach(([d, crew], i) => {
   else for (let k = 0; k < 40; k++) b.apply({ ...b.target(p, g, 1), ...(A ? arms(A) : {}) }, 0.05);
   if (q.has('show') && !q.has('move')) {
     const c = crew.players.indexOf(d), at = times ? times[i] : +q.get('show'), ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshLambertMaterial({ color: '#e8751a' }));
-    const drape = fabric(b.b, d);
+    b.cloth.reset();
     for (let i = 30; i > 0; i--) {
       show(b, c, Math.max(0, at - i / 60), ball.position);
-      drape(1 / 60);
+      b.cloth.step(1 / 60);
     }
     const P = show(b, c, at, ball.position);
-    drape(1 / 60);
+    b.cloth.step(1 / 60);
     // Faces share one material per player, so give each copy its own.
     const skin = b.root.children.find((o) => o.isSkinnedMesh); skin.material = [...b.parts.mats]; const m = skin.material[2] = b.parts.mats[2].clone(); m.map = b.parts.face(P.face); m.onBeforeCompile = b.parts.mats[2].onBeforeCompile; m.customProgramCacheKey = b.parts.mats[2].customProgramCacheKey;
     ball.scale.setScalar(1 / b.root.scale.y); b.root.add(ball);
@@ -64,6 +63,7 @@ if (view === 'face') {        // one panel per player, head and shoulders
   document.title = 'ready'; throw 0;
 }
 const cam = new THREE.PerspectiveCamera(close ? 20 : 30, W / H, 0.1, 100);
-cam.position.set(close ? (list.length > 1 ? -span / 2 + 0.55 : 0) : 0, close ? 1.9 : 1.2, close ? 3.2 : Math.max(5, span * 1.9)); cam.lookAt(cam.position.x, close ? 1.55 : 1.05, 0);
+// ?zoom=2 moves in, ?at=0.6 picks the height to look at.
+cam.position.set(close ? (list.length > 1 ? -span / 2 + 0.55 : 0) : 0, close ? 1.9 : 1.2, (close ? 3.2 : Math.max(5, span * 1.9)) / +(q.get('zoom') || 1)); cam.lookAt(cam.position.x, +(q.get('at') || (close ? 1.55 : 1.05)), 0);
 r.render(scene, cam); document.title = 'ready';
 </script></body></html>

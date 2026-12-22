@@ -2,6 +2,8 @@
 // Everything is authored in the rest pose (arms down, facing +z, 1.98 m tall) and scaled by the player's height.
 import * as THREE from 'three';
 import { canvasTex, toon } from './toon.js';
+import { PANELS, COLS, ROWS, clothPars, clothMove, clothLean } from './fabric.js';
+import { armSwell, legSwell, armUV, legUV, inkMap } from './anatomy.js';
 import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS, tankLine, TANK, RIB_V, hairline, LINES } from './face.js';
 
 // Parts are authored against J0; build() stretches them onto J, which gives longer legs and a shorter trunk.
@@ -16,23 +18,25 @@ const trunk = ([x, y, z]) => {
   const [a0, b0] = KEYS[i - 1], [a1, b1] = KEYS[i];
   return [x, b0 + (y - a0) * (b1 - b0) / (a1 - a0), z];
 };
-export const shortDrop = (def) => J.hip - trunk([0, def.fit.short, 0])[1];
 const armK = (J.elbow + J.wrist) / (J0.elbow + J0.wrist);
 const limb = ([x, y, z]) => [x, J.sh + (y - J0.sh) * armK, z];
 const lift = ([x, y, z]) => [x, y + J.neck - J0.neck, z];
-export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn', 'lSd', 'rSd', 'lFiTip', 'lIxTip', 'rFiTip', 'rIxTip', 'hem', 'lShort', 'rShort', 'lCuff', 'rCuff'];      // Sd: the top of the shoulder, always halfway between the chest and the arm
+export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn', 'lSd', 'rSd', 'lFiTip', 'lIxTip', 'rFiTip', 'rIxTip'];      // Sd: the top of the shoulder, always halfway between the chest and the arm
 const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
 const PLAIN = 0, CLOTH = 1, FACE = 2;
-const SKIN = 1, HAIR = 2, GLOSS = 3;      // per-vertex surface, read by the shader
+const SKIN = 1, HAIR = 2, GLOSS = 3, INSIDE = 4;      // per-vertex surface, read by the shader
 const TAU = Math.PI * 2, col = new THREE.Color();
 const mix = (a, b, t) => a + (b - a) * t;
+// Extra rows between the ones given, so muscle has somewhere to show. Each row is a list of numbers, height first.
+const finer = (rows, n = 2) => rows.flatMap((q, i) => (i === rows.length - 1 ? [q] : Array.from({ length: n }, (_, k) => q.map((v, j) => mix(v, rows[i + 1][j], k / n)))));
 export const shade = (hex, k) => '#' + col.set(hex).multiplyScalar(k).getHexString();
 
+const NONE = [0, 0, 0, 1, 1];
 class Mesher {
-  constructor() { this.v = { pos: [], nor: [], uv: [], col: [], si: [], sw: [], out: [], surf: [] }; this.idx = [[], [], []]; this.surfOf = () => 0; }
+  constructor() { this.v = { pos: [], nor: [], uv: [], col: [], si: [], sw: [], out: [], surf: [], weave: [], span: [] }; this.idx = [[], [], []]; this.surfOf = () => 0; this.panels = []; }
 
   // A grid of points closed around j. pt(i, j) -> [x, y, z]; row(i) -> { c: colour, b: weights, or weights by angle }.
-  grid(rows, seg, pt, row, { mat = PLAIN, ink = 0.0055, uv = null, colorAt = null, surf = null } = {}) {
+  grid(rows, seg, pt, row, { mat = PLAIN, ink = 0.0055, uv = null, colorAt = null, surf = null, weave = null } = {}) {
     const p = [];
     const warp = this.warp || ((q) => q);
     for (let i = 0; i < rows; i++) { p.push([]); for (let j = 0; j < seg; j++) p[i].push(warp(pt(i, j))); }
@@ -52,8 +56,9 @@ class Mesher {
         this.v.pos.push(...p[i][k]); this.v.nor.push(...n[i][k]);
         this.v.uv.push(...(uv ? uv(i, j) : [0, 0]));
         const cc = colorAt ? colorAt(i, k, r.c) : r.c || '#ffffff'; col.set(cc); this.v.col.push(col.r, col.g, col.b);
-        this.v.surf.push(surf ?? (mat === PLAIN ? this.surfOf(cc) : 0));
+        this.v.surf.push(surf ?? r.surf ?? (mat === PLAIN ? this.surfOf(cc) : 0));
         this.v.si.push(B[w[0]], B[w[1]], 0, 0); this.v.sw.push(1 - w[2], w[2], 0, 0); this.v.out.push(typeof ink === 'function' ? ink(p[i][k]) : ink);
+        const t = weave ? weave(i, j) : NONE; this.v.weave.push(t[0], t[1], t[2]); this.v.span.push(t[3], t[4]);
       }
       return at;
     };
@@ -69,16 +74,33 @@ class Mesher {
   }
 
   // Loft through cross-sections. Each ring: { y | z, x, rx, rz, p: squareness, f: radius by angle, c, b }.
-  loft(rings, { seg = 16, axis = 'y', uv = null, ...opt } = {}) {
+  // cloth: { name, top, hem } makes the stretch between those heights a panel the cloth simulation can move.
+  loft(rings, { seg = 16, axis = 'y', uv = null, cloth = null, ...opt } = {}) {
     const last = { c: undefined, b: undefined };
     rings = rings.map((r) => { r = { x: 0, y: 0, z: 0, p: 2, ...r }; r.c ??= last.c; r.b ??= last.b; r.rz ??= r.rx; last.c = r.c; last.b = r.b; return r; });
     this.last = { rings, axis };        // so trims and overlays can be fitted to it with hug()
+    if (cloth && !this.still) opt.weave = this.panel(rings, seg, cloth);
     this.grid(rings.length, seg, (i, j) => {
       const r = rings[i], a = j / seg * TAU - Math.PI, s = Math.sin(a), c = Math.cos(a), k = r.f ? r.f(a) : 1;
       if (r.point) return r.point(a);
       const u = Math.sign(s) * Math.abs(s) ** (2 / r.p) * r.rx * k, w = Math.sign(c) * Math.abs(c) ** (2 / r.p) * r.rz * k;
       return axis === 'y' ? [r.x + u, r.y, r.z + w] : [r.x + u, r.y + w, r.z];
     }, (i) => rings[i], { ...opt, uv: uv && ((i, j) => uv(rings[i], j / seg)) });
+  }
+
+  // Lay the simulation's points over a loft, and tell every vertex which of them it hangs between.
+  panel(rings, seg, { name, top, hem }) {
+    const warp = this.warp || ((q) => q), tube = PANELS.indexOf(name) + 1, pt = (r, a) => (r.point ? r.point(a) : ringAt(r, a, 0, 'y')), P = { name, pos: [], bones: [], weight: [] };
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const y = mix(top, hem, r / (ROWS - 1)), a = c / COLS * TAU - Math.PI;
+      let i = 0; while (i < rings.length - 2 && !(rings[i].y >= y && rings[i + 1].y <= y + 1e-6)) i++;
+      const [p, q] = [rings[i], rings[i + 1]], t = Math.max(0, Math.min(1, (p.y - y) / (p.y - q.y || 1))), A = pt(p, a), Z = pt(q, a), near = t < 0.5 ? p : q, w = typeof near.b === 'function' ? near.b(a) : Array.isArray(near.b) ? near.b : [near.b, near.b, 0];
+      P.pos.push(...warp(A.map((v, k) => mix(v, Z[k], t)))); P.bones.push([B[w[0]], B[w[1]]]); P.weight.push(w[2]);
+    }
+    this.panels.push(P);
+    const down = (warp([0, top, 0])[1] - warp([0, hem, 0])[1]) / (ROWS - 1);
+    let low = 0; const row = rings.map((r) => (low = Math.max(low, Math.min(ROWS - 1, Math.max(0, (top - r.y) / (top - hem) * (ROWS - 1))))));      // once past the hem, turned-in edges stay with it
+    return (i, j) => [tube, j / seg * COLS, row[i], ((rings[i].rx || 0.15) + (rings[i].rz || 0.12)) / 2 * TAU / COLS, down];
   }
 
   blob(b, x, y, z, rx, ry, rz, c, { seg = 12, rows = 8, p = 2, ...opt } = {}) {
@@ -104,7 +126,7 @@ class Mesher {
   build() {
     const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n), v = this.v;
     g.setAttribute('position', f(v.pos, 3)); g.setAttribute('normal', f(v.nor, 3)); g.setAttribute('uv', f(v.uv, 2)); g.setAttribute('color', f(v.col, 3));
-    g.setAttribute('surf', f(v.surf, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(v.si, 4)); g.setAttribute('skinWeight', f(v.sw, 4));
+    g.setAttribute('surf', f(v.surf, 1)); g.setAttribute('weave', f(v.weave, 3)); g.setAttribute('span', f(v.span, 2)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(v.si, 4)); g.setAttribute('skinWeight', f(v.sw, 4));
     g.setIndex(this.idx.flat());
     let at = 0; this.idx.forEach((l, i) => { g.addGroup(at, l.length, i); at += l.length; });
     const shell = g.clone(), p = shell.attributes.position; shell.clearGroups();
@@ -162,11 +184,13 @@ function torso(m, d) {
     [1.29, 0.176 * w * waist, 0.113 * dp, 0.006, 2.4, gut(0.2, 0.05)], [1.19, 0.161 * w * waist, 0.107 * dp, 0.004, 2.3, gut(0.42, 0.06)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
     [1.02, 0.156 * w ** 0.7, 0.108 * dp, 0, 2.3, gut(0.3)], [0.96, 0.148 * w ** 0.7, 0.1 * dp, 0, 2.3, gut(0.2)], [0.965, 0.12 * w ** 0.7, 0.08 * dp, 0, 2.3],
   ];
+  let cloth = null;
   if (!d.wear?.crop && !d.street) {
     // Jerseys drop over the hips. Hoodies pool just above a snug ribbed band.
     // Gather the fabric at one side seam, leaving the opposite corner hanging.
     const hoodie = d.fit.top === 'hoodie', oversized = d.wear?.baggy;
     const hem = hoodie ? 1.0 : oversized ? 0.926 : d.fit.top === 'tank' ? 0.982 : 0.955;
+    cloth = { name: 'shirt', top: 1.27, hem };
     const side = d.num % 2 ? -1 : 1, volume = oversized ? 1.11 : 1;
     const drape = (y, width, depth, fold) => {
       const drop = smooth01((1.29 - y) / (1.29 - hem));
@@ -179,15 +203,15 @@ function torso(m, d) {
     };
     R.splice(-6, 6, drape(1.29, 0.187, 0.122, 0.012), drape(1.19, 0.19, 0.128, 0.026),
       drape(1.12, 0.204, 0.14, 0.043), drape(1.085, 0.195, 0.133, 0.035),
-      ...(hoodie ? [drape(1.06, 0.222, 0.156, 0.052), drape(1.04, 0.205, 0.148, 0.012), drape(hem, 0.202, 0.146, 0.01)]
+      ...(hoodie ? [drape(1.065, 0.212, 0.151, 0.022), drape(1.04, 0.205, 0.147, 0.01), drape(hem, 0.202, 0.146, 0.01)]
         : [drape(hem + 0.055, 0.22, 0.156, 0.05), drape(hem + 0.012, 0.227, 0.16, 0.04), drape(hem, 0.228, 0.161, 0.04)]),
       drape(hem + 0.005, 0.178, 0.116, 0));
   }
   m.loft(R.map(([y, rx, rz, z, p, f, lift]) => ({
     y, z, p, f, rx: rx * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? loose : 1), rz: rz * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? (y > 1.38 ? (1 + loose) / 2 : loose) : 1), c: '#ffffff',
     point: lift && ((a) => ringAt({ x: 0, y: y + lift(a), z, rx, rz, p, f }, a, 0, 'y')),
-    b: y > 1.2 ? 'torso' : ['torso', lift ? 'hem' : 'body', Math.min(1, (1.2 - y) / 0.2)],
-  })), { seg: 40, mat: CLOTH, uv: (r, u) => [u, 0.4 + (r.y - 0.92) / (1.68 - 0.92) * 0.6] });
+    b: y > 1.2 ? 'torso' : ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)],
+  })), { seg: 48, mat: CLOTH, cloth, uv: (r, u) => [u, 0.4 + (r.y - 0.92) / (1.68 - 0.92) * 0.6] });
 }
 
 function arm(m, d, s, crew) {
@@ -197,28 +221,25 @@ function arm(m, d, s, crew) {
   const under = top === 'tank' && d.wear?.under, sl = d.fit.sleeve || (top === 'tee' || top === 'hoodie' || under ? 'short' : 'none');
   const cloth = sl === 'none' ? null : under || crew.main, sail = top === 'sailor', reach = sl === 'long' ? -0.535 : -0.17;
   // Deltoid cap on the outside, biceps in front and triceps behind, an elbow point, then a forearm that swells near the elbow and tapers.
-  const y = J0.sh, M = 0.5 + mu * 0.6, out = s * Math.PI / 2;
-  const delt = (k) => (a) => 1 + k * M * bump(a, out, 0.95) + 0.04 * M * bump(a, 0, 0.8);
-  const bi = (k) => (a) => 1 + k * M * bump(a, 0.15 * s, 0.75) + k * 0.7 * M * bump(a, Math.PI - 0.3 * s, 0.7) - 0.05 * bump(a, -out, 0.6);
-  const fore = (k) => (a) => 1 + k * M * bump(a, 0.7 * s, 0.75) - 0.04 * bump(a, -out, 0.7);
+  const y = J0.sh, M = (d.body.fem ? 0.5 : 0.35) + mu * 0.75;
   // The top of the shoulder stays with the torso and the outside gives way slowly, so a lifted arm rounds over instead of making a corner.
   const cap = (o) => (a) => { const over = Math.max(0, s * Math.sin(a)), t = 1 - 0.8 * smooth01((o + 0.04 + 0.07 * over) / (0.092 + 0.03 * over)); return t < 0.5 ? ['torso', side + 'Sd', t * 2] : [side + 'Sd', sh, t * 2 - 1]; };
   const inset = (o) => x - s * 0.05 * smooth01((o + 0.04) / 0.092);
-  const rings = [[0.052, 0.016], [0.043, 0.042], [0.024, 0.061, delt(0.05)], [-0.009, 0.074, delt(0.09)], [-0.052, 0.071, delt(0.11)], [-0.1, 0.063, bi(0.07)], [-0.15, 0.064, bi(0.1)], [-0.2, 0.059, bi(0.08)], [-0.25, 0.05, bi(0.03)], [-0.285, 0.046], [-0.31, 0.047, (a) => 1 + 0.08 * bump(a, Math.PI, 0.5)], [-0.345, 0.052, fore(0.08)], [-0.39, 0.054, fore(0.1)], [-0.44, 0.047, fore(0.05)], [-0.5, 0.037], [-0.55, 0.031], [-0.592, 0.0285]];
-  m.loft(rings.map(([o, r, f], i) => {
+  const rings = finer([[0.052, 0.016], [0.043, 0.042], [0.024, 0.061], [-0.009, 0.074], [-0.052, 0.07], [-0.1, 0.061], [-0.15, 0.059], [-0.2, 0.055], [-0.25, 0.048], [-0.285, 0.0445], [-0.31, 0.0455], [-0.345, 0.049], [-0.39, 0.049], [-0.44, 0.0435], [-0.5, 0.0355], [-0.55, 0.0305], [-0.592, 0.0285]]);
+  m.loft(rings.map(([o, r], i) => {
     const e = -o - J0.elbow, bend = Math.max(0, Math.min(1, 0.5 + e / 0.09));
     let c = d.skin;
     if (sleeve && o <= -0.1 && o > -0.55) c = sleeve;
     if (sail && o > -0.2) c = i % 2 ? crew.main : crew.trim;
     if (cloth && o > reach) c = cloth;
-    if (wrist && (o === -0.5)) c = wrist;
-    return { x: inset(o), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > -0.12 ? cap(o) : [sh, el, bend] };
-  }), { seg: 24 });
+    if ((cloth || sail) && sl !== 'long' && o > -0.19) r *= 0.9;      // out of the way of the sleeve
+    return { x: inset(o), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f: (a) => armSwell(a * s, o, M), p: 2.1, c, b: o > -0.12 ? cap(o) : [sh, el, bend] };
+  }), { seg: 36, uv: (q, u) => armUV((u - 0.5) * TAU * s, q.y - y) });
   if (sl === 'long') m.loft([[-0.47, 0.05], [-0.48, 0.056], [-0.535, 0.05], [-0.54, 0.04]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: crew.trim, b: el })), { seg: 16 });     // ribbed cuff
   else if (cloth || sail) {     // loose sleeve: cloth from the top of the shoulder down, so it has no edge where it meets the shirt
     const c = cloth || crew.main, hem = crew.trim;
     const cut = [[0.056, 0.014], [0.047, 0.044], [0.026, 0.066], [-0.006, 0.079], [-0.04, 0.084], [-0.075, 0.087], [-0.11, 0.09], [-0.145, 0.0935], [-0.18, 0.097], [-0.212, 0.1, hem], [-0.234, 0.101, hem], [-0.228, 0.078, shade(c, 0.5)]];
-    m.loft(cut.map(([o, r, cc], i) => { const fold = 0.006 * Math.max(0, i - 3); return { x: inset(o), y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc || (sail && i % 2 ? crew.trim : c), b: o > -0.12 ? cap(o) : [sh, side + 'Cuff', smooth01((-o - 0.12) / 0.1)], f: (a) => 1 + fold * (Math.sin(5 * a + s * o * 9) + 0.5 * Math.cos(8 * a)) }; }), { seg: 28 });
+    m.loft(cut.map(([o, r, cc], i) => { const fold = 0.006 * Math.max(0, i - 3); return { x: inset(o), y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc || (sail && i % 2 ? crew.trim : c), b: o > -0.12 ? cap(o) : sh, f: (a) => 1 + fold * (Math.sin(5 * a + s * o * 9) + 0.5 * Math.cos(8 * a)), surf: i === cut.length - 1 ? INSIDE : undefined }; }), { seg: 36, cloth: { name: side + 'Sleeve', top: y - 0.05, hem: y - 0.234 } });
     m.sleeve = m.last;
   }
   if (wrist) m.loft([[-0.5, 0.034], [-0.505, 0.043], [-0.545, 0.042], [-0.55, 0.03]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: wrist, b: el })), { seg: 16 });
@@ -252,26 +273,20 @@ function leg(m, d, s, crew) {
   const tight = d.wear?.tights || (gear.includes('leg' + S) ? crew.trim : null), pad = gear.includes('knee' + S) ? '#1b1b20' : null, sock = d.wear?.socks || '#f7f5ef';
   // Angles: 0 = front, π = back, -s·π/2 = the inner side. Quads and the teardrop above the knee, a kneecap with its tendon,
   // a calf whose inner head sits lower than the outer one, a shin edge, then a slim Achilles into the ankle.
-  const IN = -s * Math.PI / 2, mu = d.body.m;
-  const calf = (q, hi) => (a) => 1 + q * (bump(a, Math.PI + 0.55 * s, 0.6) * (1 - hi) + bump(a, Math.PI - 0.6 * s, 0.6) * hi) * (0.8 + 0.25 * mu) - 0.03 * bump(a, 0.25 * s, 0.4) + 0.025 * bump(a, 0.15 * s, 0.25);
-  const quad = (a) => 1 + 0.1 * k * bump(a, 0.25 * s, 0.7);
-  const vmo = (q) => (a) => 1 + q * (0.8 + 0.3 * mu) * bump(a, IN * 0.75, 0.55) + 0.04 * bump(a, 0, 0.6);
-  const knee = (q, t) => (a) => 1 + q * bump(a, 0, 0.42) + 0.035 * bump(a, -IN, 0.55) - t * bump(a, Math.PI, 0.5);
-  const shin = (q) => (a) => 1 + q * bump(a, 0.12 * s, 0.32) - 0.02 * bump(a, -IN * 0.6, 0.4);
-  const ankle = (a) => 1 - 0.12 * bump(a, Math.PI, 0.45) + 0.05 * bump(a, IN, 0.4) + 0.04 * bump(a, -IN, 0.4);
-  const ys = [[0.84, 0.093, quad], [0.74, 0.089, quad], [0.64, 0.078, quad], [0.585, 0.066, vmo(0.08)], [0.545, 0.059, vmo(0.06)], [0.515, 0.056, knee(0.11, 0.02)],
-    [0.485, 0.055, knee(0.13, 0.04)], [0.455, 0.052, knee(0.07, 0.01)], [0.43, 0.053, calf(0.17, 0.85)], [0.395, 0.057, calf(0.24, 0.6)], [0.35, 0.059, calf(0.27, 0.35)],
-    [0.3, 0.054, calf(0.2, 0.15)], [0.25, 0.046, shin(0.06)], [0.2, 0.04, shin(0.04)], [0.17, 0.0365, ankle], [0.14, 0.036, ankle], [0.08, 0.036]];
+  const mu = d.body.m;
+  const M = (d.body.fem ? 0.5 : 0.4) + mu * 0.65;
+  const ys = finer([[0.84, 0.093], [0.74, 0.088], [0.64, 0.076], [0.585, 0.065], [0.545, 0.058], [0.515, 0.0545], [0.485, 0.053], [0.455, 0.05], [0.43, 0.0495], [0.395, 0.052], [0.35, 0.0515],
+    [0.3, 0.0475], [0.25, 0.042], [0.2, 0.0365], [0.17, 0.034], [0.14, 0.034], [0.08, 0.036]]);
   const pants = d.fit.short < 0.3, st = pants ? d.fit.sock : Math.max(d.fit.sock, 0.27);        // crew socks at least clear the shoe collar
   // Thigh far up inside the cloth is never seen, and could only poke through it, so it ends right at the lining.
   const top = pants ? 0.585 : d.fit.short + 0.055;
-  m.loft(ys.filter((_, i) => i === ys.length - 1 || ys[i + 1][0] < top - 0.004).map(([y0, r, f]) => {
-    const y = Math.min(y0, top);
+  m.loft(ys.filter((_, i) => i === ys.length - 1 || ys[i + 1][0] < top - 0.004).map(([y0, r]) => {
+    const y = Math.min(y0, top); let f = (a) => legSwell(a * s, y, M);
     let c = tight && y > 0.22 ? tight : y <= st + 0.001 ? sock : d.skin;
     if (y > d.fit.short + 0.05) { r *= 0.62; f = undefined; }       // hidden under the shorts
     else if (y > d.fit.short - 0.01) { r = Math.min(r, 0.066); f = undefined; }      // keep the thigh from poking through the shorts hem
     return { x, y, z: y < 0.42 ? -0.006 : 0, rx: r * k * 0.96, rz: r * k, f, c, b: y > 0.12 ? [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] : [kn, an, 0.4] };
-  }), { seg: 22 });
+  }), { seg: 36, uv: (q, u) => legUV((u - 0.5) * TAU * s, q.y) });
   // Ribbed sock cuff: a raised band with a rolled top edge, striped on tall socks.
   const legL = m.last, SEG = 32, band = d.fit.sock > 0.3 ? (d.wear?.sockBand || crew.main) : sock;
   const cuff = [[0, 0.001, sock], [-0.003, 0.0045, sock], ...(band !== sock ? [[-0.012, 0.0042, band], [-0.019, 0.0042, sock], [-0.025, 0.0042, band], [-0.032, 0.0042, sock]] : []), [-0.045, 0.0036, sock], [-0.05, 0, sock]];
@@ -286,7 +301,7 @@ function leg(m, d, s, crew) {
   const hem = d.fit.short, width = d.body.leg ** 0.7, long = Math.max(0, Math.min(1, (0.78 - hem) / 0.26));      // short shorts have no cloth to spare for folds
   // Board shorts fall straight, mesh swings wide, cargo has a broad, boxy cuff.
   const cut = d.wear?.bprint;
-  const swing = cut === 'mesh' ? 0.31 : cut === 'cargo' ? 0.24 : cut === 'board' ? 0.11 : 0.18;
+  const swing = cut === 'mesh' ? 0.17 : cut === 'cargo' ? 0.16 : cut === 'board' ? 0.07 : 0.11;
   const opening = 0.097 + 0.019 * long;
   const rings = [
     [0.855, 0.108, 0.124 * dp], [0.81, 0.11, 0.119 * dp],
@@ -294,14 +309,8 @@ function leg(m, d, s, crew) {
     [hem + 0.054, opening + 0.004, opening + 0.009],
     [hem + 0.016, opening, opening + 0.004], [hem, opening + 0.001, opening + 0.005],
   ];
-  const clothHip = s > 0 ? 'lShort' : 'rShort';
-  const follow = (y) => (a) => {
-    // Keep the seat on the same bones as the waistband. Once the thigh carries
-    // the entire weight, hand it off to the swinging cuff over the last 10 cm.
-    const weights = sway(d, y, s * Math.sin(a) > 0 ? a : 0, hip);
-    return weights[2] === 1 ? [hip, clothHip, smooth01((hem + 0.1 - y) / 0.1)] : weights;
-  };
-  const cloth = pants ? trouser(d, s, { x, ky, hip: clothHip, kn, an, seat, dp, width, follow }) : rings.map(([y, rx, rz], i) => {
+  const follow = (y) => (a) => sway(d, y, s * Math.sin(a) > 0 ? a : 0, hip);      // the seat stays on the same bones as the waistband
+  const cloth = pants ? trouser(d, s, { x, ky, hip, kn, an, seat, dp, width, follow }) : rings.map(([y, rx, rz], i) => {
     // Below-knee hems follow the shin partway so the calf cannot swing
     // through the back. Keep the loose opening freer than fitted pants.
     const bend = Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1)) * 0.72;
@@ -311,7 +320,7 @@ function leg(m, d, s, crew) {
     return {
       x: x * (1 + 0.08 * long * Math.min(1, i / 3)), y, rx: rx * width, rz: rz * mix(1, width, Math.min(1, i / 3)), p: cut === 'cargo' ? 2.85 : 2.45,
       f: (a) => 1 + flare * (0.35 + 0.45 * Math.max(0, s * Math.sin(a)) + 0.2 * Math.max(0, -Math.cos(a))) * (1 - 0.9 * Math.max(0, -s * Math.sin(a))) + pleat * (Math.sin(6 * a + s * y * 4) + 0.55 * Math.cos(9 * a - s * y * 6)),
-      c: '#ffffff', b: bend ? [clothHip, kn, bend] : follow(y),
+      c: '#ffffff', b: bend ? [hip, kn, bend] : follow(y),
     };
   });
   cloth.unshift({ ...seat, b: follow(seat.y), point: (a) => {
@@ -319,10 +328,10 @@ function leg(m, d, s, crew) {
     return [s * Math.max(0, s * px), y, z];
   } });
   const edge = cloth.at(-1);
-  cloth.push({ ...edge, y: hem + 0.02, rx: edge.rx * 0.81, rz: edge.rz * 0.81, ...(pants ? {} : { c: '#3a3640' }) });
+  cloth.push({ ...edge, y: hem + 0.02, rx: edge.rx * 0.81, rz: edge.rz * 0.81, ...(pants ? {} : { surf: INSIDE }) });
   // A dark lining closes the leg opening, so a raised knee never shows daylight through the shorts.
-  if (!pants) cloth.push({ ...edge, y: hem + 0.05, rx: 0.05 * k, rz: 0.05 * k, f: undefined, c: '#3a3640' });
-  m.loft(cloth, { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
+  if (!pants) cloth.push({ ...edge, y: hem + 0.05, rx: 0.05 * k, rz: 0.05 * k, f: undefined, surf: INSIDE });
+  m.loft(cloth, { seg: clothSeg(d), mat: CLOTH, cloth: pants ? null : { name: side + 'Leg', top: Math.min(0.83, hem + 0.34), hem }, ink: crotchInk(d), uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
   // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
   // and a white midsole on a dark rubber outsole.
   const sc = d.fit.shoe, f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
@@ -363,7 +372,7 @@ const sway = (d, y, a, hip) => {
 const seatY = (d) => (d.fit.short < 0.3 ? 0.862 : 0.9 - 0.02 * Math.min(1, Math.max(0, (0.7 - d.fit.short) / 0.1)));        // looser cuts hang lower in the crotch
 // The outline fades out where the legs meet, or its two halves poke through the seat as a dark sliver.
 const crotchInk = (d) => ([x, y]) => 0.008 * smooth01((Math.hypot(x, y - seatY(d)) - 0.02) / 0.06);
-const clothSeg = (d) => (d.fit.short < 0.3 ? 48 : 32);
+const clothSeg = () => 48;
 
 // One leg of a pair of loose pants, from the seat to the shoe, as closely spaced rings so it bends like cloth.
 function trouser(d, s, { x, ky, hip, kn, an, seat, dp, width, follow }) {
@@ -790,7 +799,7 @@ export function lookOf(d, crew) {
 export function makeParts(d, team, list = ['cool'], own = !!d.street) {
   if (!own && cache.has(d.name)) return cache.get(d.name);
   const crew = lookOf(d, team);
-  const m = new Mesher(), hairy = new Set([d.hairCol, d.tips].filter(Boolean)), shiny = new Set(['#f0c23a', '#c3ccd4', '#aeb7bf', '#e2b13c']);
+  const m = new Mesher(); m.still = !!d.street; const hairy = new Set([d.hairCol, d.tips].filter(Boolean)), shiny = new Set(['#f0c23a', '#c3ccd4', '#aeb7bf', '#e2b13c']);
   m.surfOf = (c) => (c === d.skin ? SKIN : hairy.has(c) ? HAIR : shiny.has(c) ? GLOSS : 0);
   m.warp = trunk; torso(m, d); m.top = m.last; binding(m, d, m.last); pelvis(m, d);
   for (const s of [1, -1]) { m.warp = limb; arm(m, d, s, crew); m.warp = trunk; leg(m, d, s, crew); }
@@ -799,8 +808,8 @@ export function makeParts(d, team, list = ['cool'], own = !!d.street) {
   const paint = (k) => canvasTex(1024, 512, (c, w, h) => paintFace(c, w, h, d, crew, k));
   const moods = Object.fromEntries(list.map((k) => [k, paint(k)]));
   const skin = new THREE.Color(d.skin);
-  const mats = [rim(toon('#ffffff', { vertexColors: true }), { skin }), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) }), { skin }), rim(toon('#ffffff', { map: moods.cool }), { skin, face: 1, from: 0.66 })];
-  const parts = { g, shell, moods, mats, face: (k) => (moods[k] ??= paint(k)) };
+  const mats = [rim(toon('#ffffff', { vertexColors: true }), { skin, muscle: (d.body.fem ? 0.5 : 0.42) + 0.5 * Math.min(1.1, d.body.m) - 0.12 * Math.min(1, d.body.belly) }), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) }), { skin }), rim(toon('#ffffff', { map: moods.cool }), { skin, face: 1, from: 0.66 })];
+  const parts = { g, shell, panels: m.panels, moods, mats, face: (k) => (moods[k] ??= paint(k)) };
   if (!own) cache.set(d.name, parts);
   return parts;
 }
@@ -813,12 +822,21 @@ export const builtParts = () => [...cache.keys()];
 // Character lighting. One key light with a crisp but smooth terminator, warm shadows on skin and cool ones on cloth,
 // sky and floor fill, small glossy highlights, grain and a sheen band on hair, plus the court's two coloured edge lights.
 export const rimLight = { bounceLight: { value: 0 }, rimL: { value: new THREE.Color('#ffffff') }, rimR: { value: new THREE.Color('#ffffff') }, rimPx: { value: 1 } };
-function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
-  mat.customProgramCacheKey = () => 'rim4' + face + from;
+// Cloth moves in the vertex shader, for the body and its ink outline alike. lit: turn the normals too.
+function weaveIn(s, lit) {
+  const fill = (t) => t.replaceAll('CLOTH_AT', BONES.length).replace('CLOTH_N', 'normalize(objectNormal)').replace('CLOTH_LEAN', lit ? clothLean : '');
+  s.vertexShader = s.vertexShader.replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n#ifdef USE_SKINNING\n' + fill(clothPars) + '\n#endif')
+    .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + (lit ? 'vec3 clothN = objectNormal;' : '') + fill(clothMove) + (lit ? '\nvNormal = normalize(normalMatrix * clothN);' : ''));
+}
+export const inkMat = new THREE.MeshBasicMaterial({ color: '#120d16', side: THREE.BackSide });
+inkMat.onBeforeCompile = (s) => weaveIn(s, false); inkMat.customProgramCacheKey = () => 'ink2';
+function rim(mat, { skin, face = 0, from = 0.54, muscle = 0 } = {}) {
+  mat.customProgramCacheKey = () => 'rim8' + face + from + (muscle ? 'm' : '');
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, rimLight, { skinCol: { value: skin } });
+    Object.assign(s.uniforms, rimLight, { skinCol: { value: skin } }, muscle ? { inkTex: { value: inkMap() }, muscle: { value: muscle } } : {});
+    weaveIn(s, true);
     s.vertexShader = 'attribute float surf; varying float vSurf; varying vec3 vRest; varying vec2 vHuv;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = surf; vRest = position; vHuv = uv;');
-    s.fragmentShader = `uniform vec3 rimL, rimR, skinCol; uniform float rimPx, bounceLight; varying float vSurf; varying vec3 vRest; varying vec2 vHuv;
+    s.fragmentShader = `uniform vec3 rimL, rimR, skinCol; uniform float rimPx, bounceLight; varying float vSurf; varying vec3 vRest; varying vec2 vHuv;${muscle ? ' uniform sampler2D inkTex; uniform float muscle;' : ''}
       float hsh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float vnoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(mix(hsh(i), hsh(i + vec3(1,0,0)), f.x), mix(hsh(i + vec3(0,1,0)), hsh(i + vec3(1,1,0)), f.x), f.y),
@@ -827,6 +845,7 @@ function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
       vec3 N = normalize(normal), V = isOrthographic ? vec3(0., 0., 1.) : normalize(vViewPosition), alb = diffuseColor.rgb;
       float kind = floor(vSurf + 0.5);
       float isSkin = ${face ? '1.' : 'max(step(abs(kind - 1.), .1), step(distance(alb, skinCol), .035) * step(kind, .5))'};
+      alb *= 1. - .68 * step(abs(kind - 4.), .1);      // the inside of a garment
       float isHair = step(abs(kind - 2.), .1), isGloss = step(abs(kind - 3.), .1);
       ${face ? '' : `#ifdef USE_MAP
         vec2 cell = vMapUv * vec2(260., 260.), fw = fwidth(cell);
@@ -853,8 +872,16 @@ function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
       #else
         float up = N.y * .5 + .5;
       #endif
-      float ndl = dot(N, L), w = max(fwidth(ndl) * 1.2, .035);
+      // Drawn muscle: its shadows push the edge of the light around, so they melt into the shaded side instead of sitting on top.
+      vec3 drawn = ${muscle ? 'texture2D(inkTex, vHuv).rgb * isSkin * muscle' : 'vec3(0.)'};
+      alb *= 1. - .78 * drawn.g;
+      float ndl = dot(N, L) - .5 * drawn.r, w = max(fwidth(ndl) * 1.2, .03);
       float lit = smoothstep(-w, w, ndl - .08 + isHair * (fine - .5) * .25);
+      // Three tones on skin: a bright plane that faces the lamp, the base, and a core of shadow.
+      float high = isSkin * smoothstep(.62 - w, .62 + w, ndl + .42 * drawn.b), core = isSkin * smoothstep(-.3 + w, -.3 - w, ndl);
+      alb *= 1. - .2 * drawn.r * lit;
+      // Colour deepens in shadow rather than greying out.
+      alb = mix(alb, alb * alb * 1.5 + alb * .25, (1. - lit) * .55 * (1. - isHair));
       float form = clamp(ndl * .5 + .5, 0., 1.);
       vec3 cool = vec3(.62, .66, .86), warm = vec3(.86, .56, .5);
       vec3 tint = mix(cool, warm, isSkin);
@@ -862,6 +889,7 @@ function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
       vec3 col = alb * RECIPROCAL_PI * (fill * 1.05 + Lc * lit * (.72 + .38 * form));
       // Preserve skin detail under dim lamps, especially in reverse-angle replays.
       col += isSkin * (1. - lit) * alb * vec3(.22, .19, .17);
+      col *= 1. + high * vec3(.36, .3, .22) - core * vec3(.2, .24, .2);
       // Skin glows a little where light turns to shadow.
       col += alb * RECIPROCAL_PI * Lc * isSkin * vec3(.28, .07, .02) * (1. - abs(lit - .5) * 2.);
       // Speculars: soft sheen on skin, a band across hair, a sharp hit on shoes and metal.
@@ -869,19 +897,21 @@ function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
       col += Lc * RECIPROCAL_PI * lit * (isSkin * .07 * smoothstep(.95, .985, nh) * mix(vec3(1.), alb * 2.5, .5) + isGloss * .55 * smoothstep(.93, .955, nh) + (1. - isSkin - isHair - isGloss) * .04 * smoothstep(.8, .95, nh));
       vec3 T = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); float th = dot(T, H);
       col += Lc * RECIPROCAL_PI * isHair * lit * .45 * smoothstep(.5, .85, pow(max(1. - th * th, 0.), 30.)) * (.4 + .9 * clump) * mix(vec3(1.), alb * 3., .4);
+      // Court lamps, cut to the same hard-edged shapes as the key light. Together they can only lift the figure so far.
+      vec3 lamps = vec3(0.);
       #if NUM_POINT_LIGHTS > 0
         for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
           vec3 d = pointLights[i].position + vViewPosition; float dl = length(d);
-          col += alb * RECIPROCAL_PI * pointLights[i].color * getDistanceAttenuation(dl, pointLights[i].distance, pointLights[i].decay) * max(dot(N, d / dl), 0.) * .8;
+          float nl = dot(N, d / dl); lamps += pointLights[i].color * getDistanceAttenuation(dl, pointLights[i].distance, pointLights[i].decay) * smoothstep(.22 - w, .22 + w, nl) * (.4 + .4 * nl);
         }
       #endif
+      col += alb * RECIPROCAL_PI * lamps / (1. + .9 * max(lamps.r, max(lamps.g, lamps.b))) * (.45 + .55 * lit);
       // Coloured edge lights from the court.
       float edge = 1. - max(dot(N, V), 0.), left = smoothstep(.15, .6, -N.x), right = smoothstep(.15, .6, N.x);
-      float k = smoothstep(${from.toFixed(2)}, ${(from + 0.08).toFixed(2)}, edge);
+      float k = smoothstep(${from.toFixed(2)}, ${(from + 0.08).toFixed(2)}, edge) * smoothstep(.002, .009, fwidth(edge) * rimPx);      // a rim where the form turns away, not a wash over a flat seen side-on
       col += k * (left * rimL + right * rimR) * (.3 + alb * .55) * (1. - .5 * isHair);     // kept subtle so the edges read as light, not paint
-      // Broad reflected light from the wet court under the bridge, inside the narrow ink rim.
-      vec3 bounce = mix(rimL, rimR, smoothstep(-.4, .4, N.x));
-      col += bounceLight * (alb * vec3(.34, .36, .43) + bounce * (.055 + .22 * smoothstep(.08, .65, edge)));
+      // The wet court under the bridge throws a little light back up, onto shaded undersides only.
+      col += bounceLight * alb * mix(rimL, rimR, smoothstep(-.4, .4, N.x)) * (1. - lit) * (.05 + .2 * smoothstep(.55, .1, up));
       outgoingLight = col + totalEmissiveRadiance;
       #include <opaque_fragment>`);
   };
