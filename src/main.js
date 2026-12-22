@@ -3,6 +3,7 @@ import { Stage } from './stage.js';
 import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
 import { recap, portrait, wire } from './recap.js';
+import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
 import { createGame, step, DT, INTRO, TIP_TIME, SHOT_IDEAL, SHOT_MAX } from './sim.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip } from './guide.js';
@@ -64,6 +65,7 @@ function newGame(humans, lineup = false) {
   game = createGame(CREWS[pick.crew], CREWS[pick.rival], humans);
   stage.setGame(game, lineup); stage.cut();
   acc = 0; slow = 1; endT = 0;
+  tape.reset(); cue = null; lastReplay = -1e9; if (cine) endReplay(true);
 }
 
 function show(name) {
@@ -90,7 +92,7 @@ function startMatch() {
   bubble = null; intro = -1; callT = -9;
 }
 function toMenu() { show('menu'); attract(); drawMenu(); }
-function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
+function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; if (cine) cine.armed = false; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: startMatch, menu: toMenu };
 
@@ -173,6 +175,7 @@ function onEvent(e) {
   if (screen !== 'play') return;
   if (e.type === 'score') sfx(e.pts > 1 || e.swing || e.p.state === 'dunk' ? 'roar' : 'cheer');
   if (e.type === 'score' && screen === 'play') chime(0.55);      // stand clear: the ball's going the other way
+  if (e.type === 'score') queueReplay(e);
   if (e.type === 'rim' || e.type === 'steal') sfx('ooh');
   if (e.type === 'dunk' || e.type === 'oop') say(e.p, 'dunk', 0.8);
   if (e.type === 'block') say(e.p, 'block', 0.75);
@@ -275,6 +278,72 @@ function showEnd() {
   requestAnimationFrame(() => { try { el.querySelector('.pog img').src = portrait(mvp.def, game.crews[mvp.team], mvp.team); } catch { el.querySelector('.pog img').remove(); } });
 }
 
+// ---------------------------------------------------------------- replays
+// The last few seconds are always on tape. A big bucket gets a beat of live celebration, then a slow-motion look back
+// while the sim waits exactly where it was. Anything missing and the replay simply doesn't happen.
+const tape = new Recorder();
+const PLAYS = { dunk: 'Slam', oop: 'Alley-oop', deep: 'From downtown', winner: 'Game winner' };
+let cue = null, cine = null, lastReplay = -1e9;
+
+function queueReplay(e) {
+  if (screen !== 'play' || cine || cue) return;
+  try {
+    const s = describe(game, e, tape), kind = judge(s, lastReplay);
+    if (kind) cue = { wait: 1, kind, s, key: tape.n - 1, pid: e.p.id, team: e.team, how: s.oop ? 'oop' : s.dunk ? 'dunk' : 'shot' };
+  } catch { cue = null; }
+}
+
+function startReplay(hold = false) {
+  const q = cue; cue = null;
+  let pl = null;
+  try { pl = plan(tape, q.key, q.pid, q.how); } catch { pl = null; }
+  if (!pl || screen !== 'play') return;
+  try {
+    const v = standIn(game), from = hold ? pl.key - 4 : pl.start;
+    for (let i = Math.max(tape.oldest + 1, from - 24), first = i; i <= from; i++) { tape.fill(v, i); stage.animate(v, DT, i === first); }     // rigs into the old pose before the first frame shows
+    cine = { pl, v, h: from, dt: 0, alpha: tape.fill(v, from), armed: false, hold };
+    stage.cine = { pid: q.pid, hx: pl.hx, how: q.how, focusFrom: pl.focusFrom, h: from, u: (from - pl.start) / (pl.end - pl.start) }; stage.cut();
+  } catch { cine = null; stage.cine = null; return; }
+  lastReplay = game.time;
+  const crew = game.crews[q.team], who = game.players[q.pid].def.name, el = $('#cine');
+  el.style.setProperty('--c', crew.main); el.style.setProperty('--t', crew.text);
+  el.querySelector('.what').innerHTML = `${crewBullet(crew)}<b>${who}</b><span>${PLAYS[q.kind]}${q.kind === 'deep' ? ` \u00b7 ${q.s.far.toFixed(1)} m` : ''}</span>`;
+  el.querySelector('.skip').textContent = 'Shoot or pass to skip';
+  document.body.classList.add('replay'); flash();
+  clearTaps(); setMusicLevel(0.12); sfx('swipe');
+}
+
+// Advance the tape by real time dt, slowed where the plan says, and replay the noises and sparks it passes.
+function runReplay(dt) {
+  const c = cine, pl = c.pl;
+  const want = [...readHumans(1), ...readHumans(2)].some((i) => i.shoot || i.pass); clearTaps();
+  if (!want) c.armed = true; else if (c.armed) return endReplay();       // a fresh press skips; the one that made the play doesn't
+  const was = c.h;
+  c.h = Math.min(pl.end, c.h + dt / DT * speedAt(pl, c.h));
+  if (c.hold) c.h = Math.min(c.h, pl.key - 4);
+  c.dt = (c.h - was) * DT; c.alpha = tape.fill(c.v, c.h);
+  for (let i = Math.floor(was) + 1; i <= Math.floor(c.h); i++) for (const e of tape.events(i)) replayEvent(e);
+  stage.cine.h = c.h; stage.cine.u = (c.h - pl.start) / (pl.end - pl.start);
+  if (c.h >= pl.end) endReplay();
+}
+
+function replayEvent(e) {
+  const v = cine.v, p = v.players[e.pid], victim = v.players[e.vid];
+  if (!p || (!victim && (e.type === 'block' || e.type === 'ankles' || e.type === 'shove'))) return;
+  if (e.type !== 'release' && e.type !== 'lob' && e.type !== 'dunkStart' && e.type !== 'catch' && e.type !== 'bounce') stage.onEvent({ ...e, p, victim }, v);
+  const say = { dunk: 'slam', oop: 'slam', swish: pick.court === 3 ? 'chain' : 'swish', rim: 'rim', block: 'block', catch: 'catch', score: 'roar' }[e.type];
+  if (say) sfx(say);
+}
+
+function endReplay(quiet = false) {
+  cine = null; stage.cine = null; stage.cut(); document.body.classList.remove('replay');
+  if (quiet) return;
+  for (let i = 0; i < 12; i++) stage.animate(game, DT, i === 0);       // back to the live poses before anyone sees them
+  flash(); clearTaps(); slow = 1; acc = 0; setMusicLevel(0.24);
+  if (game.phase === 'over') endT = Math.min(endT, 1.4);
+}
+function flash() { const el = $('#cine .flash'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
+
 // ---------------------------------------------------------------- loop
 const fx = { dribble: () => screen === 'play' && sfx('dribble'), rumble: () => sfx('rumble') };
 function frame(now) {
@@ -284,6 +353,7 @@ function frame(now) {
   padNav(nav);
   if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } drawControls(); }
   if (screen === 'menu') placeCards();
+  else if (!paused && cine) runReplay(dt);
   else if (!paused) {
     slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
     acc += dt * slow;
@@ -292,17 +362,21 @@ function frame(now) {
     while (acc >= DT) {
       acc -= DT; ran = true;
       step(game, readHumans(game.humans.length));
-      for (const e of game.events.splice(0)) onEvent(e);
+      const evs = game.events.splice(0);
+      if (screen === 'play') tape.push(game, evs);
+      for (const e of evs) onEvent(e);
     }
     if (ran) clearTaps();
+    if (cue && (cue.wait -= dt) <= 0) startReplay();
     if (game.phase === 'over') {
       endT += dt;
-      if (screen === 'play' && endT > 2.6) showEnd();
+      if (screen === 'play' && endT > 2.6 && !cue && !cine) showEnd();
     }
   }
-  stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
+  if (cine) stage.update(cine.v, paused ? 0 : cine.dt, cine.alpha, 'replay', null);
+  else stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
   $('#strip').classList.toggle('on', screen === 'play' && !paused && game.time < TIP_TIME + 3);
-  if (screen === 'play') { drawHud(); drawBubble(); chatter(dt); }
+  if (screen === 'play' && !cine) { drawHud(); drawBubble(); chatter(dt); }
   setHype(paused || screen === 'menu' ? 0.1 : stage.hype);
 }
 
@@ -336,6 +410,21 @@ async function boot() {
     newGame([]); for (let i = 0; i < 60 * 900 && game.phase !== 'over'; i++) { step(game, []); game.events.length = 0; }
     if (game.phase === 'over') { game.mvp = game.players.filter((p) => p.team === game.winner).sort((a, b) => b.stats.pts - a.stats.pts)[0].id; showEnd(); }
   }
+  // #replay: a computer-vs-computer game fast-forwarded to its first dunk, then the replay of it. #replay-shot does the same
+  // for the first jumper. Add -hold (#replay-hold, #replay-shot-hold) to freeze it just before the bucket, for screenshots.
+  if (location.hash.startsWith('#replay')) debugReplay(location.hash.includes('shot'), location.hash.endsWith('-hold'));
   requestAnimationFrame(frame);
+}
+function debugReplay(shot, hold) {
+  startMatch(); newGame([]); $('#tags').innerHTML = '';
+  for (let i = 0; i < 60 * 900 && game.phase !== 'over' && !cue; i++) {
+    step(game, []); const evs = game.events.splice(0); tape.push(game, evs);
+    for (const e of evs) if (e.type === 'score' && (e.p.state === 'dunk' && e.p.slammed) !== shot) {
+      const s = describe(game, e, tape);
+      if (!shot || s.far > 4) cue = { wait: 0, kind: shot ? 'deep' : s.oop ? 'oop' : 'dunk', s, key: tape.n - 1, pid: e.p.id, team: e.team, how: shot ? 'shot' : s.oop ? 'oop' : 'dunk' };
+    }
+  }
+  for (let i = 0; i < 48 && cue; i++) { step(game, []); tape.push(game, game.events.splice(0)); }
+  if (cue) startReplay(hold);
 }
 boot();

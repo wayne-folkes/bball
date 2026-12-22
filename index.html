@@ -211,6 +211,18 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
   .recap .paper { grid-row: 2; overflow: visible; } .recap .front { grid-template-columns: 1fr; } .recap .head { font-size: min(15vw, calc(88vw / (var(--n) * .52))); }
 }
 @media (prefers-reduced-motion: reduce) { .recap, .recap * { animation: none !important; } }
+/* Replays: letterbox bars, a station-sign bug and a flash on the way in and out. The live HUD steps aside. */
+#cine { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#cine .bar { position: absolute; left: 0; right: 0; height: 11.5vh; background: #050508; display: flex; align-items: center; gap: 18px; padding: 0 clamp(16px, 3.2vw, 52px); transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+#cine .top { top: 0; transform: translateY(-101%); } #cine .bot { bottom: 0; transform: translateY(101%); justify-content: space-between; }
+body.replay #cine .bar { transform: none; }
+#cine .bug { display: inline-flex; align-items: center; gap: .45em; font: 400 clamp(20px, 4.4vh, 44px)/1 var(--big); color: var(--t); background: var(--c); padding: .2em .5em .1em; transform: skewX(-8deg); box-shadow: .12em .12em 0 #fff; }
+#cine .bug::before { content: ""; width: .42em; height: .42em; border-radius: 50%; background: #ff2b2b; box-shadow: 0 0 0 .08em #fff; margin-top: -.1em; animation: rec 1s steps(2) infinite; } @keyframes rec { 50% { opacity: .15; } }
+#cine .what { display: inline-flex; align-items: center; gap: 10px; font-size: clamp(15px, 2.4vh, 22px); color: #fff; } #cine .what b { font: 400 1.15em/1 var(--big); padding-top: .15em; } #cine .what span { color: var(--dim); font-weight: 700; }
+#cine .skip { font-size: 14px; font-weight: 700; color: var(--dim); letter-spacing: .04em; text-transform: uppercase; }
+#cine .flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #cine .flash.on { animation: flash .4s ease-out; } @keyframes flash { from { opacity: .8; } }
+#hud > * { transition: opacity .25s; } body.replay #hud > * { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { #cine .flash.on { animation: none; } #cine .bar { transition: none; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -240,6 +252,12 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
   <div id="sub" class="plate"></div>
   <div id="tags"></div>
   <div id="say"></div>
+</div>
+
+<div id="cine" aria-hidden="true">
+  <div class="bar top"><span class="bug">Replay</span></div>
+  <div class="bar bot"><span class="what"></span><span class="skip"></span></div>
+  <div class="flash"></div>
 </div>
 
 <section id="how" class="over" hidden>
