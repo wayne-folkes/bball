@@ -26,6 +26,7 @@ export function think(g, p) {
       const s = g.inSpot, dir = -Math.sign(s.x);
       go(out, p, s.x + dir * 4.2, -s.z * 1.4 + Math.sin(g.time * 1.7 + p.id) * 1.2, false);
     } else if (p.team === g.offense) offBall(g, p, out);
+    else if (easesOff(g, p.team)) getBack(g, p, out);
     else guard(g, p, out);
     return out;
   }
@@ -130,6 +131,15 @@ function offBall(g, p, out) {
   }
   const x = hx - dir * ai.spot[0];
   go(out, p, x, ai.spot[1], Math.abs(x - p.x) > 5 || ai.spot[0] < 2);
+}
+
+// After scoring on a human crew the CPU gets back over half court and picks its men up there, so the ball can come in.
+function getBack(g, p, out) {
+  const own = hoopX(1 - p.team), dir = Math.sign(own);
+  guard(g, p, out);                      // keeps the match-ups fresh
+  const man = p.ai.man, x = dir * clamp(man.x * dir + 1.5, 2 + p.idx * 0.8, HOOP_X - 1.5);
+  Object.assign(out, NO_INPUT);
+  go(out, p, x, clamp(man.z * 0.7, -5, 5), Math.abs(x - p.x) > 3);
 }
 
 function guard(g, p, out) {

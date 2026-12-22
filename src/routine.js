@@ -35,6 +35,16 @@ const RIGHT_LED = new Set(['gate', 'stop', 'horn', 'dust', 'wag', 'taxi', 'marco
 // Free arm at rest: [shoulder swing, open, twist, elbow]. Guards each carry it their own way.
 const GUARD = { taxi: [-0.71, 0.56, 0.62, -1.13], gate: [-0.44, 0.88, 0.25, -0.48], wave: [-0.28, 0.63, 0.2, -1.38], dust: [0.1, 0.49, 0.55, -1.1], marco: [-0.85, 0.67, 0.52, -0.6] };
 
+// How each player holds themselves on the crew screen, so all fifteen read apart as silhouettes.
+// [sink deeper, lean in (+) or back (-), shoulders wound toward the ball (-) or away (+), foot width, foot stagger, hips cocked]
+const CARRY = {
+  gate: [0.045, 0.08, -0.34, 1.16, 0.07, 0.03], drive: [-0.005, -0.03, 0.06, 0.98, 0.02, 0.05], stop: [0.03, -0.1, -0.12, 1.2, 0, 0],
+  wave: [0.03, 0.05, 0.3, 1.08, 0.11, 0.07], guns: [0.02, -0.07, -0.24, 1.1, 0.06, 0.06], horn: [0.04, 0.17, 0.1, 1.16, 0.03, 0],
+  dust: [0.01, -0.09, -0.36, 1.02, 0.08, 0.08], up: [-0.045, 0.1, 0.22, 0.86, 0.09, 0.02], wag: [0.02, 0.0, -0.14, 0.9, 0, 0.05],
+  taxi: [0.05, 0.13, -0.34, 1.14, 0.08, 0.02], rattle: [0.02, 0.22, 0.28, 1.04, 0.1, 0.04], lock: [0.045, 0.05, -0.16, 1.2, 0.02, 0],
+  marco: [0.045, 0.06, 0.32, 1.12, 0.06, 0.06], tuck: [0.035, 0.2, -0.26, 1.1, 0.05, 0.02], whistle: [0.0, -0.05, 0.08, 0.96, 0.05, 0.07],
+};
+
 export function score(slot, def) {
   const mine = EXTRAS[def.swag.idle].filter((x) => x !== 'cross'), [first, second] = [['combo', 'legs'], ['legs', 'back'], ['cross', 'legs']][slot];
   return lay(slot, def, [['idle', 1], [first], ['sig'], ['idle', 3], [mine[0]], ['idle', 2], [second], ['idle', 2], [mine[1] || 'nod'], ['idle', 3]]);
@@ -80,8 +90,8 @@ function track(sc, pos, def) {
 // Feet: a wide base, a long stagger that opens a lane for the ball, or squared up with room behind. Small resets in between.
 const STANCE = [[0.34, 0.13, 0.36, -0.36, -0.14, -0.5], [0.27, 0.13, 0.28, -0.29, -0.1, -0.42], [0.245, 0.06, 0.24, -0.27, -0.04, -0.34]];
 function footing(sc, n, slot, def, left) {
-  const v = [viaOn(sc, n), viaOn(sc, n - 1), viaOn(sc, n + 1)].find((q) => q !== '.') || '.', F = STANCE[slot], wide = 0.7 + 0.3 * def.body.w, s = left ? 1 : -1;
-  const [x, z, yaw] = left ? F : F.slice(3), key = Math.floor((n + (left ? 1 : 0)) / 2) % (sc.total / 2) + (left ? 50 : 0), j = [0.07, 0.05, 0.03][slot];
+  const v = [viaOn(sc, n), viaOn(sc, n - 1), viaOn(sc, n + 1)].find((q) => q !== '.') || '.', F = STANCE[slot], wide = 0.7 + 0.3 * def.body.w, s = left ? 1 : -1, C = !sc.live && CARRY[def.swag.party] || [0, 0, 0, 1, 0, 0];
+  let [x, z, yaw] = left ? F : F.slice(3); x *= C[3]; z += s * C[4]; const key = Math.floor((n + (left ? 1 : 0)) / 2) % (sc.total / 2) + (left ? 50 : 0), j = [0.07, 0.05, 0.03][slot];
   if (v === 'l') return [s * 0.33 * wide, left ? 0.28 : -0.34, left ? 0.25 : -0.7];
   if (v === 'x') return [x * wide, z - 0.07, yaw];
   if (v === 'b') return [s * 0.33 * wide, left ? 0.12 : 0.05, yaw * 0.8];
@@ -183,6 +193,13 @@ export function perform(slot, def, time, sc = score(slot, def)) {
     plan.hips.yaw += wind * 0.55;
     plan.chest.yaw -= wind;
     plan.chest.roll -= 0.055 * drive * (load + sway) / 2;
+    const C = CARRY[swag.party];
+    if (C) {
+      const own = 1 - busy, turn = C[2] * own * (1 - 0.5 * (G?.arm ? e : 0));
+      plan.hips.y -= C[0] * own; plan.hips.pitch += C[1] * 0.35 * own; plan.chest.pitch += C[1] * 0.65 * own;
+      plan.chest.yaw += turn; plan.hips.yaw -= turn * 0.4;
+      plan.hips.roll += C[5] * own; plan.chest.roll -= C[5] * 1.3 * own; plan.hips.x += C[5] * 0.45 * own;
+    }
   }
 
   // Each palm waits where the ball will reach it, or follows the ball while it dribbles on.

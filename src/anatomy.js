@@ -72,5 +72,5 @@ export function inkMap() {
     shade([[-1.9, 0.52], [-2.4, 0.49], [-Math.PI, 0.475], [-3.9, 0.49], [-4.4, 0.52]], 8, 0.9); line([[-2.5, 0.482], [-Math.PI, 0.472], [-3.8, 0.482]], 1.5);
     shine([[0.05, 0.505], [0.02, 0.488], [0.05, 0.47]], 12); shine([[0.1, 0.7], [0.08, 0.64], [0.05, 0.58]], 9); shine([[-2.3, 0.4], [-2.35, 0.36], [-2.3, 0.32]], 11); shine([[0.45, 0.4], [0.45, 0.33], [0.36, 0.26]], 6); shine([[-0.9, 0.575], [-0.88, 0.55], [-0.85, 0.53]], 7);
     c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-  }), { colorSpace: THREE.NoColorSpace });
+  }, { keep: true }), { colorSpace: THREE.NoColorSpace });      // keep: the recap portrait's own renderer, and a recovered graphics context, both need to send it again
 }

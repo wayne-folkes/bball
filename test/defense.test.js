@@ -86,3 +86,19 @@ test('a rim guard reads the descent once and times a real jump for a late block'
     assert.equal(g.score[0], commit ? 0 : 2);
   }
 });
+
+test('after a CPU basket the defence gets back and leaves the inbound open', () => {
+  for (const [humans, open] of [[[0], true], [[0, 0], true], [[0, 1], false]]) {
+    const g = createGame(CREWS[0], CREWS[1], humans, 123), side = Math.sign(HOOP_X), thrower = g.players[0];
+    // The other crew has just scored at its own hoop. Everyone is still around the rim.
+    const hoop = -side * HOOP_X;
+    for (const q of g.players) { q.x = hoop + side * (1 + q.idx * 1.5); q.z = [0, 3, -3][q.idx]; }
+    Object.assign(g, { phase: 'inbound', phaseT: 0, offense: 0, inbounder: thrower, inSpot: { x: hoop - side * 1.5, z: 1.8 } });
+    Object.assign(g.ball, { mode: 'held', holder: thrower });
+    g.rand = () => 0.99;
+    let nearest = Infinity;
+    for (let i = 0; i < 120 * 2.4; i++) step(g);
+    for (const q of g.players) if (q.team === 1) nearest = Math.min(nearest, Math.abs(q.x - g.inSpot.x));
+    assert.equal(nearest > 7, open, `humans ${humans}: nearest defender ${nearest.toFixed(1)} m up the floor`);
+  }
+});
