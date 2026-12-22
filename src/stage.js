@@ -470,6 +470,12 @@ export class Stage {
   // Screen position of a point in the world, for DOM drawn over it.
   at(v) { V.copy(v).project(this.camera); return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight]; }
 
+  // Where a player's feet and head are on screen, for things that sit beside them.
+  span(p) {
+    const r = this.ballers[p.id].root.position;
+    return { foot: this.at(V.set(r.x, r.y, r.z)), head: this.at(V.set(r.x, r.y + p.def.h * SIZE, r.z)) };
+  }
+
   // Screen position above a player's head, for DOM labels.
   above(p) {
     const r = this.ballers[p.id].root.position;

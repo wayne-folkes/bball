@@ -211,13 +211,13 @@ function onEvent(e) {
     case 'ankles': sfx('squeak'); slow = Math.min(slow, 0.6); call(line('ankles'), 1, crew); break;
     case 'shove': sfx('thud'); call(line('shove'), 1, crew); break;
     case 'bounce': sfx('bounce'); break;
-    case 'pass': case 'lob': sfx('pass'); break;
+    case 'pass': case 'lob': sfx('pass'); if (e.type === 'pass' && e.by >= 0 && e.grade !== 'quick') meters[e.by]?.judge('pass', e, e.to, e.to.x < e.p.x ? -1 : 1, stage.time); break;
     case 'catch': sfx('catch'); break;
     case 'swipe': sfx('swipe'); break;
     case 'fumble': sfx('squeak'); call(line('fumble'), 1, crew); break;
     case 'jump': case 'land': if (Math.random() < 0.3) sfx('squeak'); break;
     case 'trick': sfx('squeak'); if (human) sub(e.name); break;
-    case 'release': if (human) meters[game.humans.findIndex((h) => h.pid === e.p.id)]?.judge(e, stage.ball.position, stage.time); break;
+    case 'release': if (human) meters[game.humans.findIndex((h) => h.pid === e.p.id)]?.judge('shot', e, e.p, e.p.team === 0 ? -1 : 1, stage.time); break;
     case 'warm': sub(`${who} is heating up`); break;
     case 'fire': sfx('fire'); call(`${who} is on fire`, 0, crew); break;
     case 'fireOut': sub(`${who} cooled off`); break;
@@ -288,8 +288,7 @@ function drawHud() {
   });
   document.querySelectorAll('.tag').forEach((el, i) => {
     const p = game.players[game.humans[i].pid], [x, y] = stage.above(p);
-    const metered = meters[i].draw(game, p, stage);
-    el.style.visibility = metered ? 'hidden' : '';      // the meter needs the space over the shooter's head
+    meters[i].draw(game, p, stage);
     el.style.transform = `translate(${Math.max(50, Math.min(innerWidth - 50, x))}px, ${Math.max(110, y)}px) translate(-50%, -100%)`;
     const label = (game.humans.length > 1 ? `P${i + 1} ` : '') + p.def.name;
     if (el.lastChild.textContent !== label) el.lastChild.textContent = label;

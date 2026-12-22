@@ -21,6 +21,13 @@ export const TIMING = {
   human: { perfect: 0.05, skill: 0.003, close: 0.14, worst: 0.3, flat: true },      // flat: anywhere in the perfect window is as good as the middle
   cpu: { perfect: 0.045, skill: 0, close: 0.12, worst: 0.3, flat: false },
 };
+// Passing: a tap is thrown at once. Hold for longer and it is timed: let go inside the window for a hard, accurate ball that is
+// tough to pick off. Hold too long and everyone sees it coming. A held pass goes by itself at `max`.
+export const PASS = {
+  tap: 0.12, ideal: 0.3, window: 0.055, max: 0.5,
+  quick: { speed: 15, risk: 1 }, early: { speed: 15, risk: 1 }, perfect: { speed: 19, risk: 0.45 }, late: { speed: 12.5, risk: 1.35 },
+};
+export const judgePass = (t) => ({ grade: t <= PASS.tap ? 'quick' : Math.abs(t - PASS.ideal) < PASS.window ? 'perfect' : t < PASS.ideal ? 'early' : 'late' });
 export const PARTY_TIME = 12;
 export const TRICK_T = 0.5;
 
@@ -55,7 +62,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
       id: players.length, team, idx: i, def,
       x: spot[0] * side, y: 0, z: spot[1] * side, px: 0, py: 0, pz: 0,
       vx: 0, vy: 0, vz: 0, face: side * Math.PI / 2,
-      state: 'run', t: 0, cool: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
+      state: 'run', t: 0, passT: null, cool: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
       inp: NO_INPUT, press: {}, ai: { think: 0, spotT: 0, seenX: 0, seenZ: 0 },
       stats: { pts: 0, dunks: 0, blocks: 0, steals: 0, fga: 0, fgm: 0, deep: 0, deepA: 0, reb: 0, ast: 0, tov: 0, long: 0 },
     });
@@ -65,7 +72,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
     humans: humanTeams.map((team, i) => ({
       team, pid: team * 3 + (humanTeams.indexOf(team) === i ? 2 : 0), prev: NO_INPUT,
     })),
-    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, tried: new Set() },
+    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, speed: 15, risk: 1, tried: new Set() },
     score: [0, 0], style: [0, 0], party: [0, 0], tricks: 0,
     tipPress: [null, null], phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
   };
@@ -73,7 +80,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
 
 const emit = (g, type, data = {}) => g.events.push({ type, ...data });
 export const humanOf = (g, p) => g.humans.find((h) => h.pid === p.id);
-const setState = (p, state, extra = {}) => { p.state = state; p.t = 0; p.partyShot = false; Object.assign(p, extra); };
+const setState = (p, state, extra = {}) => { p.state = state; p.t = 0; p.partyShot = false; p.passT = null; Object.assign(p, extra); };
 
 export function addStyle(g, team, n) {
   if (g.party[team] > 0) return;
@@ -257,12 +264,26 @@ function updatePlayer(g, p) {
   if (p.state !== 'dunk') move(g, p);
 }
 
+// Winding up a pass. The CPU, and anyone throwing a lob, lets go straight away. Returns whether the button was spent on it.
+function windPass(g, p) {
+  if (p.passT == null) {
+    if (!p.press.pass) return false;
+    const lob = p.inp.turbo && g.players.some((q) => q.team === p.team && q !== p && oopReady(q));
+    if (lob || !humanOf(g, p)) startPass(g, p); else p.passT = 0;
+    return true;
+  }
+  p.passT += DT;
+  if (!p.inp.pass || p.passT >= PASS.max - 1e-9) { const t = p.passT; p.passT = null; startPass(g, p, p.inp, t); }
+  return true;
+}
+
 function act(g, p, has) {
-  if (g.phase === 'inbound' && has) { if ((p.press.pass && inPlace(g, p)) || g.phaseT > 3.5) startPass(g, p); return; }
+  if (!has) p.passT = null;
+  if (g.phase === 'inbound' && has) { if (inPlace(g, p) && windPass(g, p)) return; if (g.phaseT > 3.5) startPass(g, p); return; }
   if (g.phase !== 'play') { if ((g.phase === 'scored' || g.phase === 'inbound') && p.press.pass && humanOf(g, p) && g.offense !== p.team) switchDefender(g, p); return; }
   if (has) {
     if (p.press.shoot) startShot(g, p);
-    else if (p.press.pass) startPass(g, p);
+    else if (windPass(g, p)) return;
     else if (p.press.trick && p.cool <= 0) startTrick(g, p);
   } else if (p.press.shoot) {
     setState(p, 'jump');
@@ -476,14 +497,16 @@ export function passTarget(g, p, input = p.inp) {
 
 export const oopReady = (q) => free(q) && q.y === 0 && q.def.dnk >= 4 && hoopDist(q) < 6 && Math.abs(q.x) < HOOP_X;
 
-function startPass(g, p, input = p.inp) {
+function startPass(g, p, input = p.inp, held = 0) {
   const mates = g.players.filter((q) => q.team === p.team && q !== p && oopReady(q));
   const b = g.ball;
   let q = passTarget(g, p, input);
   const lob = input.turbo && mates.length;
   if (!q) return;
   if (lob) q = mates.sort((m, n) => n.def.dnk - m.def.dnk)[0];
-  Object.assign(b, { holder: null, mode: 'pass', t: 0, passer: p, target: q, y: p.def.h * 0.72 });
+  const { grade } = judgePass(held), h = humanOf(g, p);
+  p.passT = null;
+  Object.assign(b, { holder: null, mode: 'pass', t: 0, passer: p, target: q, y: p.def.h * 0.72, speed: PASS[grade].speed, risk: lob ? 1 : PASS[grade].risk });
   g.assist = { p, to: q, t: g.time };
   b.tried.clear();
   if (lob) {
@@ -493,9 +516,8 @@ function startPass(g, p, input = p.inp) {
     const cy = hy * s + 4 * q.lift * s * (1 - s) + q.def.h * 1.25 * SIZE;
     Object.assign(b, { mode: 'lob', partyShot: q.partyShot, T, vx: (cx - b.x) / T, vz: (cz - b.z) / T, vy: (cy - b.y + 0.5 * BALL_G * T * T) / T });
   }
-  emit(g, lob ? 'lob' : 'pass', { p, to: q });
+  emit(g, lob ? 'lob' : 'pass', { p, to: q, t: held, grade, by: g.humans.indexOf(h) });
   // Whoever threw it takes over whoever catches it.
-  const h = humanOf(g, p);
   if (h && !humanOf(g, q)) h.pid = q.id;
 }
 
@@ -626,7 +648,7 @@ function updateBall(g) {
     const q = b.target, dx = q.x - b.x, dz = q.z - b.z, dy = q.y + q.def.h * 0.68 - b.y, d = Math.hypot(dx, dy, dz);
     if (q.state === 'down' || b.t > 2) return loose(g, b.x, b.y, b.z, b.vx * 0.5, 1, b.vz * 0.5);
     if (d < 0.65) return setHolder(g, q);
-    const v = 15;
+    const v = b.speed;
     b.vx = dx / d * v; b.vy = dy / d * v; b.vz = dz / d * v;
     b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
     if (g.phase === 'play') intercept(g, 0.28);
@@ -666,7 +688,7 @@ function intercept(g, base) {
     if (q.team === b.target.team || b.tried.has(q.id) || q.state === 'down' || q.state === 'stumble') continue;
     if (dist(q, b) > 0.6 || b.y > reach(q)) continue;
     b.tried.add(q.id);
-    if (g.rand() < base + q.def.def * 0.035) {
+    if (g.rand() < (base + q.def.def * 0.035) * b.risk) {
       q.stats.steals++; if (b.passer) b.passer.stats.tov++;
       addStyle(g, q.team, 8);
       note(g, 'pick', q, b.passer);

@@ -28,7 +28,8 @@ const combos = (col, pad) => COMBOS.map(([a, b, what]) => `<span>${chip(a, col, 
 
 export const guide = (duo) => `<div class="cols"><div><h3>Gamepad</h3>${padArt()}<div class="combo">${combos(0, true)}</div></div><div><h3>Keyboard</h3>${table(duo)}<div class="combo">${combos(duo ? 1 : 0, false)}</div></div></div>
   <p><b>Tip-off</b> · Tap Shoot when JUMP! appears. Each team gets one try. Either teammate can tap in co-op.</p>
-  <p><b>Shoot</b> · Hold to jump, and a ring closes in around the ball. Let go when it meets the colored band. If the ring stops outside the band you were early; inside, late. Better shooters get a wider band.</p>
+  <p><b>Shoot</b> · Hold to jump, and a slim meter fills beside you. Let go while its white marker is in the colored zone. Below the zone is early, above it is late. Better shooters get a longer zone.</p>
+  <p><b>Pass</b> · Tap for a quick pass. Hold, and the same meter shows up beside your target: let go in the zone for a faster pass that is much harder to steal. Hold too long and the defense reads it.</p>
   <p><b>Trick</b> · Go toward the basket for between the legs, away for behind the back, or up, down or neutral for a crossover. Hold turbo to spin. Press pass or shoot in the last 0.2 seconds to chain the next move.</p>
   <p><b>Block Party</b> · Activate a full meter. Your team has ${PARTY_TIME} seconds to start a shot, dunk or lob. Score for one extra point and take one from the other crew, down to zero. A miss or block spends it too.</p>`;
 

@@ -95,15 +95,12 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 #say::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 14px; height: 14px; background: #fff; border: solid #111; border-width: 0 3px 3px 0; transform: translateX(-50%) rotate(45deg) skew(12deg, 12deg); }
 #say.on { opacity: 1; animation: pop .2s; } @keyframes pop { from { transform: translate(-50%, -80%) scale(.6); } }
 .tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font-weight: 700; font-size: 14px; } .tag span { background: var(--m); color: #111; border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
-.meter { position: absolute; left: 0; top: 0; width: max(140px, 21vh); aspect-ratio: 1; } .meter svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.meter circle { fill: none; } .meter .ink { stroke: #0d0d14; } .meter .band { stroke: var(--m); } .meter .ring { stroke: #fff; } .meter.now .band { stroke: #37d67a; }
-.meter .burst { display: none; fill: #fff; stroke: #0d0d14; stroke-width: 6; stroke-linejoin: round; }
-.meter b { position: absolute; left: 50%; bottom: 96%; white-space: nowrap; font-size: max(22px, 3.6vh); color: #fff; transform: translateX(-50%) rotate(-4deg); display: none; }
-.meter.low b { bottom: auto; top: 96%; }
-.meter[data-grade] b { display: block; animation: verdict .16s ease-out; } @keyframes verdict { from { transform: translateX(-50%) rotate(-10deg) scale(1.7); } }
-.meter[data-grade=perfect] { --d: #128a45; } .meter[data-grade=perfect] .burst { display: block; } .meter[data-grade=perfect] b { font-size: max(27px, 4.6vh); }
-.meter[data-grade=early] { --d: #1557c0; } .meter[data-grade=late] { --d: #d8232a; }
-.meter[data-grade=early] .band, .meter[data-grade=late] .band { opacity: .5; } .meter[data-grade] .ring { stroke-width: 9; } .meter[data-grade] .ink.edge { stroke-width: 17; }
+.meter { position: absolute; left: 0; top: 0; width: 40px; height: 200px; } .meter svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .meter[data-side=right] svg { transform: scaleX(-1); }
+.meter path { fill: none; } .meter .ink { stroke: #0d0d14; stroke-width: 24; } .meter .track { stroke: #4a4a5c; stroke-width: 15; } .meter .zone { stroke: var(--m); stroke-width: 15; } .meter .fill { stroke: #fff; stroke-width: 6; } .meter .head { stroke: #fff; stroke-width: 26; }
+.meter.now .zone { stroke: #37d67a; } .meter[data-grade=perfect] .track { stroke: #37d67a; }
+.meter b { position: absolute; top: 12%; white-space: nowrap; font-size: 34px; color: #fff; display: none; } .meter[data-side=left] b { right: 130%; } .meter[data-side=right] b { left: 130%; }
+.meter[data-grade] b { display: block; animation: verdict .14s ease-out; } @keyframes verdict { from { transform: scale(1.5); } }
+.meter[data-grade=perfect] { --d: #128a45; } .meter[data-grade=early] { --d: #1557c0; } .meter[data-grade=late] { --d: #d8232a; }
 .over { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; padding: clamp(16px, 5vw, 70px); gap: 12px; }
 .over h2 { --d: #e3262e; font-size: clamp(40px, 7vw, 104px); color: var(--go); transform: rotate(-4deg); transform-origin: left; padding: .1em; }
 .over .acts { display: flex; flex-wrap: wrap; gap: 8px; } .over .acts button { min-height: 50px; padding: 0 20px; border-radius: 5px; font: 400 20px/1 var(--big); padding-top: 4px; background: var(--plate); } .over .acts button:first-child { background: var(--go); color: #111; } .over .acts button:hover { box-shadow: 0 0 0 3px #fff; }

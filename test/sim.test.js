@@ -66,7 +66,7 @@ test('turbo at the rim becomes a dunk, and it scores', () => {
 test('control follows the pass to the receiver', () => {
   const { g } = withBall(0, 0, 0);
   Object.assign(g.players[1], { x: 4, z: 0 });
-  step(g, [{ ...NO_INPUT, x: 1, pass: true }]);
+  step(g, [{ ...NO_INPUT, x: 1, pass: true }]); step(g, [{ ...NO_INPUT, x: 1 }]);      // a tap is thrown as it is let go
   assert.equal(g.humans[0].pid, 1);
   run(g, 0.6);
   assert.equal(g.ball.holder, g.players[1]);

@@ -1,60 +1,59 @@
-// The shot meter: a ring closes on a target band around the ball, and you let go when they meet. The band is drawn as wide as
-// the perfect window really is, so what you see is what the rules judge. After the release the ring stays where it was:
-// outside the band is early, inside it is late. The word above says the same, so none of it depends on colour.
-import { DT, SHOT_IDEAL, clamp, judgeRelease, perfectWindow } from './sim.js';
+// The timing meter: a slim arc that fills beside the player, never over the ball or the defender. Let go while its head is
+// inside the coloured zone. The zone is drawn exactly as long as the perfect window, so what you see is what the rules judge.
+// Shots put it on the far side of the shooter from the hoop; a held pass puts it beside whoever is about to catch it.
+// After the release the head stays where it was, below the zone for early and above it for late, and a word says the same.
+import { DT, PASS, SHOT_IDEAL, clamp, judgePass, judgeRelease, passTarget, perfectWindow } from './sim.js';
 
-export const TARGET_R = 44, CLOSING = 150;       // in a 200 unit wide drawing: the band's radius, and how far the ring closes each second
 export const HOLD = 0.9;                         // seconds the verdict stays up
-// Full size at mid court, smaller for a shooter on the far side so the ring doesn't swallow them. d: metres from the camera.
-export const sizeAt = (d) => clamp(18 / d, 0.78, 1.1);
-export const ringAt = (t) => Math.max(5, TARGET_R + (SHOT_IDEAL - t) * CLOSING);
-export const bandWidth = (g, p) => perfectWindow(g, p) * CLOSING * 2;
+export const SPAN = { shot: 0.54, pass: 0.46 };  // seconds from the bottom of the arc to the top
+export const fillAt = (kind, t) => clamp(t / SPAN[kind], 0, 1);
+export const zone = (kind, g, p) => { const [mid, half] = kind === 'shot' ? [SHOT_IDEAL, perfectWindow(g, p)] : [PASS.ideal, PASS.window]; return [(mid - half) / SPAN[kind], (mid + half) / SPAN[kind]]; };
 export const verdict = ({ grade, close }) => (grade === 'perfect' ? 'Perfect' : close ? `Bit ${grade}` : `Too ${grade}`);
+const PASS_WORD = { perfect: 'On the money', early: 'Bit early', late: 'Telegraphed' };
 
-const RING = 6, EDGE = 3, INK = 7;               // the moving ring, its dark edge, and the band's. The ring has to fit inside the band
-const SPIKES = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2, r = i % 2 ? 66 : 96; return `${(Math.sin(a) * r).toFixed(1)},${(-Math.cos(a) * r).toFixed(1)}`; }).join('L');
-const HOLE = 40;                                 // the starburst is open in the middle, so the hands and the ball stay in view
-const BURST = `M${SPIKES}ZM${-HOLE},0a${HOLE},${HOLE} 0 1 0 ${HOLE * 2},0a${HOLE},${HOLE} 0 1 0 ${-HOLE * 2},0Z`;
+const ARC = 'M9,92Q-23,0 9,-92', TALL = 200;      // in a 200 unit tall drawing, bowing away from the player
+const LAYERS = ['ink', 'track', 'zone', 'fill', 'head'];
 
 export class Meter {
   constructor(parent, color) {
     const el = this.el = document.createElement('div');
     el.className = 'meter'; el.hidden = true; el.style.setProperty('--m', color);
-    el.innerHTML = `<svg viewBox="-100 -100 200 200" aria-hidden="true"><path class="burst" fill-rule="evenodd" d="${BURST}"/>
-      <circle class="ink" r="${TARGET_R}"/><circle class="band" r="${TARGET_R}"/>
-      <circle class="ink edge" stroke-width="${RING + EDGE * 2}"/><circle class="ring" stroke-width="${RING}"/></svg><b class="block"></b>`;
-    [this.bandInk, this.band, this.ringInk, this.ring] = el.querySelectorAll('circle');
+    el.innerHTML = `<svg viewBox="-20 -100 40 200" aria-hidden="true">${LAYERS.map((c) => `<path class="${c}" d="${ARC}" pathLength="1"/>`).join('')}</svg><b class="block"></b>`;
+    [, , this.zone, this.fill, this.head] = el.querySelectorAll('path');
     this.word = el.querySelector('b'); this.said = null;
     parent.append(el);
   }
 
-  setRing(t) { const r = ringAt(t).toFixed(1); this.ring.setAttribute('r', r); this.ringInk.setAttribute('r', r); }
-  setBand(w) { if (this.w === w) return; this.w = w; this.band.setAttribute('stroke-width', w); this.bandInk.setAttribute('stroke-width', w + INK * 2); }
+  // One stretch of the arc, as a dash: nothing up to `from`, then drawn to `to`.
+  dash(path, from, to) { path.setAttribute('stroke-dasharray', `0 ${from.toFixed(4)} ${Math.max(0, to - from).toFixed(4)} 2`); }
+  setHead(kind, t) { const f = this.at = fillAt(kind, t); this.dash(this.fill, 0, f); this.dash(this.head, Math.max(0, f - 0.012), Math.min(1, f + 0.012)); }
+  setZone([a, b]) { if (this.za === a && this.zb === b) return; this.za = a; this.zb = b; this.dash(this.zone, a, b); }
 
-  // The ball has gone: freeze the ring where it was let go and say how it was.
-  judge(e, ball, now) {
-    this.said = { pid: e.p.id, until: now + HOLD, at: ball.clone(), roof: document.getElementById('board')?.getBoundingClientRect().bottom ?? 0 };
-    this.el.classList.toggle('low', false);
-    this.setRing(e.t); this.word.textContent = verdict(e);
+  // The ball has gone: freeze the head where it was let go and say how it was.
+  judge(kind, e, p, side, now) {
+    this.said = { p, side, until: now + HOLD };
+    this.setHead(kind, e.t); this.word.textContent = kind === 'pass' ? PASS_WORD[e.grade] : verdict(e);
     this.el.dataset.grade = e.grade; this.el.classList.toggle('now', e.grade === 'perfect');
   }
 
-  // Returns whether the meter is up over player p.
+  // Returns whether the meter is up. p is whoever this person is playing as.
   draw(g, p, stage) {
-    const live = p.state === 'shoot' && g.ball.holder === p;
-    if (live) {
+    const holding = g.ball.holder === p, kind = holding && p.state === 'shoot' ? 'shot' : holding && p.passT > PASS.tap ? 'pass' : null;
+    let who = p, side = p.team === 0 ? -1 : 1;    // behind the shooter, away from the hoop
+    if (kind === 'pass') { who = passTarget(g, p); if (!who) { this.el.hidden = true; return false; } side = who.x < p.x ? -1 : 1; }
+    if (kind) {
       this.said = null; delete this.el.dataset.grade;
-      const t = p.t + DT;                         // letting go now is judged on the next rules step, so show that moment
-      this.setBand(bandWidth(g, p)); this.setRing(t);
-      this.el.classList.toggle('now', judgeRelease(g, p, t).grade === 'perfect');
+      const t = (kind === 'shot' ? p.t : p.passT) + DT;      // letting go now is judged on the next rules step, so show that moment
+      this.setZone(zone(kind, g, p)); this.setHead(kind, t);
+      this.el.classList.toggle('now', (kind === 'shot' ? judgeRelease(g, p, t) : judgePass(t)).grade === 'perfect');
     } else if (this.said && stage.time > this.said.until) this.said = null;
-    this.el.hidden = !live && !this.said;
+    this.el.hidden = !kind && !this.said;
     if (this.el.hidden) return false;
-    const at = live ? stage.ball.position : this.said.at, [x, y] = stage.at(at), k = sizeAt(stage.camera.position.distanceTo(at)), r = this.el.offsetWidth / 2 * k;
-    if (!live && this.said.roof) {               // no room for the word under the scoreboard: hang it below instead
-      this.el.classList.toggle('low', y - r * 1.55 < this.said.roof); this.said.roof = 0;
-    }
-    this.el.style.transform = `translate(${clamp(x, r, innerWidth - r)}px, ${Math.max(r + 60, y)}px) translate(-50%, -50%) scale(${k.toFixed(3)})`;
-    return live || this.said.pid === p.id;
+    if (!kind) ({ p: who, side } = this.said);
+    const { foot, head } = stage.span(who), tall = clamp((foot[1] - head[1]) * 0.95, 84, 150);
+    const x = (foot[0] + head[0]) / 2 + side * (tall * 0.36 + 16), y = (foot[1] + head[1]) / 2;
+    this.el.dataset.side = side < 0 ? 'left' : 'right';
+    this.el.style.transform = `translate(${clamp(x, 24, innerWidth - 24).toFixed(1)}px, ${clamp(y, tall / 2 + 70, innerHeight - tall / 2 - 10).toFixed(1)}px) translate(-50%, -50%) scale(${(tall / TALL).toFixed(3)})`;
+    return true;
   }
 }

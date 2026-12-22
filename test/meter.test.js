@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, makeChance, judgeRelease, perfectWindow, NO_INPUT, HOOP_X, DT, SHOT_IDEAL, SHOT_MAX, TIMING } from '../src/sim.js';
-import { Meter, ringAt, bandWidth, verdict, TARGET_R, HOLD } from '../src/meter.js';
+import { createGame, step, PASS, judgePass, makeChance, judgeRelease, perfectWindow, NO_INPUT, HOOP_X, DT, SHOT_IDEAL, SHOT_MAX, TIMING } from '../src/sim.js';
+import { Meter, fillAt, zone, verdict, HOLD } from '../src/meter.js';
 import { CREWS } from '../src/teams.js';
 
 // An open jumper for player `id`, everyone else at the far end.
@@ -80,51 +80,97 @@ test('good shooters and open looks still win at the same timing', () => {
   }
 });
 
-test('the ring touches the drawn band exactly when the rules say perfect', () => {
+test('the head is in the drawn zone exactly when the rules say perfect', () => {
   const { g, p } = open(1, [0]);
   for (const sht of [1, 5, 10]) {
     p.def = { ...p.def, sht };
-    const half = bandWidth(g, p) / 2;
-    for (let t = DT; t < SHOT_MAX; t += DT / 3) {
-      const r = ringAt(t), { grade } = judgeRelease(g, p, t);
-      if (Math.abs(Math.abs(r - TARGET_R) - half) < 1e-6) continue;
-      assert.equal(grade, r > TARGET_R + half ? 'early' : r < TARGET_R - half ? 'late' : 'perfect', `at ${t}`);
+    for (const [kind, judge, end] of [['shot', (t) => judgeRelease(g, p, t), SHOT_MAX], ['pass', judgePass, PASS.max]]) {
+      const [lo, hi] = zone(kind, g, p); assert.ok(lo > 0.3 && hi < 0.95, `${kind} zone sits inside the arc: ${lo} to ${hi}`);
+      for (let t = PASS.tap + DT; t < end; t += DT / 3) {
+        const f = fillAt(kind, t), { grade } = judge(t);
+        if (Math.min(Math.abs(f - lo), Math.abs(f - hi)) < 1e-6) continue;
+        assert.equal(grade, f < lo ? 'early' : f > hi ? 'late' : 'perfect', `${kind} at ${t}`);
+      }
     }
   }
-  assert.ok(ringAt(0) > TARGET_R * 1.8 && ringAt(0) < 100, 'starts well clear of the band, inside the drawing');
 });
 
 // Just enough of a page and a stage for the meter to draw itself into.
 function fakePage() {
-  const node = () => ({ attrs: {}, dataset: {}, style: { setProperty() {} }, textContent: '', offsetWidth: 200, kids: {}, on: new Set(),
+  const node = () => ({ attrs: {}, dataset: {}, style: { setProperty() {} }, textContent: '', kids: {}, on: new Set(),
     setAttribute(k, v) { this.attrs[k] = v; }, append() {}, get classList() { const s = this.on; return { toggle: (k, v) => (v ? s.add(k) : s.delete(k)) }; },
-    querySelectorAll() { return (this.kids.c ??= Array.from({ length: 4 }, node)); }, querySelector() { return (this.kids.b ??= node()); } });
-  globalThis.document = { createElement: node, getElementById: () => ({ getBoundingClientRect: () => ({ bottom: 100 }) }) }; globalThis.innerWidth = 1440;
-  const ball = { x: 0, clone() { return { ...this }; } };
-  return { stage: { time: 0, ball: { position: ball }, camera: { position: { distanceTo: () => 18 } }, at: () => [700, 300] }, parent: node() };
+    querySelectorAll() { return (this.kids.c ??= Array.from({ length: 5 }, node)); }, querySelector() { return (this.kids.b ??= node()); } });
+  globalThis.document = { createElement: node }; globalThis.innerWidth = 1440; globalThis.innerHeight = 900;
+  return { stage: { time: 0, span: (p) => ({ foot: [700 + p.id * 40, 500], head: [700 + p.id * 40, 380] }) }, parent: node() };
 }
+const placed = (m) => +m.el.style.transform.match(/translate\(([\d.]+)px/)[1];
 
-test('the meter shows while the ball is up, matches the verdict, then clears away', () => {
-  const { stage, parent } = fakePage(), { g, p } = open(1, [0]), m = new Meter(parent, '#fff'), r = () => +m.ring.attrs.r;
+test('the shot meter stands behind the shooter, matches the verdict, then clears away', () => {
+  const { stage, parent } = fakePage(), { g, p } = open(1, [0]), m = new Meter(parent, '#fff');
   assert.equal(m.draw(g, p, stage), false); assert.ok(m.el.hidden, 'nothing up before the shot');
   for (const [frames, word, grade] of [[15, 'Bit early', 'early'], [21, 'Perfect', 'perfect'], [27, 'Bit late', 'late']]) {
     Object.assign(p, { state: 'run', t: 0, y: 0, vy: 0 }); Object.assign(g.ball, { mode: 'held', holder: p }); g.phase = 'play'; g.humans[0].prev = NO_INPUT;
     let e, shown, lit;
     for (let i = 0; i < 60 && !e; i++) {
       step(g, [{ ...NO_INPUT, shoot: i < frames }]); e = g.events.splice(0).find((v) => v.type === 'release');
-      if (!e && p.state === 'shoot') { assert.ok(m.draw(g, p, stage)); assert.equal(m.el.dataset.grade, undefined, 'the last verdict is gone'); shown = r(); lit = m.el.on.has('now'); }
+      if (!e && p.state === 'shoot') { assert.ok(m.draw(g, p, stage)); assert.equal(m.el.dataset.grade, undefined, 'the last verdict is gone'); shown = m.at; lit = m.el.on.has('now'); assert.ok(placed(m) < 740 - 30, 'clear of the shooter, on the side away from the hoop'); }
     }
-    m.judge(e, stage.ball.position, stage.time);
+    m.judge('shot', e, e.p, -1, stage.time);
     assert.equal(m.word.textContent, word); assert.equal(m.el.dataset.grade, grade);
-    assert.equal(r(), shown, 'the ring stops where it was last drawn'); assert.equal(lit, grade === 'perfect', 'lit exactly when letting go would be perfect');
-    assert.ok(m.draw(g, p, stage), 'verdict stays over the shooter'); assert.equal(m.draw(g, g.players[0], stage), false, 'a teammate keeps their name tag'); assert.ok(!m.el.hidden);
+    assert.equal(m.at, shown, 'the head stops where it was last drawn'); assert.equal(lit, grade === 'perfect', 'lit exactly when letting go would be perfect');
+    assert.ok(m.draw(g, p, stage), 'the verdict stays up');
     stage.time += HOLD + 0.01;
     assert.equal(m.draw(g, p, stage), false); assert.ok(m.el.hidden, 'cleared');
   }
-  // Up by the scoreboard the word hangs below the ring instead.
-  const e = { p, t: SHOT_IDEAL, grade: 'perfect', close: true };
-  for (const [y, low] of [[120, true], [400, false]]) { stage.at = () => [700, y]; m.judge(e, stage.ball.position, stage.time); m.draw(g, p, stage); assert.equal(m.el.on.has('low'), low); }
   // Stripped in mid-air: no release, nothing left up.
   Object.assign(p, { state: 'shoot', t: 0.2 }); g.ball.holder = p; m.draw(g, p, stage); assert.ok(!m.el.hidden);
   g.ball.holder = g.players[4]; m.draw(g, p, stage); assert.ok(m.el.hidden);
+});
+
+// Hold pass for `frames` steps and return what was thrown.
+function pass(g, frames, each = () => {}) {
+  for (let i = 0; i < 60; i++) { each(); step(g, [{ ...NO_INPUT, pass: i < frames }]); const e = g.events.splice(0).find((v) => v.type === 'pass' || v.type === 'lob'); if (e) return { e, i }; }
+}
+
+test('a tapped pass goes at once, and a held one is judged by when it is let go', () => {
+  for (const [frames, grade] of [[1, 'quick'], [6, 'quick'], [12, 'early'], [18, 'perfect'], [24, 'late'], [60, 'late']]) {
+    const { g } = open(1, [0]), { e, i } = pass(g, frames);
+    assert.equal(e.grade, grade, `${frames} frames`); assert.equal(e.by, 0); assert.equal(g.ball.speed, PASS[grade].speed); assert.equal(g.ball.risk, PASS[grade].risk);
+    assert.ok(i <= Math.min(frames, 31), `thrown on frame ${i}`);
+  }
+  const { g } = open(1, [0]); g.phase = 'inbound'; g.phaseT = 0; g.inbounder = g.players[1]; g.inSpot = { x: g.players[1].x, z: 0 };
+  assert.equal(pass(g, 18).e.grade, 'perfect', 'inbound passes are timed too');
+});
+
+test('losing the ball or going up for a shot drops a pass being wound up', () => {
+  const { g, p } = open(1, [0]);
+  for (let i = 0; i < 12; i++) step(g, [{ ...NO_INPUT, pass: true }]);
+  assert.ok(p.passT > 0); step(g, [{ ...NO_INPUT, pass: true, shoot: true }]);
+  assert.equal(p.state, 'shoot'); assert.equal(p.passT, null); assert.equal(g.ball.holder, p);
+});
+
+test('the pass meter shows beside the target, not on a tap', () => {
+  const { stage, parent } = fakePage(), { g, p } = open(1, [0]), m = new Meter(parent, '#fff');
+  Object.assign(g.players[0], { x: p.x - 5, z: 0 }); Object.assign(g.players[2], { x: -HOOP_X, z: 6 });
+  for (let i = 0; i < 14; i++) {
+    step(g, [{ ...NO_INPUT, pass: true }]);
+    assert.equal(m.draw(g, p, stage), p.passT > PASS.tap);
+  }
+  assert.ok(placed(m) < 700, 'left of the receiver, away from the passer');
+});
+
+test('a pass on the money is picked off far less than a telegraphed one', () => {
+  const stolen = (frames) => {
+    let n = 0;
+    for (let s = 0; s < 400; s++) {
+      const { g, p } = open(1, [0]); g.rand = ((v) => () => (v = (v * 16807) % 2147483647) / 2147483647)(s * 7919 + 1);
+      Object.assign(g.players[2], { x: -HOOP_X, z: 6 });
+      const pin = () => { Object.assign(g.players[4], { x: p.x - 4, z: 0, vx: 0, vz: 0 }); Object.assign(g.players[0], { x: p.x - 8, z: 0 }); };
+      pass(g, frames, pin); for (let i = 0; i < 60 && g.ball.mode === 'pass'; i++) { pin(); step(g, [NO_INPUT]); }
+      n += g.ball.holder?.team === 1;
+    }
+    return n;
+  };
+  const clean = stolen(18), tap = stolen(1), slow = stolen(26);
+  assert.ok(clean < tap * 0.7 && tap < slow, `${clean} on time, ${tap} tapped, ${slow} telegraphed, of 400`);
 });
