@@ -2,7 +2,7 @@
 // Everything is authored in the rest pose (arms down, facing +z, 1.98 m tall) and scaled by the player's height.
 import * as THREE from 'three';
 import { canvasTex, toon } from './toon.js';
-import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS, tankLine, TANK, RIB_V } from './face.js';
+import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS, tankLine, TANK, RIB_V, hairline, LINES } from './face.js';
 
 // Parts are authored against J0; build() stretches them onto J, which gives longer legs and a shorter trunk.
 const J0 = { body: 0.96, torso: 1.06, neck: 1.66, sh: 1.54, elbow: 0.31, wrist: 0.285, hip: 0.93, knee: 0.44, ankle: 0.41 };
@@ -19,7 +19,7 @@ const trunk = ([x, y, z]) => {
 const armK = (J.elbow + J.wrist) / (J0.elbow + J0.wrist);
 const limb = ([x, y, z]) => [x, J.sh + (y - J0.sh) * armK, z];
 const lift = ([x, y, z]) => [x, y + J.neck - J0.neck, z];
-export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn'];
+export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn', 'lSd', 'rSd'];      // Sd: the top of the shoulder, always halfway between the chest and the arm
 const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
 const PLAIN = 0, CLOTH = 1, FACE = 2;
 const SKIN = 1, HAIR = 2, GLOSS = 3;      // per-vertex surface, read by the shader
@@ -30,7 +30,7 @@ export const shade = (hex, k) => '#' + col.set(hex).multiplyScalar(k).getHexStri
 class Mesher {
   constructor() { this.v = { pos: [], nor: [], uv: [], col: [], si: [], sw: [], out: [], surf: [] }; this.idx = [[], [], []]; this.surfOf = () => 0; }
 
-  // A grid of points closed around j. pt(i, j) -> [x, y, z]; row(i) -> { c: colour, b: weights }.
+  // A grid of points closed around j. pt(i, j) -> [x, y, z]; row(i) -> { c: colour, b: weights, or weights by angle }.
   grid(rows, seg, pt, row, { mat = PLAIN, ink = 0.0055, uv = null, colorAt = null, surf = null } = {}) {
     const p = [];
     const warp = this.warp || ((q) => q);
@@ -45,14 +45,14 @@ class Mesher {
     const n = p.map((r, i) => r.map((_, j) => normal(i, j)));
     let start = null, prevCol = null;
     const emit = (i, r) => {
-      const at = this.v.pos.length / 3, w = Array.isArray(r.b) ? r.b : [r.b, r.b, 0];
+      const at = this.v.pos.length / 3, even = typeof r.b === 'function' ? null : Array.isArray(r.b) ? r.b : [r.b, r.b, 0];
       for (let j = 0; j <= seg; j++) {
-        const k = j % seg;
+        const k = j % seg, w = even || r.b(k / seg * TAU - Math.PI);
         this.v.pos.push(...p[i][k]); this.v.nor.push(...n[i][k]);
         this.v.uv.push(...(uv ? uv(i, j) : [0, 0]));
         const cc = colorAt ? colorAt(i, k, r.c) : r.c || '#ffffff'; col.set(cc); this.v.col.push(col.r, col.g, col.b);
         this.v.surf.push(surf ?? (mat === PLAIN ? this.surfOf(cc) : 0));
-        this.v.si.push(B[w[0]], B[w[1]], 0, 0); this.v.sw.push(1 - w[2], w[2], 0, 0); this.v.out.push(ink);
+        this.v.si.push(B[w[0]], B[w[1]], 0, 0); this.v.sw.push(1 - w[2], w[2], 0, 0); this.v.out.push(typeof ink === 'function' ? ink(p[i][k]) : ink);
       }
       return at;
     };
@@ -74,6 +74,7 @@ class Mesher {
     this.last = { rings, axis };        // so trims and overlays can be fitted to it with hug()
     this.grid(rings.length, seg, (i, j) => {
       const r = rings[i], a = j / seg * TAU - Math.PI, s = Math.sin(a), c = Math.cos(a), k = r.f ? r.f(a) : 1;
+      if (r.point) return r.point(a);
       const u = Math.sign(s) * Math.abs(s) ** (2 / r.p) * r.rx * k, w = Math.sign(c) * Math.abs(c) ** (2 / r.p) * r.rz * k;
       return axis === 'y' ? [r.x + u, r.y, r.z + w] : [r.x + u, r.y + w, r.z];
     }, (i) => rings[i], { ...opt, uv: uv && ((i, j) => uv(rings[i], j / seg)) });
@@ -89,11 +90,12 @@ class Mesher {
   // Tube along a path of { p: [x, y, z], r, c, b }.
   tube(path, { seg = 8, ...opt } = {}) {
     const V = path.map((q) => new THREE.Vector3(...q.p)), n = V.length;
+    let side = null;        // carried from point to point, so the tube never twists or pinches where it turns
     const frames = V.map((_, i) => {
       const t = V[Math.min(i + 1, n - 1)].clone().sub(V[Math.max(i - 1, 0)]).normalize();
-      const side = new THREE.Vector3(1, 0, 0); if (Math.abs(t.x) > 0.9) side.set(0, 0, 1);
-      const u = side.sub(t.clone().multiplyScalar(side.dot(t))).normalize(), w = t.clone().cross(u);
-      return [u, w];
+      side ??= Math.abs(t.x) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+      const u = side.clone().sub(t.clone().multiplyScalar(side.dot(t))).normalize(), w = t.clone().cross(u);
+      side = u; return [u, w];
     });
     this.grid(n, seg, (i, j) => { const a = j / seg * TAU, [u, w] = frames[i], q = V[i], r = path[i].r; return [0, 1, 2].map((k) => q.getComponent(k) + (u.getComponent(k) * Math.sin(a) + w.getComponent(k) * Math.cos(a)) * r); }, (i) => path[i], { ink: 0.005, ...opt });
   }
@@ -124,6 +126,8 @@ const span = ({ rings: R, axis }, h) => {
   return [i, q === p ? 0 : Math.max(0, Math.min(1, (h - p) / (q - p)))];
 };
 const hug = (L, h, a, off = 0) => { const [i, t] = span(L, h), p = ringAt(L.rings[i], a, off, L.axis), q = ringAt(L.rings[i + 1], a, off, L.axis); return p.map((v, k) => mix(v, q[k], t)); };
+// The same, but found by its x: the angle on the front of the surface that puts the point there.
+const hugX = (L, h, x, off = 0) => { let lo = 0, hi = Math.PI / 2; for (let i = 0; i < 16; i++) { const a = (lo + hi) / 2; if (hug(L, h, a)[0] < Math.abs(x)) lo = a; else hi = a; } return hug(L, h, Math.sign(x) * lo, off); };
 const hugBone = (L, h) => { const [i, t] = span(L, h); return L.rings[t < 0.5 ? i : i + 1].b; };
 // A thin two-sided patch on a lofted surface: pt(i, t, off) for rows i and t 0..1 across.
 const patch = (m, rows, cols, pt, row, { off = 0.002, under = 0.0004, ...opt } = {}) =>
@@ -139,7 +143,7 @@ const bump = (a, at, w) => { let d = Math.abs(a - at); d = Math.min(d, TAU - d);
 
 // ---------------------------------------------------------------- body parts
 function torso(m, d) {
-  const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.wear?.crop ? 1 : d.fit.top === 'tank' ? 1.03 : d.wear?.baggy ? 1.16 : 1.09, waist = fem ? 0.9 : 1;
+  const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.wear?.crop ? 1 : d.fit.top === 'tank' ? 1.03 : d.wear?.baggy ? 1.16 : 1.09, waist = fem ? 0.9 : 1, bull = 1 + 1.3 * Math.max(0, w - 1.05);        // big players' shoulders slope up into the neck
   // Profiles by angle (0 = front, ±π = back, +π/2 = the player's left). Pecs with a sternum groove between them, collarbones
   // either side of the throat notch, traps rising behind the neck, shoulder blades and lats that flare the back into a V.
   const B2 = (a, at, w) => bump(a, at, w) + bump(a, -at, w);
@@ -149,8 +153,8 @@ function torso(m, d) {
   const lats = (k) => (a) => 1 + k * B2(a, 0.42, 0.38) + 0.05 * mu * B2(a, Math.PI - 1.0, 0.5) + 0.02 * B2(a, Math.PI / 2, 0.4) - 0.035 * bump(a, Math.PI, 0.25);
   const gut = (k, lb = 0) => (a) => 1 + belly * k * bump(a, 0, 0.95) - lb * bump(a, Math.PI, 0.8);
   const R = [
-    [1.653, 0.056 * dp, 0.058 * dp, -0.012, 2], [1.64, 0.078 * dp, 0.073 * dp, -0.014, 2],
-    [1.617, 0.116 * w, 0.082 * dp, -0.014, 2, trap(0.12)],
+    [1.653, 0.056 * dp * bull, 0.058 * dp, -0.012, 2], [1.64, 0.078 * dp * bull, 0.073 * dp, -0.014, 2],
+    [1.617, 0.116 * w * bull ** 0.5, 0.082 * dp, -0.014, 2, trap(0.12)],
     [1.597, 0.163 * w, 0.095 * dp, -0.013, 2.1, trap(0.12)], [1.577, 0.201 * w, 0.108 * dp, -0.009, 2.3, clav(0.08)],
     [1.545, 0.226 * w, 0.124 * dp, 0.002, 2.5, chest(0.07 * mu, 0.1)], [1.47, 0.228 * w, 0.142 * dp, 0.011, 2.5, chest(0.11 * mu, 0.08)],
     [1.4, 0.214 * w * waist ** 0.4, 0.132 * dp, 0.01, 2.5, lats(0.08 * mu)], [1.345, 0.192 * w * waist ** 0.7, 0.12 * dp, 0.008, 2.45, gut(0.08, 0.02)],
@@ -165,8 +169,8 @@ function torso(m, d) {
     ];
     R.splice(-6, 6, drape(1.29, 0.187, 0.122, 0.012), drape(1.19, 0.19, 0.128, 0.026),
       drape(1.115, 0.2, 0.14, 0.038), drape(1.08, 0.193, 0.133, 0.03),
-      drape(1.015, 0.214, 0.151, 0.044), drape(0.978, 0.211, 0.15, 0.028),
-      drape(0.98, 0.17, 0.11, 0));
+      drape(1.015, 0.218, 0.154, 0.046), drape(0.97, 0.22, 0.158, 0.034),
+      drape(0.974, 0.176, 0.116, 0));
   }
   m.loft(R.map(([y, rx, rz, z, p, f], i) => ({
     y, z, p, f, rx: rx * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? loose : 1), rz: rz * (y < 1.42 && y > (d.street ? 1.05 : 1.29) ? (y > 1.38 ? (1 + loose) / 2 : loose) : 1), c: '#ffffff',
@@ -185,6 +189,9 @@ function arm(m, d, s, crew) {
   const delt = (k) => (a) => 1 + k * M * bump(a, out, 0.95) + 0.04 * M * bump(a, 0, 0.8);
   const bi = (k) => (a) => 1 + k * M * bump(a, 0.15 * s, 0.75) + k * 0.7 * M * bump(a, Math.PI - 0.3 * s, 0.7) - 0.05 * bump(a, -out, 0.6);
   const fore = (k) => (a) => 1 + k * M * bump(a, 0.7 * s, 0.75) - 0.04 * bump(a, -out, 0.7);
+  // The top of the shoulder stays with the torso and the outside gives way slowly, so a lifted arm rounds over instead of making a corner.
+  const cap = (o) => (a) => { const over = Math.max(0, s * Math.sin(a)), t = 1 - 0.8 * smooth01((o + 0.04 + 0.07 * over) / (0.092 + 0.03 * over)); return t < 0.5 ? ['torso', side + 'Sd', t * 2] : [side + 'Sd', sh, t * 2 - 1]; };
+  const inset = (o) => x - s * 0.05 * smooth01((o + 0.04) / 0.092);
   const rings = [[0.052, 0.016], [0.043, 0.042], [0.024, 0.061, delt(0.05)], [-0.009, 0.074, delt(0.09)], [-0.052, 0.071, delt(0.11)], [-0.1, 0.063, bi(0.07)], [-0.15, 0.064, bi(0.1)], [-0.2, 0.059, bi(0.08)], [-0.25, 0.05, bi(0.03)], [-0.285, 0.046], [-0.31, 0.047, (a) => 1 + 0.08 * bump(a, Math.PI, 0.5)], [-0.345, 0.052, fore(0.08)], [-0.39, 0.054, fore(0.1)], [-0.44, 0.047, fore(0.05)], [-0.5, 0.037], [-0.55, 0.031], [-0.592, 0.0285]];
   m.loft(rings.map(([o, r, f], i) => {
     const e = -o - J0.elbow, bend = Math.max(0, Math.min(1, 0.5 + e / 0.09));
@@ -193,17 +200,22 @@ function arm(m, d, s, crew) {
     if (sail && o > -0.2) c = i % 2 ? crew.main : crew.trim;
     if (cloth && o > reach) c = cloth;
     if (wrist && (o === -0.5)) c = wrist;
-    return { x: x - s * 0.05 * smooth01((o + 0.04) / 0.092), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > -0.04 ? ['torso', sh, 1 - 0.8 * smooth01((o + 0.04) / 0.092)] : [sh, el, bend] };
+    return { x: inset(o), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > -0.12 ? cap(o) : [sh, el, bend] };
   }), { seg: 24 });
   if (sl === 'long') m.loft([[-0.47, 0.05], [-0.48, 0.056], [-0.535, 0.05], [-0.54, 0.04]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: crew.trim, b: el })), { seg: 16 });     // ribbed cuff
-  else if (cloth || sail) {     // loose sleeve hem
+  else if (cloth || sail) {     // loose sleeve: cloth from the top of the shoulder down, so it has no edge where it meets the shirt
     const c = cloth || crew.main, hem = crew.trim;
-    m.loft([[-0.012, 0.061, c], [-0.04, 0.079, c], [-0.1, 0.086, c], [-0.17, 0.09, hem], [-0.19, 0.091, hem], [-0.185, 0.07, shade(c, 0.5)]].map(([o, r, cc]) => ({ x, y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc, b: sh })), { seg: 18 });
+    const cut = [[0.056, 0.014], [0.047, 0.044], [0.026, 0.066], [-0.006, 0.079], [-0.04, 0.084], [-0.075, 0.087], [-0.11, 0.09], [-0.145, 0.0935], [-0.18, 0.097], [-0.212, 0.1, hem], [-0.234, 0.101, hem], [-0.228, 0.078, shade(c, 0.5)]];
+    m.loft(cut.map(([o, r, cc], i) => { const fold = 0.006 * Math.max(0, i - 3); return { x: inset(o), y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc || (sail && i % 2 ? crew.trim : c), b: o > -0.12 ? cap(o) : sh, f: (a) => 1 + fold * (Math.sin(5 * a + s * o * 9) + 0.5 * Math.cos(8 * a)) }; }), { seg: 28 });
+    m.sleeve = m.last;
   }
   if (wrist) m.loft([[-0.5, 0.034], [-0.505, 0.043], [-0.545, 0.042], [-0.55, 0.03]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: wrist, b: el })), { seg: 16 });
   if (gear.includes('epaulettes')) {
-    m.blob('torso', s * 0.2 * d.body.w, y + 0.072, -0.006, 0.075, 0.016, 0.06, '#f0c23a', { p: 3 });
-    for (let i = 0; i < 6; i++) m.tube([{ p: [x + s * 0.062, y + 0.045, -0.055 + i * 0.02], r: 0.007, c: '#f0c23a', b: sh }, { p: [x + s * 0.088, y - 0.02, -0.055 + i * 0.02], r: 0.007 , c: '#f0c23a', b: sh }], { seg: 6 });
+    // A board laid along the shoulder, with its fringe hanging over the sleeve.
+    const gold = '#f0c23a', out = s * Math.PI / 2, warp = m.warp; m.warp = trunk;
+    patch(m, 6, 9, (i, t, off) => hug(m.top, 1.612 - i * 0.0075, out + (t - 0.5) * 0.95, off), () => ({ c: gold, b: 'torso' }), { off: 0.013, under: 0.002, ink: 0.003 });
+    m.warp = warp;
+    for (let i = 0; i < 9; i++) m.tube([0.036, 0.016, -0.006, -0.03].map((o) => { const a = out + (i - 4) * 0.17; return { p: hug(m.sleeve, y + o, a, 0.006), r: 0.0065, c: gold, b: cap(o)(a) }; }), { seg: 6, ink: 0.0025 });
   }
   // Hand: palm faces the thigh, fingers slightly spread, index on its own bone so it can point.
   const glove = gear.includes('gloves') ? '#ffffff' : d.skin, h = 1.15 * (0.86 + d.body.m * 0.14), y0 = y - J0.elbow - J0.wrist, X = (v) => x + v * h;
@@ -236,7 +248,10 @@ function leg(m, d, s, crew) {
     [0.485, 0.055, knee(0.13, 0.04)], [0.455, 0.052, knee(0.07, 0.01)], [0.43, 0.053, calf(0.17, 0.85)], [0.395, 0.057, calf(0.24, 0.6)], [0.35, 0.059, calf(0.27, 0.35)],
     [0.3, 0.054, calf(0.2, 0.15)], [0.25, 0.046, shin(0.06)], [0.2, 0.04, shin(0.04)], [0.17, 0.0365, ankle], [0.14, 0.036, ankle], [0.08, 0.036]];
   const pants = d.fit.short < 0.3, st = pants ? d.fit.sock : Math.max(d.fit.sock, 0.27);        // crew socks at least clear the shoe collar
-  m.loft(ys.map(([y, r, f]) => {
+  // Thigh far up inside the cloth is never seen, and could only poke through it, so it ends right at the lining.
+  const top = pants ? 0.585 : d.fit.short + 0.055;
+  m.loft(ys.filter((_, i) => i === ys.length - 1 || ys[i + 1][0] < top - 0.004).map(([y0, r, f]) => {
+    const y = Math.min(y0, top);
     let c = tight && y > 0.22 ? tight : y <= st + 0.001 ? sock : d.skin;
     if (y > d.fit.short + 0.05) { r *= 0.62; f = undefined; }       // hidden under the shorts
     else if (y > d.fit.short - 0.01) { r = Math.min(r, 0.066); f = undefined; }      // keep the thigh from poking through the shorts hem
@@ -247,41 +262,51 @@ function leg(m, d, s, crew) {
   const cuff = [[0, 0.001, sock], [-0.003, 0.0045, sock], ...(band !== sock ? [[-0.012, 0.0042, band], [-0.019, 0.0042, sock], [-0.025, 0.0042, band], [-0.032, 0.0042, sock]] : []), [-0.045, 0.0036, sock], [-0.05, 0, sock]];
   if (!pants) m.grid(cuff.length, SEG, (i, j) => { const [o, off] = cuff[i]; return hug(legL, st + o, j / SEG * TAU - Math.PI, off > 0.002 ? off - 0.0016 * (j % 2) : off); },
     (i) => ({ c: cuff[i][2], b: hugBone(legL, st + cuff[i][0]) }), { ink: 0.004 });
-  if (pad) m.loft([[0.56, 0.05], [0.555, 0.066], [0.49, 0.068], [0.43, 0.062], [0.425, 0.045]].map(([y, r]) => ({ x, y, z: 0, rx: r * k, c: pad, b: [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] })), { seg: 16 });
-  // Progressively deepen the pleats away from the seat. Pants follow the
-  // shin below the knee, while loose basketball shorts swing with the thigh.
-  const hem = d.fit.short, width = d.body.leg ** 0.7;
+  // The pad follows the leg ring for ring, so a bent kneecap can't push through it.
+  if (pad) m.loft([[0.56, -0.003], [0.555, 0.007], [0.545, 0.01], [0.515, 0.012], [0.485, 0.013], [0.455, 0.012], [0.43, 0.009], [0.425, -0.003]]
+    .map(([y, off]) => ({ y, point: (a) => hug(legL, y, a, off), c: pad, b: [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] })), { seg: 22 });
+  // Each leg starts on one half of the waistband. The two inside arcs
+  // collapse to the same centre line, closing the seat even on a wide cut.
+  const seat = seatRing(d);
+  const hem = d.fit.short, width = d.body.leg ** 0.7, long = Math.max(0, Math.min(1, (0.78 - hem) / 0.26));      // short shorts have no cloth to spare for folds
   const rings = [
-    [0.97, 0.09, 0.108 * dp, 0.28], [0.91, 0.104, 0.124 * dp, 0.64],
-    [0.81, 0.11, 0.119 * dp, 1],
-    ...(pants ? [
-      [0.62, 0.094, 0.102], [ky + 0.05, 0.087, 0.096], [ky, 0.085, 0.092],
-      [ky - 0.05, 0.081, 0.089], [0.31, 0.078, 0.086],
-      [hem + 0.064, 0.066, 0.071], [hem + 0.036, 0.076, 0.08],
-      [hem + 0.022, 0.061, 0.067], [hem, 0.06, 0.066],
-    ] : [
-      [mix(0.81, hem, 0.5), 0.109, 0.115], [hem + 0.04, 0.12, 0.123],
-      [hem + 0.015, 0.117, 0.118], [hem, 0.12, 0.121],
-    ]),
+    [0.855, 0.108, 0.124 * dp], [0.81, 0.11, 0.119 * dp],
+    ...[
+      ...[0.76, 0.7].filter((y) => y > hem + 0.1).map((y) => [y, 0.11, mix(0.119 * dp, 0.115, (0.81 - y) / 0.15)]),
+      [mix(0.81, hem, hem < 0.6 ? 0.6 : 0.5), 0.111, 0.115], [hem + 0.04, 0.124, 0.127],
+      [hem + 0.015, 0.123, 0.125], [hem, 0.128, 0.13],
+    ],
   ];
-  const cloth = rings.map(([y, rx, rz, weight = 1], i) => {
-    const bend = Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1));
-    const pleat = Math.min(1, i / 3) * (pants ? 0.047 : 0.073);
+  const follow = (y) => (a) => sway(d, y, s * Math.sin(a) > 0 ? a : 0, hip);
+  const cloth = pants ? trouser(d, s, { x, ky, hip, kn, an, seat, dp, width }) : rings.map(([y, rx, rz], i) => {
+    // Below-knee hems follow the shin partway so the calf cannot swing
+    // through the back. Keep the loose opening freer than fitted pants.
+    const bend = Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1)) * 0.72;
+    const pleat = Math.min(1, i / 3) * (0.073 * (0.4 + 0.6 * long) + 0.035 * long * smooth01((hem + 0.16 - y) / 0.16));
+    // Shorts hang away from the leg: out to the side and behind, never into the other leg.
+    const flare = 0.24 * long * smooth01((0.84 - y) / (0.84 - hem));
     return {
-      x: x * (1 + 0.14 * Math.min(1, i / 3)), y, rx: rx * width, rz: rz * width, p: 2.45,
-      f: (a) => 1 + pleat * (Math.sin(6 * a + s * y * 4) + 0.55 * Math.cos(9 * a - s * y * 6)),
-      c: '#ffffff', b: pants && bend ? [hip, kn, bend] : ['body', hip, weight],
+      x: x * (1 + 0.14 * Math.min(1, i / 3)), y, rx: rx * width, rz: rz * mix(1, width, Math.min(1, i / 3)), p: 2.45,
+      f: (a) => 1 + flare * (0.35 + 0.45 * Math.max(0, s * Math.sin(a)) + 0.2 * Math.max(0, -Math.cos(a))) * (1 - 0.9 * Math.max(0, -s * Math.sin(a))) + pleat * (Math.sin(6 * a + s * y * 4) + 0.55 * Math.cos(9 * a - s * y * 6)),
+      c: '#ffffff', b: bend ? [hip, kn, bend] : follow(y),
     };
   });
+  cloth.unshift({ ...seat, b: follow(seat.y), point: (a) => {
+    const [px, y, z] = seat.point(a);
+    return [s * Math.max(0, s * px), y, z];
+  } });
   const edge = cloth.at(-1);
-  cloth.push({ ...edge, y: hem + 0.02, rx: edge.rx * 0.81, rz: edge.rz * 0.81 });
-  m.loft(cloth, { seg: 32, mat: CLOTH, uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
-  if (hem < 0.3 && d.wear?.cuff) m.loft([[hem + 0.05, 0.05], [hem + 0.045, 0.055], [hem - 0.005, 0.054], [hem - 0.01, 0.045]].map(([y, r]) => ({ x, y, z: -0.006, rx: r * k, rz: r * k * 1.08, c: d.wear.cuff, b: [kn, an, 0.6] })), { seg: 18 });     // jogger cuff
+  cloth.push({ ...edge, y: hem + 0.02, rx: edge.rx * 0.81, rz: edge.rz * 0.81, ...(pants ? {} : { c: '#3a3640' }) });
+  // A dark lining closes the leg opening, so a raised knee never shows daylight through the shorts.
+  if (!pants) cloth.push({ ...edge, y: hem + 0.05, rx: 0.05 * k, rz: 0.05 * k, f: undefined, c: '#3a3640' });
+  m.loft(cloth, { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
   // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
   // and a white midsole on a dark rubber outsole.
   const sc = d.fit.shoe, f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
   col.set(sc); const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11, accent = sc === crew.main ? crew.trim : crew.main;
   const capC = lum > 0.7 ? '#cfd2db' : shade(sc, 0.72), tongue = lum > 0.7 ? '#eceef3' : shade(sc, 0.82), lace = lum > 0.7 ? '#2a2a33' : '#ffffff';
+  // Padding from the collar in to the sock, so a lifted heel doesn't open a hole behind the ankle.
+  m.loft([[0.176, 0.034], [0.196, 0.036], [0.206, 0.044], [0.2, 0.0505]].map(([y, r]) => ({ x, y, z: -0.008, rx: r * k ** 0.5, rz: (r + 0.004) * k ** 0.5, c: shade(crew.main, 0.8), b: [kn, an, 0.42] })), { seg: 16, ink: 0.003 });
   m.loft([[0.2, 0.05, crew.main], [0.185, 0.054, crew.main], [0.16, 0.053, sc], [0.12, 0.054, sc], [0.08, 0.056, sc]].map(([y, r, c]) => ({ x, y, z: -0.008, rx: r * k ** 0.5, rz: (r + 0.004) * k ** 0.5, c, b: y > 0.15 ? [kn, an, 0.5] : an })), { seg: 16 });
   const collar = m.last;
   m.loft([[-0.096, 0.0005, 0.0005, 0.062], [-0.092, 0.016, 0.02, 0.062], [-0.084, 0.04, 0.046, 0.07], [-0.05, 0.05, 0.062, 0.078], [0, 0.05, 0.07, 0.082], [0.045, 0.05, 0.058, 0.074], [0.09, 0.055, 0.044, 0.062], [0.135, 0.058, 0.036, 0.054], [0.16, 0.056, 0.032, 0.05], [0.192, 0.044, 0.025, 0.046], [0.21, 0.018, 0.012, 0.042], [0.213, 0.0005, 0.0005, 0.042]]
@@ -306,6 +331,42 @@ function leg(m, d, s, crew) {
   m.loft(sole.map(([z, rx]) => ({ x: bx, y: 0.0075 + G + Math.max(0, z - 0.16) * 0.15, z: Z(z * 1.004), rx: rx * f * 1.01, rz: Math.min(0.0075, rx * 0.4 + 0.0005), p: 4, c: '#2b2731', b: an })), { seg: 12, axis: 'z', ink: 0.004 });
 }
 
+// How far the cloth turns with the thigh, by height and angle. The crease runs from the crotch up to the hip bone, and the
+// outside gives way slowly from there, so a wide stance drapes instead of making a shelf. The hem always goes with the leg.
+const sway = (d, y, a, hip) => {
+  const out = Math.abs(Math.sin(a)) ** 1.5, c = Math.cos(a), top = seatY(d) + 0.006 + 0.14 * out;
+  return ['body', hip, smooth01((top - y) / Math.min(0.12 + 0.18 * out + (c > 0 ? 0.03 : 0.06) * Math.abs(c), (top - d.fit.short) * 0.88))];
+};
+const seatY = (d) => (d.fit.short < 0.3 ? 0.862 : 0.9 - 0.02 * Math.min(1, Math.max(0, (0.7 - d.fit.short) / 0.1)));        // looser cuts hang lower in the crotch
+// The outline fades out where the legs meet, or its two halves poke through the seat as a dark sliver.
+const crotchInk = (d) => ([x, y]) => 0.008 * smooth01((Math.hypot(x, y - seatY(d)) - 0.02) / 0.06);
+const clothSeg = (d) => (d.fit.short < 0.3 ? 48 : 32);
+
+// One leg of a pair of loose pants, from the seat to the shoe, as closely spaced rings so it bends like cloth.
+function trouser(d, s, { x, ky, hip, kn, an, seat, dp, width }) {
+  const hem = d.fit.short, IN = -s * Math.PI / 2;
+  // Height, half width, half depth: full over the thigh, easing past the knee, then breaking over the shoe.
+  const cut = [[seat.y, 0.108, 0.128 * dp], [0.8, 0.107, 0.122 * mix(dp, 1, 0.3)], [0.7, 0.102, 0.114 * mix(dp, 1, 0.7)], [0.58, 0.094, 0.104], [ky, 0.088, 0.097], [0.38, 0.086, 0.096], [0.27, 0.082, 0.09], [0.2, 0.077, 0.084], [hem, 0.07, 0.078]];
+  const at = (y) => { let i = 1; while (i < cut.length - 1 && y < cut[i][0]) i++; const [a, b] = [cut[i - 1], cut[i]], t = smooth01((a[0] - y) / (a[0] - b[0])) * 0.4 + (a[0] - y) / (a[0] - b[0]) * 0.6; return [mix(a[1], b[1], t), mix(a[2], b[2], t)]; };
+  const N = 32, rings = [];
+  for (let i = 1; i <= N; i++) {
+    const y = mix(seat.y, hem, i / N), [rx, rz] = at(y), knee = smooth01(0.5 + (ky - y) / 0.2), start = smooth01((seat.y - y) / 0.16);
+    const stack = smooth01((hem + 0.15 - y) / 0.11), behind = Math.exp(-(((y - ky) / 0.07) ** 2)), low = smooth01((ky - y) / 0.15);
+    rings.push({
+      x: x * (1 + 0.12 * start), y, z: -0.004 * low, rx: rx * width, rz: rz * mix(1, width, start), p: 2 + 0.35 * (1 - start), c: '#ffffff',
+      f: (a) => {
+        const out = Math.max(0, s * Math.sin(a)), back = Math.max(0, -Math.cos(a));
+        return 1 + 0.05 * bump(a, 0, 0.7) * Math.exp(-(((y - ky - 0.01) / 0.08) ** 2))                      // the knee pushes the cloth out
+          + start * (0.022 * Math.sin(3 * a + s * y * 9) + 0.014 * Math.sin(5 * a - s * y * 13))             // slow diagonal folds
+          + behind * back * 0.045 * Math.sin((y - ky) * 105 + a * s)                                         // creases behind the knee
+          + stack * (0.075 * Math.sin((y - hem) * 118 + 1.1 * Math.sin(a + s) + 0.5 * Math.sin(2 * a)) + 0.03 * out);      // bunched over the shoe
+      },
+      b: y < hem + 0.12 ? [kn, an, 0.5 * smooth01((hem + 0.12 - y) / 0.1)] : y < ky + 0.12 ? [hip, kn, knee] : (a) => sway(d, y, s * Math.sin(a) > 0 ? a : 0, hip),
+    });
+  }
+  return rings;
+}
+
 // Ribbed binding round the neck and armholes: a raised lip that samples the knit-rib strip of the kit texture.
 function binding(m, d, T) {
   const top = d.fit.top, lines = top === 'tee' ? [Array.from({ length: 33 }, (_, i) => [i / 32 * TAU - Math.PI, 1.642])] : top === 'hoodie' ? [] : [tankLine(0, TANK.front), tankLine(Math.PI, TANK.back)];
@@ -316,9 +377,21 @@ function binding(m, d, T) {
   }
 }
 
+// Match the last waist ring and the first leg rings vertex for vertex.
+// Pin their shared boundary to the body before blending into the hips.
+function seatRing(d) {
+  const radius = 0.198 * d.body.w ** 0.7, depth = 0.132 * (0.6 + d.body.m * 0.4), y = seatY(d);
+  const shape = (v) => Math.abs(v) < 1e-8 ? 0 : Math.sign(v) * Math.abs(v) ** (2 / 2.45);
+  return { y, c: '#ffffff', b: 'body', point: (a) => [radius * shape(Math.sin(a)), y, depth * shape(Math.cos(a))] };
+}
+
 function pelvis(m, d) {
   const k = d.body.w ** 0.7, dp = 0.6 + d.body.m * 0.4;
-  m.loft([[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125], [0.94, 0.19, 0.127], [0.89, 0.175, 0.115], [0.82, 0.11, 0.069], [0.81, 0.01, 0.01]].map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp * (1 + d.body.belly * 0.18), p: 2.3, c: '#ffffff', b: 'body' })), { seg: 26, mat: CLOTH, uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, r.y)] });
+  const seat = seatRing(d), low = 1.0 - seat.y, sides = (y) => (a) => sway(d, y, a, Math.sin(a) > 0 ? 'lHip' : 'rHip');
+  const waist = [[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125]]
+    // A belly fills the front only, like the jersey's, so the back stays under it.
+    .map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp, p: 2.3, f: (a) => 1 + d.body.belly * 0.18 * bump(a, 0, 0.95), c: '#ffffff', b: 'body' }));
+  m.loft([...waist, ...[[0.2, 0.183, 0.127], [0.42, 0.189, 0.129], [0.62, 0.194, 0.131], [0.82, 0.197, 0.132]].map(([t, rx, rz]) => ({ y: 1.0 - low * t, rx: rx * k, rz: rz * dp, p: 2.4, c: '#ffffff', b: sides(1.0 - low * t) })), { ...seat, b: sides(seat.y) }], { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, r.y)] });
 }
 
 // ---------------------------------------------------------------- hair
@@ -342,7 +415,7 @@ const frames = (P, up = null) => {
 function hair(m, d, crew, at, hs) {
   const F = d.face, flat = { ...F, flat: 1 }, H = d.hairCol, tips = d.tips || H, hairy = (c) => c === H || c === tips;
   // Hairline height by angle around the head (0 = face).
-  const lineOf = ({ front = 0.074, side = 0.03, back = -0.055 } = {}) => (a) => { const q = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / Math.PI; return q < 0.36 ? mix(front, side, Math.min(1, (q / 0.36) ** 3)) : q < 0.56 ? side : mix(side, back, Math.min(1, (q - 0.56) / 0.2)); };
+  const lineOf = (l) => (a) => hairline(Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) / Math.PI, l);
   const tOf = (y) => Math.acos(Math.max(-0.95, Math.min(1, y / 0.125))) / Math.PI;
   const scalp = (a, t, off = 0) => { const p = headPoint(a, t, flat), n = Math.hypot(...p) || 1; return v3.mul(p, 1 + off / n); };
   // The scalp point in a direction from the head's centre.
@@ -549,8 +622,8 @@ function hair(m, d, crew, at, hs) {
       sprigs(0, 0.172, -0.012, 0.094, 0.016, 0.105, 34, { seed: 31, r: 0.004, len: 0.014, keep: (dd) => Math.abs(dd[1]) < 0.4 });
       break;
     case 'hightop': {
-      cap(0.005, H, { side: 0.045, fray: 0.014 });
-      edges(lineOf({ side: 0.045 }), { n: 36, len: 0.014, seed: 13 });
+      cap(0.005, H, { ...LINES.hightop, fray: 0.014 });
+      edges(lineOf(LINES.hightop), { n: 36, len: 0.014, seed: 13 });
       const frost = (y, a) => y < 0.155 + 0.012 * Math.sin(a * 7) ? H : y < 0.185 + 0.01 * Math.sin(a * 5 + 1) ? mixHex(H, tips, 0.55) : tips;
       block([[0.08, 0.082, 0], [0.11, 0.088, 0], [0.145, 0.094, 0], [0.18, 0.098, 0], [0.198, 0.097, 0], [0.21, 0.09, 1], [0.216, 0.065, 1], [0.218, 0.03, 1], [0.218, 0, 1]], { c: frost, seg: 60 });
       sprigs(0, 0.205, -0.012, 0.095, 0.014, 0.107, 40, { seed: 37, r: 0.0042, len: 0.014, c: tips, keep: (dd) => Math.abs(dd[1]) < 0.5 });
@@ -577,19 +650,19 @@ function hair(m, d, crew, at, hs) {
       edges(line0, { n: 40, len: 0.014, r: 0.0012, off: 0.0022, seed: 15 });
       break;
     case 'capback': {
-      cap(0.01, H, { front: 0.05, side: 0, back: -0.07, fray: 0.016 }); cap(0.024, crew.trim, { front: 0.062, side: 0.05, back: 0.03 });
-      edges(lineOf({ front: 0.05, side: 0, back: -0.07 }), { n: 26, len: 0.018, from: 1.2, to: TAU - 1.2, seed: 16 });
+      cap(0.01, H, { ...LINES.capback, fray: 0.016 }); cap(0.024, crew.trim, { front: 0.062, side: 0.05, back: 0.03 });
+      edges(lineOf(LINES.capback), { n: 26, len: 0.018, from: 1.2, to: TAU - 1.2, seed: 16 });
       m.loft([[-0.105, 0.05], [-0.13, 0.07], [-0.165, 0.062], [-0.185, 0.03]].map(([z, r], i) => { const q = at([0, 0.036 - i * 0.004, z]); return { y: q[1], z: q[2], rx: r * hs, rz: 0.006, c: crew.main, b: 'head' }; }), { seg: 14, axis: 'z' });
       break;
     }
     case 'beanie':
-      cap(0.012, H, { front: 0.03, side: -0.01, back: -0.075, fray: 0.016 }); cap(0.026, '#c8372d', { front: 0.07, side: 0.055, back: 0.03, f: (a, t) => 0.002 * Math.sin(a * 24) + (t < 0.35 ? 0.012 : 0) });
-      edges(lineOf({ front: 0.03, side: -0.01, back: -0.075 }), { n: 30, len: 0.018, from: 0.9, to: TAU - 0.9, seed: 17 });
+      cap(0.012, H, { ...LINES.beanie, fray: 0.016 }); cap(0.026, '#c8372d', { front: 0.07, side: 0.055, back: 0.03, f: (a, t) => 0.002 * Math.sin(a * 24) + (t < 0.35 ? 0.012 : 0) });
+      edges(lineOf(LINES.beanie), { n: 30, len: 0.018, from: 0.9, to: TAU - 0.9, seed: 17 });
       m.loft([[0.082, 0.1], [0.08, 0.116], [0.048, 0.118], [0.045, 0.1]].map(([y, r]) => { const q = at([0, y, -0.01]); return { y: q[1], z: q[2], rx: r * hs * 0.86, rz: r * hs * 1.03, c: '#e8e0cf', b: 'head', f: (a) => 1 + 0.012 * Math.sin(a * 26) }; }), { seg: 52 });
       break;
     case 'doorcap': {
-      cap(0.008, H, { front: 0.05, side: 0, back: -0.06, fray: 0.014 });
-      edges(lineOf({ front: 0.05, side: 0, back: -0.06 }), { n: 26, len: 0.016, from: 1.0, to: TAU - 1.0, seed: 18 });
+      cap(0.008, H, { ...LINES.doorcap, fray: 0.014 });
+      edges(lineOf(LINES.doorcap), { n: 26, len: 0.016, from: 1.0, to: TAU - 1.0, seed: 18 });
       const ring = (list, c) => m.loft(list.map(([y, r, cc]) => { const q = at([0, y, -0.006]); return { y: q[1], z: q[2], rx: r * hs * 0.96, rz: r * hs * 1.12, c: cc || c, b: 'head' }; }), { seg: 30 });
       ring([[0.165, 0.02], [0.163, 0.12], [0.148, 0.136], [0.13, 0.128], [0.105, 0.106], [0.1, 0.107, '#f0c23a'], [0.075, 0.107, crew.main], [0.055, 0.105], [0.05, 0.09]], crew.main);
       m.loft([[0.06, 0.05], [0.1, 0.082], [0.135, 0.07], [0.155, 0.035]].map(([z, r], i) => { const q = at([0, 0.056 - i * 0.008, z]); return { y: q[1], z: q[2], rx: r * hs, rz: 0.006, c: '#141118', b: 'head' }; }), { seg: 14, axis: 'z' });
@@ -611,19 +684,21 @@ function hair(m, d, crew, at, hs) {
 // ---------------------------------------------------------------- head, hair and headgear
 const HS = 1.14;      // slight caricature: heads run a touch large
 function head(m, d, crew) {
-  const cy = J0.neck + 0.166, hs = HS * d.body.head, F = d.face;
+  const cy = J0.neck + 0.166, big = Math.max(0, d.body.w - 1.05), hs = HS * d.body.head * (1 + 0.68 * big), F = d.face;        // broad players get a head to match
   const at = ([x, y, z]) => [x * hs, cy + y * hs, 0.012 + z * hs];
   const SEG = 72, ROWS = 50;
   // Wind from skull to collar so the neck faces out. The paired tendons
   // run from behind the ears toward the notch between the collarbones.
-  const neck = Math.sqrt(d.body.m);
+  const neck = Math.sqrt(d.body.m), bull = (y) => 1 + big * (0.6 + 1.1 * smooth01((1.72 - y) / 0.09));      // and a thick neck running into the traps
+  // A closed collar hides the base, which then stays inside the shirt; a scooped one shows it spreading into the chest.
+  const shut = d.fit.top !== 'tank' || d.wear?.under;
   m.loft([[1.795, 0.061, 1.42], [1.753, 0.056, 1.15], [1.712, 0.052, 0.86],
-    [1.675, 0.056, 0.59], [1.644, 0.068, 0.38], [1.621, 0.079, 0.28]]
+    ...(shut ? [[1.675, 0.053, 0.59]] : [[1.675, 0.056, 0.59], [1.644, 0.068, 0.38], [1.621, 0.079, 0.28]])]
     .map(([y, r, at]) => ({
-      y, z: -0.012 + 0.075 * (y - 1.64), rx: r * neck, rz: r * 1.08 * neck,
+      y, z: -0.012 + 0.075 * (y - 1.64), rx: r * neck * bull(y), rz: r * 1.08 * neck * (1 + 0.45 * big),
       f: (a) => 1 + 0.08 * bump(Math.abs(a), at, 0.24),
       c: d.skin, b: ['torso', 'head', smooth01((y - 1.64) / 0.112)],
-    })), { seg: 24, ink: 0.003 });
+    })).concat(shut ? [1.65, 1.63].map((y) => ({ y, point: (a) => hug(m.top, y, a, -0.007), c: d.skin, b: 'torso' })) : []), { seg: 24, ink: 0.003 });
   const ang = (j) => { const u = j / SEG * 2 - 1; return Math.PI * (0.45 * u + 0.55 * u ** 3); };
   m.grid(ROWS + 1, SEG, (i, j) => at(headPoint(ang(j), i / ROWS, F)), () => ({ c: '#ffffff', b: 'head' }), { mat: FACE, ink: 0.0045, uv: (i, j) => [j / SEG, (Math.cos(i / ROWS * Math.PI) + 1) / 2] });
   for (const s of [-1, 1]) {
@@ -654,14 +729,29 @@ function head(m, d, crew) {
   if (has('swimgoggles')) { for (const s of [-1, 1]) lens(s, 0.078, '#59d3ea', '#0b3f4a', 0.028, 0.02); m.blob('head', ...at([0, 0.078, 0.108]), 0.012, 0.006, 0.006, '#0b3f4a'); strap(0.074, '#0b3f4a', 0.007); }
   if (has('toothpick')) m.tube([{ p: at([0.016, -0.057, 0.1]), r: 0.003 }, { p: at([0.05, -0.066, 0.165]), r: 0.0024 }].map((q) => ({ ...q, c: '#e8cf9a', b: 'head' })), { seg: 5, ink: 0.003 });
   // Necklaces hang on the torso.
-  const w = d.body.w, chestZ = 0.108 * (0.6 + d.body.m * 0.4);
-  const drape = (drop, r, c, n, bead) => { const pts = Array.from({ length: n }, (_, i) => { const a = i / (n - 1) * 2 - 1, k = 1 - a * a; return [a * 0.082 * w ** 0.4, 1.625 - drop * k ** 0.8, (0.03 + chestZ * k ** 0.45) * 1.06]; }); if (bead) pts.forEach((p, i) => m.blob('torso', ...p, r * (i % 2 ? 1.3 : 0.8), r * 1.15, r * (i % 2 ? 0.8 : 1.3), c, { seg: 7, rows: 5, ink: 0.004 })); else m.tube(pts.map((p) => ({ p, r, c, b: 'torso' })), { seg: 6 }); };
-  if (has('chain')) { drape(0.12, 0.0085, '#f0c23a', 21, true); m.blob('torso', 0, 1.488, chestZ + 0.05, 0.026, 0.026, 0.009, '#f0c23a', { p: 1.4 }); }
-  if (has('steel')) drape(0.15, 0.0125, '#c3ccd4', 19, true);
-  if (has('padlock')) { drape(0.11, 0.0085, '#aeb7bf', 19, true); m.blob('torso', 0, 1.465, chestZ + 0.05, 0.03, 0.026, 0.014, '#e2b13c', { p: 5 }); m.tube(Array.from({ length: 7 }, (_, i) => { const a = i / 6 * Math.PI; return { p: [Math.cos(a) * 0.018, 1.49 + Math.sin(a) * 0.024, chestZ + 0.05], r: 0.0055, c: '#c3ccd4', b: 'torso' }; }), { seg: 6 }); }
-  if (has('whistle')) { drape(0.17, 0.004, '#d8232a', 11, false); m.blob('torso', 0.004, 1.445, chestZ + 0.045, 0.022, 0.015, 0.013, '#ffffff', { p: 3 }); }
-  if (has('bandana')) { m.loft([[1.68, 0.062], [1.665, 0.079], [1.63, 0.092], [1.612, 0.088]].map(([y, r]) => ({ y, z: -0.006, rx: r, rz: r * 1.05, c: '#d8232a', b: 'torso' })), { seg: 18 }); m.loft([[1.64, 0.055, 0.075], [1.6, 0.05, 0.1], [1.55, 0.024, 0.118], [1.53, 0.004, 0.12]].map(([y, r, z]) => ({ y, z: z * (0.7 + 0.3 * d.body.m), rx: r, rz: 0.009, c: '#d8232a', b: 'torso' })), { seg: 14 }); }
-  if (d.fit.top === 'hoodie') m.loft([[1.69, 0.082, 0.07, -0.03], [1.7, 0.1, 0.088, -0.045], [1.66, 0.125, 0.105, -0.062], [1.6, 0.122, 0.1, -0.07], [1.55, 0.08, 0.06, -0.085], [1.54, 0.02, 0.02, -0.09]].map(([y, rx, rz, z]) => ({ y, z, rx, rz, c: shade(crew.main, 0.82), b: 'torso' })), { seg: 22 });
+  m.warp = trunk;
+  const w = d.body.w, on = (x, y, off) => hugX(m.top, y, x, off);
+  const drape = (drop, r, c, n, bead) => {
+    const pts = Array.from({ length: n }, (_, i) => { const a = Math.sin((i / (n - 1) - 0.5) * Math.PI); return on(a * 0.078 * w ** 0.4, 1.634 - drop * (1 - a * a) ** 0.8, r * 0.8); });       // evenly strung down the steep sides too
+    if (bead) pts.forEach((p, i) => m.blob('torso', ...p, r * (i % 2 ? 1.3 : 0.8), r * 1.15, r * (i % 2 ? 0.8 : 1.3), c, { seg: 7, rows: 5, ink: 0.004 })); else m.tube(pts.map((p) => ({ p, r, c, b: 'torso' })), { seg: 6 });
+  };
+  const hang = (y, off) => on(0, y, off)[2];
+  if (has('chain')) { drape(0.12, 0.0085, '#f0c23a', 27, true); m.blob('torso', 0, 1.488, hang(1.488, 0.012), 0.026, 0.026, 0.009, '#f0c23a', { p: 1.4 }); }
+  if (has('steel')) drape(0.13, 0.011, '#c3ccd4', 27, true);
+  if (has('padlock')) { drape(0.12, 0.0085, '#aeb7bf', 27, true); m.blob('torso', 0, 1.465, hang(1.465, 0.014), 0.03, 0.026, 0.014, '#e2b13c', { p: 5 }); m.tube(Array.from({ length: 7 }, (_, i) => { const a = i / 6 * Math.PI; return { p: [Math.cos(a) * 0.018, 1.49 + Math.sin(a) * 0.024, hang(1.49, 0.014)], r: 0.0055, c: '#c3ccd4', b: 'torso' }; }), { seg: 6 }); }
+  if (has('whistle')) { drape(0.18, 0.004, '#d8232a', 19, false); m.blob('torso', 0.004, 1.445, hang(1.445, 0.014), 0.022, 0.015, 0.013, '#ffffff', { p: 3 }); }
+  if (has('bandana')) {       // rolled round the neck, its corner lying on the chest
+    m.loft([[1.68, 0.062], [1.665, 0.079], [1.63, 0.092], [1.612, 0.088]].map(([y, r]) => ({ y, z: -0.006, rx: r, rz: r * 1.05, c: '#d8232a', b: 'torso' })), { seg: 24 });
+    patch(m, 8, 9, (i, t, off) => { const y = 1.632 - i * 0.0135, q = i / 7; return on((t - 0.5) * 0.15 * (1 - q) ** 0.8, y, off + 0.02 * (1 - q) ** 2); }, () => ({ c: '#d8232a', b: 'torso' }), { off: 0.011, under: 0.003, ink: 0.003 });
+  }
+  if (d.fit.top === 'hoodie') {
+    // A hood pushed back: a soft roll of cloth that lies round the neck on the shoulders, its empty point hanging down the back.
+    const q = w ** 0.6, dp = 0.6 + d.body.m * 0.4, c = shade(crew.main, 0.86), N = 25;
+    m.tube(Array.from({ length: N }, (_, i) => { const a = (i / (N - 1) * 2 - 1) * 2.3 + Math.PI, back = (1 - Math.cos(a)) / 2; return { p: [Math.sin(a) * 0.092 * q, 1.592 + 0.036 * smooth01(back * 1.6), (Math.cos(a) * 0.078 + 0.004 - 0.026 * back) * dp], r: 0.012 + 0.022 * smooth01(back * 1.25), c, b: 'torso' }; }), { seg: 12 });
+    m.loft([[1.658, 0.02, 0.012, -0.084], [1.65, 0.074, 0.03, -0.094], [1.625, 0.1, 0.038, -0.104], [1.592, 0.1, 0.038, -0.114], [1.562, 0.08, 0.032, -0.12], [1.541, 0.045, 0.022, -0.122], [1.532, 0.004, 0.004, -0.12]]
+      .map(([y, rx, rz, z]) => ({ y, z: z * dp, rx: rx * q, rz, c, b: 'torso' })), { seg: 22 });
+    if (!d.street && !has('steel')) for (const o of [-1, 1]) m.tube([1.612, 1.59, 1.565, 1.54, 1.515, 1.495].map((y, i) => ({ p: hug(m.top, y, o * (0.36 - i * 0.03), 0.007), r: i > 4 ? 0.0065 : 0.0042, c: '#f2efe6', b: 'torso' })), { seg: 6, ink: 0.002 });      // drawstrings
+  }
 }
 
 // ---------------------------------------------------------------- assembly
@@ -673,22 +763,29 @@ export function lookOf(d, crew) {
   return { ...crew, main: w.top, trim: w.alt, text: w.ink || (lum > 0.55 ? '#14121c' : '#ffffff'), team: crew };
 }
 
-export function makeParts(d, team, list = MOODS) {
-  if (cache.has(d.name)) return cache.get(d.name);
+// Faces are painted when first worn, apart from the ones in list. own: a private copy the caller frees, for another renderer.
+export function makeParts(d, team, list = ['cool'], own = !!d.street) {
+  if (!own && cache.has(d.name)) return cache.get(d.name);
   const crew = lookOf(d, team);
   const m = new Mesher(), hairy = new Set([d.hairCol, d.tips].filter(Boolean)), shiny = new Set(['#f0c23a', '#c3ccd4', '#aeb7bf', '#e2b13c']);
   m.surfOf = (c) => (c === d.skin ? SKIN : hairy.has(c) ? HAIR : shiny.has(c) ? GLOSS : 0);
-  m.warp = trunk; torso(m, d); binding(m, d, m.last); pelvis(m, d);
+  m.warp = trunk; torso(m, d); m.top = m.last; binding(m, d, m.last); pelvis(m, d);
   for (const s of [1, -1]) { m.warp = limb; arm(m, d, s, crew); m.warp = trunk; leg(m, d, s, crew); }
   m.warp = lift; head(m, d, crew);
   const { g, shell } = m.build();
-  const moods = Object.fromEntries(list.map((k) => [k, canvasTex(1024, 512, (c, w, h) => paintFace(c, w, h, d, crew, k))]));
+  const paint = (k) => canvasTex(1024, 512, (c, w, h) => paintFace(c, w, h, d, crew, k));
+  const moods = Object.fromEntries(list.map((k) => [k, paint(k)]));
   const skin = new THREE.Color(d.skin);
   const mats = [rim(toon('#ffffff', { vertexColors: true }), { skin }), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) }), { skin }), rim(toon('#ffffff', { map: moods.cool }), { skin, face: 1, from: 0.66 })];
-  const parts = { g, shell, moods, mats };
-  if (!d.street) cache.set(d.name, parts);
+  const parts = { g, shell, moods, mats, face: (k) => (moods[k] ??= paint(k)) };
+  if (!own) cache.set(d.name, parts);
   return parts;
 }
+// Hands back the materials, which hold the shaders, for the caller to drop when it suits.
+export function freeParts(q) { q.g.dispose(); q.shell.dispose(); q.mats.forEach((m) => m.map?.dispose()); Object.values(q.moods).forEach((t) => t.dispose()); return q.mats; }
+// Let go of every player who isn't in this list, so browsing the crews doesn't pile them all up in memory.
+export function keepParts(names) { const old = []; for (const [n, q] of cache) if (!names.has(n)) { old.push(...freeParts(q)); cache.delete(n); } return old; }
+export const builtParts = () => [...cache.keys()];
 
 // Character lighting. One key light with a crisp but smooth terminator, warm shadows on skin and cool ones on cloth,
 // sky and floor fill, small glossy highlights, grain and a sheen band on hair, plus the court's two coloured edge lights.

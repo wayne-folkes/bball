@@ -8,9 +8,9 @@ const YELLOW = '#ffd21f', RED = '#f5333f', NAVY = '#15306e', WHITE = '#fbfdff';
 
 export function build() {
   const k = new Kit(97);
-  k.sky([[0, '#d6fbff'], [14, '#8ae9ff'], [40, '#28bdf2'], [80, '#0a84d8'], [150, '#0753a6']], (c, half) => {
-    k.streaks(c, 18, half, 60, 130, ['rgba(255,255,255,.55)']);
-    for (const [x, y, w] of [[-150, 8, 130], [-64, 12, 84], [70, 8, 120], [170, 10, 130], [10, 26, 60], [-110, 52, 60]]) k.cloud(c, x, -y, w, ['#5cb8e6', '#a6e2f7', '#e6fbff', '#ffffff'], 0.16, -0.18);
+  k.sky([[0, '#9adcf2'], [14, '#62c8ee'], [40, '#22aee4'], [80, '#0a84d8'], [150, '#0753a6']], (c, half) => {
+    k.streaks(c, 18, half, 60, 130, ['rgba(255,255,255,.25)']);
+    for (const [x, y, w] of [[-150, 8, 130], [-64, 12, 84], [70, 8, 120], [170, 10, 130], [10, 26, 60], [-110, 52, 60]]) k.cloud(c, x, -y, w, ['#4aa5d6', '#7cc4e4', '#a5daec', '#c4e8f2'], 0.16, -0.18);
     for (const [col, lo, hi] of [['#7cd0ee', 6, 25], ['#3fa2d6', 3, 17]]) for (let x = -half; x < half;) { const w = k.r(4, 11), h = k.r(lo, hi); c.fillStyle = col; c.fillRect(x, -h, w + 0.3, h + 8); if (k.rand() < 0.4) c.fillRect(x + w * 0.3, -h - 3, w * 0.4, 3.2); x += w; }
     c.fillStyle = '#3fa2d6'; for (const [w, h] of [[14, 17], [10, 26], [6.5, 33], [3, 38], [0.8, 50]]) c.fillRect(40 - w / 2, -h, w, h);
   });
@@ -23,7 +23,7 @@ export function build() {
   for (let x = -57; x < 57; x += 6) k.ground(lam(WHITE), 3.6, 0.45, -0.005, -20.5, x + 2);
 
   k.floor({
-    base: '#24477f', key: YELLOW, keyInk: '#f5a800', line: WHITE, grain: 1.3, shine: { gloss: 0.14, puddle: 0.6, rough: 1.5 },
+    base: '#24477f', key: '#e6b51c', keyInk: '#c98a08', line: WHITE, grain: 1.3, shine: { gloss: 0.14, puddle: 0.6, rough: 1.5 },
     mural: (c) => {          // runway markings at the wrong scale: chevrons driving toward both rims
       c.fillStyle = NAVY; c.fillRect(-17, -9.5, 34, 19);
       for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const x = s * (1.4 + i * 3.1); c.fillStyle = ['#1f4aa8', RED, '#1f4aa8', '#2f7be0', '#1f4aa8', RED][i]; c.beginPath(); c.moveTo(x, -9.5); c.lineTo(x + s * 1.5, -9.5); c.lineTo(x + s * 6.2, 0); c.lineTo(x + s * 1.5, 9.5); c.lineTo(x, 9.5); c.lineTo(x + s * 4.7, 0); c.fill(); }
@@ -83,7 +83,7 @@ export function build() {
   makeCrowd(k, [...row(k, 40, -16.5, 16.5, -9.5), ...row(k, 40, -16.5, 16.5, -10.5, { y: 0.4 }), ...row(k, 38, -16.5, 16.5, -11.5, { y: 0.8 }), ...row(k, 6, -6.5 + IX, 5 + IX, IZ + 3.2, { y: 7.25 }), ...row(k, 5, IX - 5.6, IX + 2.8, IZ + 3, { y: 10.65 }), ...row(k, 7, 18, 27, -10)], { tint: ['#3f6fb8', '#ffffff'], rim: '#ffffff' });
   k.box(35, 0.8, 1.9, lam('#1c3a78'), 0, 0.35, -11.1);
   return {
-    kit: k, sun: [-10, 17, 9], sunColor: '#fff3d0', sunPower: 3, hemi: ['#bff0ff', '#3a6fd0', 1.5], fog: ['#a6ecff', 90, 330],
+    kit: k, sun: [-10, 17, 9], sunColor: '#fff3d0', sunPower: 3, hemi: ['#bff0ff', '#3a6fd0', 1.5], fog: ['#86d2ec', 90, 330],
     rim: ['#fff2b0', '#7fe9ff'], grade: { sat: 1.18, shadow: [0.88, 0.95, 1.14], light: [1.02, 1.01, 0.98], bloom: 0.1, vig: 0.5 },
   };
 }

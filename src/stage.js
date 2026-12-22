@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { COURTS } from './courts.js';
 import { Baller } from './players.js';
-import { rimLight } from './body.js';
+import { rimLight, keepParts } from './body.js';
+import { MOODS } from './face.js';
 import { Post } from './post.js';
 import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
@@ -12,11 +13,18 @@ import { HOOP_X, INTRO, RIM_Y, SIZE, clamp } from './sim.js';
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 const MARK = ['#ffe23d', '#3df0ff'];
 const MAX_P = 700;
+// Where the camera sits during play: metres up and back from the middle of the floor, and how much of the ball's run up and
+// down the court it follows. High and far enough to keep all six players in the picture most of the time.
+const VIEW = { up: 8.6, back: 17, follow: 0.57 };
+const MAX_PIXELS = 3.6e6;       // about a full laptop screen. A 5K or 6K window would otherwise draw four times that, four samples each
+
+// Drawn pixels per screen pixel for a window this size. quality is what tune() has had to give up, 1 for nothing.
+export const sharpness = (w, h, dpr, quality = 1) => Math.max(0.6, Math.min(dpr, 1.75, Math.sqrt(MAX_PIXELS / (w * h))) * quality);
 
 export class Stage {
   constructor(canvas) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', depth: false });      // the scene is drawn into post's own buffers
+    this.quality = 1;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
     this.post = new Post(this.renderer); this.mirror = new Mirror(this.renderer);
     this.scene = new THREE.Scene();
@@ -43,22 +51,24 @@ export class Stage {
     if (dt <= 0 || dt > 0.25) return;                       // a tab waking up or a court loading isn't a slow machine
     this.pace = (this.pace ?? 0.016) * 0.98 + dt * 0.02; this.wait = (this.wait ?? 3) - dt;
     if (this.wait > 0 || this.pace < 0.0225) return;
-    const r = this.renderer.getPixelRatio(); if (r <= 0.6) return;
-    this.renderer.setPixelRatio(Math.max(0.6, r * 0.8)); this.resize(); this.pace = 0.016; this.wait = 2.5;
+    if (this.renderer.getPixelRatio() <= 0.6) return;
+    this.quality *= 0.8; this.resize(); this.pace = 0.016; this.wait = 2.5;
   }
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(sharpness(w, h, devicePixelRatio, this.quality)); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.fov = clamp(38 * Math.sqrt(1.78 / Math.max(w / h, 0.6)), 34, 58) * (this.zoom ?? 1);   // widen on narrow windows
     this.camera.updateProjectionMatrix();
-    const { width, height } = this.renderer.domElement; this.post.size(width, height); this.mirror.size(width, height); rimLight.rimPx.value = Math.max(0.8, height / 900);
+    const { width, height } = this.renderer.domElement; this.post.size(width, height); this.mirror.size(width, height); this.odd = false; rimLight.rimPx.value = Math.max(0.8, height / 900);
   }
 
   setCourt(i) {
     if (this.courtIndex === i) return;
-    if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group); }
+    this.odd = false;        // a new floor needs its reflection straight away
+    // Shaders go a frame later than the rest, so whatever comes next can take over the ones it shares instead of compiling them again.
+    if (this.court) { this.scene.remove(this.court.kit.group); this.spent = [...(this.spent || []), ...dispose(this.court.kit.group)]; }
     this.courtIndex = i;
     const c = this.court = COURTS[i].build(); c.kit.finish();
     this.scene.add(c.kit.group);
@@ -106,8 +116,17 @@ export class Stage {
       g.featured ??= 0;
       g.players.forEach((p) => Object.assign(p, { x: 0, z: 8.7, px: 0, pz: 8.7, face: -0.025 }));
     }
-    for (const b of this.ballers) b.dispose();
-    this.ballers = g.players.map((p) => { const b = new Baller(p.def, g.crews[p.team]); this.scene.add(b.root); return b; });
+    for (const b of this.ballers) b?.dispose();
+    this.spent = [...(this.spent || []), ...keepParts(new Set(g.players.map((p) => p.def.name)))];
+    this.game = g; this.ballers = g.players.map(() => null);
+    // The crew screen shows one player, so the others wait until they're picked.
+    g.players.forEach((_, i) => { if (!lineup || i === g.featured) this.baller(i); });
+  }
+
+  baller(i) {
+    const g = this.game, p = g.players[i];
+    if (!this.ballers[i]) { const b = this.ballers[i] = new Baller(p.def, g.crews[p.team]); if (!g.lineup) MOODS.forEach((k) => b.parts.face(k)); this.scene.add(b.root); }
+    return this.ballers[i];
   }
 
   // End screen: winners up front with the best player in the middle, losers sulking behind.
@@ -132,6 +151,14 @@ export class Stage {
       for (const x of [64, 192]) { c.beginPath(); c.ellipse(x, 64, 34, 58, 0, 0, 7); c.stroke(); }
     });
     this.ball = inked(new THREE.SphereGeometry(0.17, 20, 16), toon('#ffffff', { map }), 0.014);
+    const glow = canvasTex(128, 128, (c) => {
+      const light = c.createRadialGradient(64, 64, 12, 64, 64, 64);
+      light.addColorStop(0, '#fffdd9'); light.addColorStop(0.22, '#ffbc36aa');
+      light.addColorStop(1, '#ff810000'); c.fillStyle = light; c.fillRect(0, 0, 128, 128);
+    });
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.halo.visible = false;
+    this.ball.add(this.halo);
     this.scene.add(this.ball);
   }
 
@@ -189,6 +216,10 @@ export class Stage {
     else if (e.type === 'shove') { this.shake = 0.15; this.puff(e.victim.x, 0.8, e.victim.z, 14, dust); }
     else if (e.type === 'steal') { feel(p, 'hype'); if (e.victim) feel(e.victim, 'shock'); }
     else if (e.type === 'score') {              // the stands belong to both crews: whoever scored, their half goes off
+      if (e.swing) {
+        this.shake = 0.55;
+        this.puff(g.ball.x, RIM_Y, 0, 64, { colors: ['#ffe23d', '#fffce0', '#64ecff'], speed: 7, up: 2, size: 0.24, life: 0.6, grav: 8 });
+      }
       const big = e.pts > 1 || e.swing || g.players.some((q) => q.state === 'dunk' && q.slammed);
       Object.assign(cheer, { at: this.time, team: e.team, big, x: Math.sign(g.ball.x) * HOOP_X });
       this.hype = Math.max(this.hype, big ? 1 : 0.8); this.flash = big ? 1.5 : 0.7;
@@ -217,15 +248,18 @@ export class Stage {
     let dribble = null;
     g.players.forEach((p, i) => {
       if (g.lineup && i !== g.featured) return;
-      this.ballers[i].update(p, g, dt, t, alpha);
+      (g.lineup ? this.baller(i) : this.ballers[i]).update(p, g, dt, t, alpha);
       if (p.fire && Math.random() < dt * 40) this.puff(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 1, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.6, up: 1.6, size: 0.3, life: 0.5, grav: -2, spread: 0.6 });
       else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
     });
 
     if (g.lineup) {
-      this.ballers[g.featured].showcaseBall(t, this.ball.position);
+      const star = this.ballers[g.featured]; if (this.star !== star) { if (this.ballers.includes(this.star)) this.star.bow(); this.star = star; }
+      star.root.updateMatrixWorld(true); star.root.localToWorld(this.ball.position.copy(star.showBall));
       this.ball.rotation.x = t * 1.8;
     }
+    this.halo.visible = !g.lineup && !g.podium && !!(b.mode === 'shot' || b.mode === 'lob' ? b.partyShot
+      : b.mode === 'held' && b.holder?.partyShot && (b.holder.state === 'shoot' || b.holder.state === 'dunk'));
     if (g.lineup || g.podium) { this.marks.forEach((m) => { m.ring.visible = m.back.visible = m.arc.visible = false; }); this.updateParticles(dt); this.moveCamera(g, dt, mode); this.draw(); return; }
 
     // Ball: drawn in the hand while held, otherwise wherever physics put it.
@@ -241,7 +275,10 @@ export class Stage {
     }
     this.ball.rotation.x += dt * 7; this.ball.rotation.z += dt * 3;
     const hot = (b.holder && b.holder.fire) || (b.mode === 'shot' && b.shooter.fire);
-    if (hot) this.puff(V.x, V.y, V.z, 2, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.5, up: 0.7, size: 0.28, life: 0.32, grav: -1 });
+    if (this.halo.visible) {
+      this.halo.scale.setScalar(1.12 + Math.sin(g.time * 24) * 0.12);
+      if (dt > 0) this.puff(V.x, V.y, V.z, 3, { colors: ['#ffe23d', '#fffce0', '#64ecff'], speed: 0.55, up: 0.2, size: 0.21, life: 0.3, grav: 1 });
+    } else if (hot) this.puff(V.x, V.y, V.z, 2, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.5, up: 0.7, size: 0.28, life: 0.32, grav: -1 });
     else if (b.mode === 'shot' || b.mode === 'lob' || b.mode === 'pass') this.puff(V.x, V.y, V.z, 1, { colors: ['#ffffff'], speed: 0.05, up: 0, size: 0.17, life: 0.22, grav: 0 });
     if (dribble !== null && this.lastD > 0.15 && dribble <= 0.15 && fx) fx.dribble();
     this.lastD = dribble ?? 1;
@@ -265,8 +302,10 @@ export class Stage {
     this.post.film(this.filmT = (this.filmT ?? 0) + ((this.cine ? 1 : 0) - (this.filmT ?? 0)) * 0.12, this.time);
     this.renderer.shadowMap.needsUpdate = true;
     const { wets } = this.court.kit;
-    if (wets.length) this.mirror.render(this.scene, this.camera, this.aim, wets);
+    // The crew screen's camera holds still, so its reflection can skip every other frame.
+    if (wets.length && (!this.game?.lineup || (this.odd = !this.odd))) this.mirror.render(this.scene, this.camera, this.aim, wets);
     this.post.render(this.scene, this.camera);
+    if (this.spent) { this.spent.forEach((m) => m.dispose()); this.spent = null; }
   }
 
   updateParticles(dt) {
@@ -309,14 +348,19 @@ export class Stage {
       const s = g.players[g.mvp ?? 0];
       pos.set(s.x + Math.sin(this.time * 0.3) * 4, 2.4, s.z + 7.4); look.set(s.x - 1.6, 1.6, s.z); rate = 2;
     } else {
-      const bp = this.ball.position, f = clamp(bp.x * 0.86 + clamp((bp.x - (this.wasX ?? bp.x)) / Math.max(dt, 0.004), -9, 9) * 0.09, -8.8, 8.8), deep = clamp(bp.z, -5, 6), up = Math.max(0, bp.y - 3.4), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
-      this.wasX = bp.x; pos.set(f * 0.97, 3.75 + up * 0.15, 10.9 + deep * 0.42 + up * 0.7); look.set(f, 1.86 + up * 0.35, -0.5 + deep * 0.3); rate = 4.6;
+      // Lean toward whoever is being played as when they are far from the ball, so they stay in the picture too.
+      // That shifts slowly, or every pass and switch would whip the camera across the floor.
+      const bp = this.ball.position, mine = g.humans.length ? g.humans.reduce((s, h) => s + g.players[h.pid].x, 0) / g.humans.length : bp.x;
+      const want = clamp((mine - bp.x) * 0.4, -4, 4), lean = this.lean = this.snap ? want : (this.lean ?? 0) + (want - (this.lean ?? 0)) * (1 - Math.exp(-dt * 1.5));
+      const f = clamp(bp.x * VIEW.follow + lean + clamp((bp.x - (this.wasX ?? bp.x)) / Math.max(dt, 0.004), -9, 9) * 0.09, -8.8, 8.8), deep = clamp(bp.z, -5, 6), up = Math.max(0, bp.y - 3.4), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
+      this.wasX = bp.x; pos.set(f * 0.97, VIEW.up + up * 0.1, VIEW.back + deep * 0.2 + up * 0.4); look.set(f, 0.7 + up * 0.3, -0.4 + deep * 0.2);
+      this.settled = g.phase === 'tip' ? 0 : (this.settled ?? 1) + dt; rate = Math.min(3.6, 1.2 + this.settled * 1.6);      // draw back gently after the opening toss
       if (g.phase === 'tip') {        // walk the line: one crew, then the other, then pull back for the toss
         const u = g.phaseT, half = INTRO / 2, side = u < half ? -1 : 1;
         if (u < INTRO) { pos.set(side * (4.9 - (u % half) * 0.6), 1.7, 7.9); look.set(side * 4.2, 1.5, 0); rate = u < 0.05 || (u > half && u < half + 0.1) ? 60 : 4; }
         else { const c = u - INTRO; pos.set(0, 2.1 + c * 0.25, 12.6 - c * 1.7); look.set(0, 1.9 + c * 0.22, 0); rate = c < 0.1 ? 60 : 6; }     // push in on every count
       }
-      if (dunk) { pos.set(dunk.x * 0.84, 2.7, 8.8); look.set(dunk.x * 0.95, 2.5, 0); rate = 6; }
+      if (dunk) { pos.set(dunk.x * 0.7, 5.6, 13); look.set(dunk.x * 0.8, 2, 0); rate = 4; }      // lean in for a dunk without losing the floor
     }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * rate); this.snap = false;
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
@@ -325,31 +369,35 @@ export class Stage {
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z);
     this.camera.lookAt(this.camLook); this.camera.updateMatrixWorld();
     // A replay lens sits down among the players: anyone right on top of it would fill the screen, so they step out of shot.
-    for (const bl of this.ballers) bl.root.visible = g.lineup ? bl === this.ballers[g.featured] : mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
+    for (const bl of this.ballers) if (bl) bl.root.visible = g.lineup ? bl === this.ballers[g.featured] : mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
     this.camera.getWorldDirection(this.aim ??= new THREE.Vector3()).add(this.camera.position);
   }
 
   // Pose everyone from a game state without drawing, so a replay starts with the rigs already in step.
   // `fresh` says the rigs are jumping to another moment, so velocity-driven springs (lean, landing dip) shouldn't kick.
   animate(g, dt, fresh = false) {
-    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y) }); b.update(p, g, dt, this.time, 1); });
+    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
   }
 
   // Skip the glide when jumping between the menu and a game.
   cut() { this.snap = true; }
 
+  // Screen position of a point in the world, for DOM drawn over it.
+  at(v) { V.copy(v).project(this.camera); return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight]; }
+
   // Screen position above a player's head, for DOM labels.
   above(p) {
     const r = this.ballers[p.id].root.position;
-    V.set(r.x, r.y + p.def.h * SIZE + 0.3, r.z).project(this.camera);
-    return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight];
+    return this.at(V.set(r.x, r.y + p.def.h * SIZE + 0.3, r.z));
   }
 }
 
-// Free GPU memory when a court is swapped out.
+// Free a court's shapes and pictures when it is swapped out. Returns its materials, which hold the shaders.
 function dispose(root) {
+  const mats = new Set();
   root.traverse((o) => {
     o.geometry?.dispose();
-    for (const m of [o.material].flat()) if (m && !m.userData.shared) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); }
+    for (const m of [o.material].flat()) if (m) { mats.add(m); if (!m.userData.shared) { m.map?.dispose(); m.emissiveMap?.dispose(); } }      // shared: its picture is used by every court
   });
+  return mats;
 }

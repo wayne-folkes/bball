@@ -123,7 +123,7 @@ test('win by two applies to the recap and game over after the full Block Party s
   ]) {
     const g = atRim();
     g.score = start;
-    if (party) g.party[0] = 1;
+    g.ball.partyShot = party;
     step(g);
     assert.deepEqual(g.score, end);
     assert.equal(g.phase, won ? 'over' : 'scored');
@@ -143,4 +143,181 @@ test('an airborne defender can swat a rising or descending shot only within reac
     assert.equal(g.ball.mode, blocked ? 'loose' : 'dead');
     assert.deepEqual(g.score, blocked ? [0, 0] : [1, 0]);
   }
+});
+
+test('a special jumper locks at gather and credits the actual point swing, even at zero', () => {
+  for (const opponent of [0, 4]) {
+    const { g, p } = withBall(0, HOOP_X - 7, 0);
+    g.score[1] = opponent;
+    g.style[0] = 100;
+    step(g, [{ ...NO_INPUT, special: true, shoot: true }]);
+    assert.equal(p.partyShot, true);
+    assert.equal(g.party[0], 0);
+    assert.equal(g.style[0], 0);
+    assert.equal(g.events.filter(e => e.type === 'partyShot').length, 1);
+    run(g, 0.45, (_, i) => [{ ...NO_INPUT, shoot: i < 21 }]);
+    assert.equal(g.ball.mode, 'shot');
+    assert.equal(g.ball.partyShot, true);
+    g.ball.made = true;
+    const score = run(g, 1.3).find(e => e.type === 'score');
+    assert.equal(score.swing, true);
+    assert.equal(score.stolen, opponent ? 1 : 0);
+    assert.deepEqual(g.score, [3, Math.max(0, opponent - 1)]);
+    assert.equal(p.stats.pts, 3);
+    assert.equal(p.stats.deep, 1);
+    assert.equal(g.ball.partyShot, false);
+  }
+});
+
+test('a missed or blocked special spends the attempt without taking a point', () => {
+  for (const blocked of [false, true]) {
+    const { g } = withBall(1, HOOP_X - 5, 0);
+    g.score[1] = 5;
+    g.party[0] = DT * 2;
+    run(g, 0.5, (_, i) => [{ ...NO_INPUT, shoot: i < 22 }]);
+    assert.equal(g.ball.partyShot, true);
+    assert.equal(g.party[0], 0);
+    Object.assign(g.ball, { t: g.ball.T - DT, x: HOOP_X, y: RIM_Y + 0.08, vy: -5, made: blocked });
+    if (blocked) Object.assign(g.players[3], { state: 'jump', x: HOOP_X, y: 0.7, z: 0 });
+    g.rand = () => 0;
+    step(g);
+    assert.ok(g.events.some(e => e.type === (blocked ? 'block' : 'rim')));
+    assert.equal(g.ball.partyShot, false);
+    assert.deepEqual(g.score, [0, 5]);
+    assert.equal(g.ball.mode, 'loose');
+  }
+});
+
+test('a late activation cannot upgrade a shot already in flight', () => {
+  const g = atRim();
+  g.party[0] = 5;
+  step(g);
+  assert.deepEqual(g.score, [1, 0]);
+  assert.ok(g.party[0] > 4);
+});
+
+test('the Block Party window expires before an unused attempt', () => {
+  const { g, p } = withBall(0, HOOP_X - 5, 0);
+  g.party[0] = DT;
+  step(g, [{ ...NO_INPUT, shoot: true }]);
+  assert.ok(g.events.some(e => e.type === 'partyEnd'));
+  assert.equal(p.partyShot, false);
+});
+
+test('a turbo lob transfers the single special attempt to the finisher', () => {
+  const { g } = withBall(0, HOOP_X - 7, 0);
+  const target = g.players[2];
+  Object.assign(target, { x: HOOP_X - 2, z: 1 });
+  g.style[0] = 100;
+  const events = run(g, 1.5, (_, i) => [{ ...NO_INPUT, special: i === 0, pass: i === 0, turbo: true }]);
+  assert.equal(events.find(e => e.type === 'partyShot').p, target);
+  assert.ok(events.some(e => e.type === 'oop'));
+  assert.equal(events.filter(e => e.type === 'score' && e.swing).length, 1);
+  assert.equal(target.stats.pts, 2);
+  assert.equal(g.party[0], 0);
+});
+
+test('same-tick co-op activation precedes the gather in either roster order', () => {
+  for (const id of [0, 2]) {
+    const { g, p } = withBall(id, 3, 0, [0, 0]);
+    g.humans[1].pid = 2 - id;
+    g.style[0] = 100;
+    step(g, [{ ...NO_INPUT, shoot: true }, { ...NO_INPUT, special: true }]);
+    assert.ok(p.partyShot);
+    assert.equal(g.party[0], 0);
+    assert.deepEqual(g.events.slice(0, 2).map(e => e.type), ['party', 'partyShot']);
+  }
+});
+
+test('a buffered special and shot both register during the trick exit', () => {
+  const { g, p } = withBall(0, 3, 0);
+  g.style[0] = 100;
+  run(g, 0.6, (_, i) => [{ ...NO_INPUT, trick: i === 0, special: i === 23, shoot: i === 23 }]);
+  assert.equal(p.state, 'shoot');
+  assert.ok(p.partyShot);
+  assert.equal(g.style[0], 0);
+});
+
+test('a special finish does not charge the next meter, but an ordinary one does', () => {
+  for (const special of [true, false]) {
+    // Deep jumper
+    const deep = atRim();
+    Object.assign(deep.ball, { pts: 2, partyShot: special });
+    step(deep);
+    assert.equal(deep.phase, 'scored');
+    assert.equal(deep.style[0], special ? 0 : 10);
+
+    // Dunk
+    const { g } = withBall(2, HOOP_X - 1.6, 0);
+    g.rand = () => 0.9;
+    if (special) g.party[0] = 5;
+    const dunk = run(g, 1, (_, i) => [{ ...NO_INPUT, shoot: i === 0, turbo: true }]);
+    assert.equal(dunk.find(e => e.type === 'score').swing, special);
+    assert.equal(g.style[0], special ? 0 : 11);
+
+    // Alley-oop
+    const { g: lob } = withBall(0, HOOP_X - 7, 0);
+    Object.assign(lob.players[2], { x: HOOP_X - 2, z: 1 });
+    if (special) lob.party[0] = 5;
+    const oop = run(lob, 1.5, (_, i) => [{ ...NO_INPUT, pass: i === 0, turbo: true }]);
+    assert.equal(oop.find(e => e.type === 'score').swing, special);
+    assert.equal(lob.style[0], special ? 0 : 20);
+  }
+});
+
+test('a blocked or rim-crowded special dunk spends the attempt without a swing', () => {
+  for (const blocked of [true, false]) {
+    const { g, p } = withBall(2, HOOP_X - 1.6, 0);
+    g.score = [3, 5];
+    g.party[0] = 5;
+    step(g, [{ ...NO_INPUT, shoot: true, turbo: true }]);
+    assert.equal(p.state, 'dunk');
+    assert.ok(p.partyShot);
+    const q = g.players[3];
+    const events = run(g, 1, () => {
+      // Hang a defender in the dunker's path, or leave one standing under the rim.
+      if (p.state === 'dunk') Object.assign(q, blocked ? { state: 'jump', y: 1, vy: 0, x: p.x, z: p.z + 0.5 } : { state: 'run', y: 0, x: HOOP_X, z: 0.8 });
+      g.rand = () => 0;
+      return [];
+    });
+    assert.ok(events.some(e => e.type === (blocked ? 'block' : 'rim')));
+    assert.ok(!events.some(e => e.type === 'score'));
+    assert.deepEqual(g.score, [3, 5]);
+    assert.equal(p.partyShot, false);
+    assert.equal(g.ball.partyShot, false);
+    assert.equal(g.party[0], 0);
+  }
+});
+
+test('an intercepted special lob spends the attempt and gives the thief nothing special', () => {
+  const { g } = withBall(0, HOOP_X - 7, 0);
+  const target = g.players[2], q = g.players[3];
+  Object.assign(target, { x: HOOP_X - 2, z: 1 });
+  g.party[0] = 5;
+  step(g, [{ ...NO_INPUT, pass: true, turbo: true }]);
+  assert.equal(g.ball.mode, 'lob');
+  assert.ok(g.ball.partyShot);
+  g.rand = () => 0;
+  const events = run(g, 1, () => {     // long enough for the beaten finisher to come down
+    if (g.ball.mode === 'lob') Object.assign(q, { x: g.ball.x, z: g.ball.z, y: Math.max(0, g.ball.y - 2), vy: 0, state: 'jump' });
+    return [];
+  });
+  assert.equal(events.find(e => e.type === 'steal').p, q);
+  assert.ok(!events.some(e => e.type === 'score'));
+  assert.equal(g.ball.partyShot, false);
+  assert.equal(target.partyShot, false);
+  assert.equal(q.partyShot, false);
+  assert.deepEqual(g.party, [0, 0]);
+});
+
+test('an unused charge survives an ordinary pass', () => {
+  const { g } = withBall(0, 0, 0);
+  Object.assign(g.players[1], { x: 3, z: 0 });
+  Object.assign(g.players[2], { x: -8, z: 4 });
+  g.party[0] = 5;
+  const events = run(g, 1, (_, i) => [{ ...NO_INPUT, pass: i === 0, x: 1 }]);
+  assert.equal(g.ball.holder?.team, 0);
+  assert.ok(events.some(e => e.type === 'pass'));
+  assert.ok(!events.some(e => e.type === 'partyShot'));
+  assert.ok(g.party[0] > 3.9);
 });

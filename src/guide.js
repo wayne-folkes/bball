@@ -1,4 +1,5 @@
 // The controls, drawn: a gamepad with its buttons labelled, a key table, and the strip shown before tip-off.
+import { PARTY_TIME } from './sim.js';
 import { MOVES, COMBOS, padFaces, padCount } from './input.js';
 
 const TONE = { A: '#3ddc6a', B: '#ff4b45', X: '#3fa2ff', Y: '#ffd91f' }, by = Object.fromEntries(MOVES.map((m) => [m.id, m]));
@@ -26,7 +27,9 @@ const table = (duo) => `<table class="ctl"><tr><th>${duo ? 'P1' : 'Key'}</th>${d
 const combos = (col, pad) => COMBOS.map(([a, b, what]) => `<span>${chip(a, col, pad)}<em>+</em>${chip(b, col, pad)}${what}</span>`).join('');
 
 export const guide = (duo) => `<div class="cols"><div><h3>Gamepad</h3>${padArt()}<div class="combo">${combos(0, true)}</div></div><div><h3>Keyboard</h3>${table(duo)}<div class="combo">${combos(duo ? 1 : 0, false)}</div></div></div>
-  <p>Hold shoot to jump, let go at the top. The green zone on the bar above your player is the sweet spot.</p>`;
+  <p><b>Shoot</b> · Hold to jump, and a ring closes in around the ball. Let go when it meets the colored band. If the ring stops outside the band you were early; inside, late. Better shooters get a wider band.</p>
+  <p><b>Trick</b> · Go toward the basket for between the legs, away for behind the back, or up, down or neutral for a crossover. Hold turbo to spin. Press pass or shoot in the last 0.2 seconds to chain the next move.</p>
+  <p><b>Block Party</b> · Activate a full meter. Your team has ${PARTY_TIME} seconds to start a shot, dunk or lob. Score for one extra point and take one from the other crew, down to zero. A miss or block spends it too.</p>`;
 
 // One line per human, in whichever device they're holding.
 export function strip(humans) {

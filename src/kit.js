@@ -13,6 +13,30 @@ export const lam = (color, opts = {}) => new THREE.MeshLambertMaterial({ color, 
 export const glow = (color, { power = 1, ...opts } = {}) => { const m = new THREE.MeshBasicMaterial({ color, ...opts }); m.color.multiplyScalar(power); return m; };
 export const SIGN = '"Bungee", "Arial Black", sans-serif', SPRAY = '"Sedgwick Ave Display", "Marker Felt", cursive';
 
+// A park net: steel chain hung from the rim in three rows of diamonds, with loose ends below. Each link is a stretched ring,
+// turned a quarter from the one before so they thread.
+function chainNet() {
+  const N = 10, LINK = 0.05, rows = [[0.262, -0.015], [0.236, -0.15], [0.196, -0.285], [0.158, -0.4]];
+  const link = new THREE.TorusGeometry(0.019, 0.0062, 4, 8).scale(1, 1.75, 1), pos = [], nor = [], idx = [];
+  const at = (r, i) => { const a = (i + (r % 2) / 2) / N * Math.PI * 2, [R, y] = rows[r]; return new THREE.Vector3(Math.cos(a) * R, y, Math.sin(a) * R); };
+  const up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), q = new THREE.Quaternion(), roll = new THREE.Quaternion(), n = link.attributes.position.count;
+  const run = (a, b) => {
+    const d = b.clone().sub(a), count = Math.max(2, Math.round(d.length() / LINK)); q.setFromUnitVectors(up, v.copy(d).normalize());
+    for (let i = 0; i < count; i++) {
+      const base = pos.length / 3; roll.setFromAxisAngle(up, (i % 2) * Math.PI / 2 + Math.atan2(a.x, a.z));
+      for (let k = 0; k < n; k++) {
+        v.fromBufferAttribute(link.attributes.position, k).applyQuaternion(roll).applyQuaternion(q).add(a).addScaledVector(d, (i + 0.5) / count); pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(link.attributes.normal, k).applyQuaternion(roll).applyQuaternion(q).normalize(); nor.push(v.x, v.y, v.z);
+      }
+      for (const t of link.index.array) idx.push(base + t);
+    }
+  };
+  for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < N; i++) { run(at(r, i), at(r + 1, i)); run(at(r, i), at(r + 1, i + (r % 2 ? 1 : -1))); }
+  for (let i = 0; i < N; i++) { const a = at(3, i); run(a, a.clone().add(new THREE.Vector3(0, -0.09, 0))); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  link.dispose(); return g;
+}
+
 export class Kit {
   constructor(seed) {
     this.group = new THREE.Group();
@@ -210,11 +234,8 @@ export class Kit {
     this.ground(lam('#ffffff', { map }), 34, 19, 0, 0, 0, shine);
   }
 
-  hoops({ pole = '#2c3138', board = '#f4f4ee', mark = '#d8232a', chain = false }) {
-    const netTex = canvasTex(128, 128, (c) => {
-      c.clearRect(0, 0, 128, 128); c.strokeStyle = chain ? '#c9d0d6' : '#ffffff'; c.lineWidth = 6;
-      for (let i = -4; i < 9; i++) { c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32 + 128, 128); c.moveTo(i * 32 + 128, 0); c.lineTo(i * 32, 128); c.stroke(); }
-    }, { repeat: [2, 1] });
+  hoops({ pole = '#2c3138', board = '#f4f4ee', mark = '#d8232a' }) {
+    const chain = chainNet(), links = toon('#8796a6', { emissive: '#28323c' });
     const face = canvasTex(256, 150, (c) => {
       c.fillStyle = board; c.fillRect(0, 0, 256, 150);
       c.strokeStyle = mark; c.lineWidth = 9; c.strokeRect(5, 5, 246, 140); c.strokeRect(92, 62, 72, 56);
@@ -231,8 +252,7 @@ export class Kit {
       const rim = this.add(inked(new THREE.TorusGeometry(0.27, 0.026, 8, 26), toon('#ff5a1f'), 0.012), s * HOOP_X, RIM_Y, 0, g);
       rim.rotation.x = Math.PI / 2;
       this.box(0.18, 0.05, 0.16, toon('#ff5a1f'), s * 12.03, RIM_Y, 0, g);
-      const netGeo = new THREE.CylinderGeometry(0.265, 0.16, 0.46, 16, 3, true); netGeo.translate(0, -0.23, 0);
-      const net = this.add(new THREE.Mesh(netGeo, glow('#ffffff', { map: netTex, transparent: true, side: THREE.DoubleSide, alphaTest: 0.35 })), s * HOOP_X, RIM_Y, 0, g);
+      const net = this.live(this.add(new THREE.Mesh(chain, links), s * HOOP_X, RIM_Y, 0, g));
       this.nets.push({ mesh: net, side: s, kick: 0 });
     }
   }
@@ -242,7 +262,7 @@ export class Kit {
     if (!this.linkTex) this.linkTex = canvasTex(64, 64, (c) => {
       c.clearRect(0, 0, 64, 64); c.strokeStyle = '#ffffff'; c.lineWidth = 5;
       c.beginPath(); c.moveTo(0, 32); c.lineTo(32, 0); c.lineTo(64, 32); c.lineTo(32, 64); c.closePath(); c.stroke();
-    });
+    }, { keep: true });
     const map = this.linkTex.clone(); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(len / 0.34, h / 0.34); map.needsUpdate = true;
     const m = this.add(new THREE.Mesh(new THREE.PlaneGeometry(len, h), glow(color, { map, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })), (x1 + x2) / 2, y + h / 2, (z1 + z2) / 2);
     m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);

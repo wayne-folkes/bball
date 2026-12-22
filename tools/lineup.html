@@ -1,24 +1,48 @@
 <!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#2a3440}canvas{display:block}</style>
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
 <script type="module">
-// Model check: ?crew=0&view=front|side|back|close&pose=idle|rest
+// Model check: ?crew=0&view=front|side|back|close&pose=idle|rest|cut|guard
+// Crew-screen motion: ?crew=0&only=0&show=2&step=0.15&n=8 draws one player at n moments from 2 s, step apart. show=1,4.2,7 picks the moments; one value and no n draws everyone at that moment.
+// Live dribbling: ?crew=0&only=0&move=0|1|2|3|stand&show=0,0.1,0.2 draws a moving handler at those moments of a move.
 import * as THREE from 'three';
 import { CREWS } from '../src/teams.js';
 import { Baller } from '../src/players.js';
 import { rimLight } from '../src/body.js';
 import { arms } from '../src/poses.js';
+import { TRICK_T } from '../src/sim.js';
+import { show } from '../src/showcase.js';
 const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b4a5c');
 scene.add(new THREE.HemisphereLight('#dfe8ff', '#404050', 1.6)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); sun.position.set(3, 6, 5); scene.add(sun);
 rimLight.rimL.value.set('#ff4fa0'); rimLight.rimR.value.set('#4fd8ff'); rimLight.rimPx.value = H / 900;
 const crews = (q.get('crew') ?? '0').split(',').map(Number), only = q.get('only'), list = crews.flatMap((c) => CREWS[c].players.map((p) => [p, CREWS[c]])).filter((_, i) => only === null || only.split(',').map(Number).includes(i));
-const view = q.get('view') || 'front', g = { ball: { x: 0, z: 9, holder: null }, phase: 'play', offense: 1, lineup: q.get('pose') === 'idle' };
+const times = q.get('show')?.includes(',') ? q.get('show').split(',').map(Number) : q.has('n') ? Array.from({ length: +q.get('n') }, (_, i) => +q.get('show') + i * +(q.get('step') || 0.15)) : null;
+if (times) list.splice(0, list.length, ...times.map(() => list[0]));
+const view = q.get('view') || 'front', g = { ball: { x: 0, z: 9, holder: null }, phase: q.get('pose') === 'guard' ? 'tip' : 'play', phaseT: 99, offense: 1, lineup: q.get('pose') === 'idle' };
+const heads = [];
 list.forEach(([d, crew], i) => {
   const b = new Baller(d, crew); const p = { x: (i - (list.length - 1) / 2) * 1.1, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vz: 0, vy: 0, face: 0, state: 'run', t: 0, team: 0 };
-  p.px = p.x; b.update(p, g, 0.016, 1, 1); const A = q.get('arms')?.split(',').map(Number); for (let k = 0; k < 40; k++) b.apply({ ...b.target(p, g, 1), ...(A ? arms(A) : {}) }, 0.05);
+  if (q.get('pose') === 'cut') Object.assign(p, { state: 'trick', kind: 3, trickN: 1, t: TRICK_T / 2 });
+  p.px = p.x; b.update(p, g, 0.016, 1, 1); const A = q.get('arms')?.split(',').map(Number); if (q.get('pose') === 'guard') for (let k = 0; k < 40; k++) b.update(p, g, 0.03, 1 + k * 0.03, 1);
+  else for (let k = 0; k < 40; k++) b.apply({ ...b.target(p, g, 1), ...(A ? arms(A) : {}) }, 0.05);
+  if (q.has('show') && !q.has('move')) {
+    const c = crew.players.indexOf(d), at = times ? times[i] : +q.get('show'), ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshLambertMaterial({ color: '#e8751a' })), P = show(b, c, at, ball.position);
+    // Faces share one material per player, so give each copy its own.
+    const skin = b.root.children.find((o) => o.isSkinnedMesh); skin.material = [...b.parts.mats]; const m = skin.material[2] = b.parts.mats[2].clone(); m.map = b.parts.face(P.face); m.onBeforeCompile = b.parts.mats[2].onBeforeCompile; m.customProgramCacheKey = b.parts.mats[2].customProgramCacheKey;
+    ball.scale.setScalar(1 / b.root.scale.y); b.root.add(ball);
+  }
+  if (q.has('move')) {       // a live handler: run in for half a second, then the move, then on with the dribble
+    const kind = q.get('move'), T = times[i], ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshLambertMaterial({ color: '#e8751a' })), v = kind === 'stand' ? 0 : +(q.get('v') || 5), at = new THREE.Vector3();
+    Object.assign(p, { idx: crew.players.indexOf(d), state: 'run', kind: +kind, trickN: 0 }); g.ball.holder = p; g.offense = 0;
+    for (let t = -0.5; t <= T; t += 1 / 60) {
+      const on = kind !== 'stand' && t >= 0 && t < TRICK_T; if (on && p.state === 'run') p.trickN++;
+      Object.assign(p, { state: on ? 'trick' : 'run', t: on ? t : 0, vz: +kind === 2 ? -v * 0.6 : v }); b.update(p, g, 1 / 60, t + 1, 1); b.ballAt(p, 1 / 60, at);
+    }
+    b.root.rotation.set(0, 0, 0); b.root.worldToLocal(ball.position.copy(at)); ball.scale.setScalar(1 / b.root.scale.y); b.root.add(ball);
+  }
   if (q.get('pose') === 'rest') for (const n in b.b) b.b[n].rotation.set(0, 0, 0);
-  b.root.rotation.y = { front: 0, side: Math.PI / 2, back: Math.PI, close: 0.35, face: 0.4 }[view]; scene.add(b.root);
+  b.root.rotation.y = { front: 0, side: Math.PI / 2, back: Math.PI, close: 0.35, face: 0.4 }[view]; scene.add(b.root); b.root.updateMatrixWorld(true); heads.push(b.b.head.getWorldPosition(new THREE.Vector3()));
 });
 const span = list.length * 1.1, close = view === 'close';
 if (view === 'face') {        // one panel per player, head and shoulders
@@ -26,6 +50,7 @@ if (view === 'face') {        // one panel per player, head and shoulders
   list.forEach(([d], i) => {
     kids.forEach((k, j) => { k.visible = j === i; }); const x = kids[i].position.x, k = d.h / 1.98 * 1.16;
     const cam = new THREE.PerspectiveCamera(18, w / H, 0.1, 100); cam.position.set(x + 0.25, 1.86 * k, 1.75); cam.lookAt(x, 1.8 * k, 0);
+    if (q.has('show')) { const h = heads[i]; cam.position.set(h.x, h.y + 0.12, h.z + 2.6); cam.lookAt(h.x, h.y + 0.1, h.z); }
     r.setViewport(i * w, 0, w, H); r.setScissor(i * w, 0, w, H); r.render(scene, cam);
   });
   document.title = 'ready'; throw 0;

@@ -21,10 +21,10 @@ export function build() {
 
   // The floor: ripples running out from both hoops until they collide.
   k.floor({
-    base: '#0b7f92', key: PINK, keyInk: '#ff77b0', line: '#f1fffb', grain: 1.1, shine: { gloss: 0.4, puddle: 1.1, rough: 1 },
+    base: '#0a6c80', key: PINK, keyInk: '#ff77b0', line: '#f1fffb', grain: 1.1, shine: { gloss: 0.22, puddle: 0.5, rough: 1.7 },
     mural: (c) => {
-      c.fillStyle = '#0e8fa0'; c.fillRect(-17, -9.5, 34, 19);
-      c.fillStyle = '#22c4c2'; c.beginPath();
+      c.fillStyle = '#0c7a8e'; c.fillRect(-17, -9.5, 34, 19);
+      c.fillStyle = '#1aa3aa'; c.beginPath();
       for (const s of [-1, 1]) for (let r = 28; r > 0.5; r -= 0.92) { c.moveTo(s * 11.7 + r, 0); c.arc(s * 11.7, 0, r, 0, 7); }
       c.fill('evenodd');
       c.strokeStyle = 'rgba(4,60,84,.32)'; c.lineWidth = 0.02; for (let x = -17; x < 17; x += 0.4) { c.beginPath(); c.moveTo(x, -9.5); c.lineTo(x, 9.5); c.stroke(); } for (let z = -9.5; z < 9.5; z += 0.4) { c.beginPath(); c.moveTo(-17, z); c.lineTo(17, z); c.stroke(); }
@@ -39,7 +39,7 @@ export function build() {
 
   // Tiled walls, inward faces only so the near one never blocks the camera.
   const tile = (len, marks) => canvasTex(Math.min(4096, len * 116), 336, (c, W, H) => {
-    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0f7f95'); g.addColorStop(1, '#2fd6cf'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b5870'); g.addColorStop(1, '#1b929c'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     for (let x = 0; x < W; x += 24) for (let y = 0; y < H; y += 24) { c.fillStyle = `rgba(${k.rand() < 0.5 ? '0,40,70' : '190,255,250'},${k.r(0, 0.16)})`; c.fillRect(x + 1, y + 1, 22, 22); }
     c.fillStyle = '#0a2c58'; c.fillRect(0, 0, W, 72); for (let x = 0; x < W; x += 48) { c.fillStyle = x % 96 ? PINK : '#fff'; c.fillRect(x, 76, 48, 14); }
     marks.forEach(([u, t, col = '#f1fffb']) => k.letters(c, t, W * u, 39, 46, { fill: col }));
@@ -47,12 +47,12 @@ export function build() {
   const wall = (len, x, z, ry, marks) => { const m = k.add(new THREE.Mesh(new THREE.PlaneGeometry(len, D), lam('#ffffff', { map: tile(len, marks) })), x, D / 2, z); m.rotation.y = ry; m.receiveShadow = true; };
   wall(35, 0, -9.5, 0, [[0.05, '9 FT'], [0.19, 'NO DIVING', '#ff8fbd'], [0.36, '9 FT'], [0.5, 'NO LIFEGUARD ON DUTY'], [0.65, '9 FT'], [0.81, 'NO REFUNDS', '#ff8fbd'], [0.95, '9 FT']]);
   wall(19, -17.5, 0, Math.PI / 2, [[0.5, 'NO RUNNING']]); wall(19, 17.5, 0, -Math.PI / 2, [[0.5, 'NO RUNNING']]);
-  // Underwater lights still on, throwing ripples that have no water left to come from.
-  for (let i = 0; i < 6; i++) { const x = -14.5 + i * 5.8; k.cyl(0.3, 0.3, 0.06, glow('#d8fffa', { power: 3.2 }), x, 1.05, -9.45).rotation.x = Math.PI / 2; k.cyl(0.4, 0.4, 0.05, lam('#dfe9ee'), x, 1.05, -9.47).rotation.x = Math.PI / 2; }
-  for (const x of [-11.5, 0, 11.5]) k.lamp(x, 1.7, -6.9, AQUA, 26, 13);
+  // Underwater lights still on, low and tinted so none can pass for the ball, throwing ripples that have no water left to come from.
+  for (let i = 0; i < 6; i++) { const x = -14.5 + i * 5.8; k.cyl(0.2, 0.2, 0.06, glow('#7df0e4', { power: 1.5 }), x, 0.5, -9.45).rotation.x = Math.PI / 2; k.cyl(0.28, 0.28, 0.05, lam('#8fb6c4'), x, 0.5, -9.47).rotation.x = Math.PI / 2; }
+  for (const x of [-11.5, 0, 11.5]) k.lamp(x, 1.7, -6.9, AQUA, 14, 13);
   const caustic = canvasTex(512, 512, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 512, 512); c.lineCap = 'round'; for (let i = 0; i < 95; i++) { const x = k.r(0, 512), y = k.r(0, 512), r = k.r(24, 60), a = k.r(0, 6); c.strokeStyle = `rgba(150,255,240,${k.r(0.2, 0.7)})`; c.lineWidth = k.r(2, 6); for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) { c.beginPath(); c.arc(x + ox, y + oy, r, a, a + k.r(1.2, 2.6)); c.stroke(); } } }, { repeat: [7, 0.62] });
   const shimmer = k.add(new THREE.Mesh(new THREE.PlaneGeometry(35, D - 0.75), glow('#5ffbe6', { map: caustic, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 })), 0, (D - 0.75) / 2, -9.44); shimmer.renderOrder = 1;
-  k.tick((t) => { caustic.offset.set(Math.sin(t * 0.3) * 0.2 + t * 0.015, Math.sin(t * 0.47) * 0.12); shimmer.material.opacity = 0.45 + Math.sin(t * 1.3) * 0.1; });
+  k.tick((t) => { caustic.offset.set(Math.sin(t * 0.3) * 0.2 + t * 0.015, Math.sin(t * 0.47) * 0.12); shimmer.material.opacity = 0.28 + Math.sin(t * 1.3) * 0.1; });
 
   // Deck.
   const deckTex = canvasTex(256, 256, (c) => { c.fillStyle = '#8c5a94'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#84528c' : '#955f9b'; c.fillRect((i % 2) * 128, Math.floor(i / 2) * 128, 126, 126); } }, { repeat: [30, 10] });
@@ -115,7 +115,7 @@ export function build() {
 
   makeCrowd(k, [...row(k, 30, -17, 13, -9.75, { y: D + 0.1, sit: true }), ...row(k, 34, -19, 12.4, -10.9, { y: D }), ...row(k, 32, -18, 12, -12, { y: D + 0.4 }), ...row(k, 24, -26, 27, -14, { y: D + 0.9 }), ...row(k, 10, 17, 24, -10.6, { y: D })], { tint: ['#4b2a72', '#ffb3d1'], rim: AQUA });
   return {
-    kit: k, sun: [-8, 17, 12], sunColor: '#ffe6ee', sunPower: 1.7, hemi: ['#a06cff', '#1fd6cc', 1.35], fog: ['#b32c80', 60, 260],
-    rim: [PINK, AQUA], grade: { sat: 1.16, shadow: [0.92, 0.9, 1.12], light: [1.04, 1, 1], bloom: 0.26 },
+    kit: k, sun: [-8, 17, 12], sunColor: '#ffe6ee', sunPower: 2.3, hemi: ['#a06cff', '#1fd6cc', 1.35], fog: ['#b32c80', 60, 260],
+    rim: [PINK, AQUA], grade: { sat: 1.16, shadow: [0.92, 0.9, 1.12], light: [1.04, 1, 1], bloom: 0.18, bloomCut: 1.3 },
   };
 }

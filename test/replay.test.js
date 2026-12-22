@@ -79,3 +79,26 @@ test('the game winner is always flagged', () => {
   assert.ok(hit && hit.s.winner && hit.g.score[hit.g.winner] >= TARGET);
   assert.equal(judge(hit.s, hit.s.time), 'winner');
 });
+
+test('Block Party replays capture the gather, flight and ordinary ball after the attempt', () => {
+  const g = createGame(A, B, [], 5), rec = new Recorder(), v = standIn(g);
+  const p = g.players[0];
+  rec.push(g);
+  Object.assign(p, { state: 'shoot', partyShot: true });
+  Object.assign(g.ball, { mode: 'held', holder: p });
+  rec.push(g);
+  Object.assign(p, { state: 'run', partyShot: false });
+  Object.assign(g.ball, { mode: 'shot', holder: null, shooter: p, partyShot: true });
+  rec.push(g);
+  Object.assign(g.ball, { mode: 'loose', partyShot: false });
+  rec.push(g);
+  rec.fill(v, 1);
+  assert.ok(v.ball.holder.partyShot);
+  rec.fill(v, 2);
+  assert.ok(v.ball.partyShot && !v.ball.shooter.partyShot);
+  rec.fill(v, 3);
+  assert.equal(v.ball.partyShot, false);
+  assert.equal(judge({ swing: true, time: 10 }, 9), 'party');
+  assert.equal(judge({ swing: true, dunk: true, time: 10 }), 'party');
+  assert.equal(judge({ swing: true, winner: true, time: 10 }), 'winner');
+});

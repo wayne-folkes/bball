@@ -8,10 +8,10 @@ const CORAL = '#ff5a3c', GOLD = '#ffc24a', COBALT = '#1238c8', CREAM = '#fff1d6'
 
 export function build() {
   const k = new Kit(23), SX = 26;
-  k.sky([[0, '#ffe08a'], [9, '#ffb04e'], [24, '#ff6f47'], [48, '#e63e62'], [84, '#8a2f86'], [140, '#3b2378']], (c, half) => {
-    const g = c.createRadialGradient(SX, -20, 20, SX, -20, 110); g.addColorStop(0, 'rgba(255,240,170,.85)'); g.addColorStop(1, 'rgba(255,150,80,0)'); c.fillStyle = g; c.fillRect(-half, -140, half * 2, 150);
+  k.sky([[0, '#ffc566'], [9, '#ff9c47'], [24, '#f56444'], [48, '#e63e62'], [84, '#8a2f86'], [140, '#3b2378']], (c, half) => {
+    const g = c.createRadialGradient(SX, -20, 20, SX, -20, 110); g.addColorStop(0, 'rgba(255,215,130,.55)'); g.addColorStop(1, 'rgba(255,150,80,0)'); c.fillStyle = g; c.fillRect(-half, -140, half * 2, 150);
     for (let i = 0; i < 22; i++) { c.fillStyle = 'rgba(255,236,170,.13)'; const a = -Math.PI + i * 0.143; c.beginPath(); c.moveTo(SX, -20); c.arc(SX, -20, 300, a, a + 0.07); c.fill(); }
-    c.fillStyle = '#fffbe6'; c.beginPath(); c.arc(SX, -19, 25, 0, 7); c.fill();
+    c.fillStyle = '#ffd97e'; c.beginPath(); c.arc(SX, -19, 25, 0, 7); c.fill();
     c.fillStyle = '#ff9a4a'; for (const [y, h] of [[-4, 2.6], [-9.5, 1.9], [-14.4, 1.2], [-18.4, 0.7]]) c.fillRect(SX - 27, y, 54, h);       // the sun, sliced
     k.streaks(c, 40, half, 26, 100, ['rgba(255,190,110,.55)', 'rgba(255,110,90,.5)', 'rgba(170,50,120,.45)', 'rgba(255,230,160,.4)'], [50, 180]);
     for (const [x, y, w] of [[-130, 22, 110], [-62, 36, 70], [96, 30, 92], [170, 22, 100]]) k.cloud(c, x, -y, w, ['#a8347c', '#e34f6b', '#ff8a5a', '#ffd08a'], 0.1, 0.12);
@@ -19,7 +19,7 @@ export function build() {
   });
   k.water(['#d9455e', '#ff8a55', '#ffc56a', '#8f2f78', '#ffe6a0'], -2.2, -80, 460, 300);
   const glint = canvasTex(256, 1024, (c) => { for (let i = 0; i < 260; i++) { const y = i * 3.9, w = 18 + y * 0.09; c.fillStyle = `rgba(255,246,200,${k.r(0.3, 1)})`; c.beginPath(); c.ellipse(128 + k.r(-w, w) * 0.7, y, k.r(8, w), k.r(1, 2.6), 0, 0, 7); c.fill(); } });
-  const path = k.live(k.ground(glow('#ffffff', { map: glint, transparent: true, fog: false, depthWrite: false, power: 1.7 }), 46, 190, -2.1, -118, SX * 0.75)); path.rotation.z = -0.1;
+  const path = k.live(k.ground(glow('#ffffff', { map: glint, transparent: true, fog: false, depthWrite: false, power: 1 }), 46, 190, -2.1, -118, SX * 0.75)); path.rotation.z = -0.1;
   k.tick((t) => { path.material.opacity = 0.78 + Math.sin(t * 2.2) * 0.2; });
   const planks = canvasTex(1024, 1024, (c) => {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 4; x++) { const v = k.r(-16, 16); c.fillStyle = `rgb(${176 + v},${92 + v * 0.8},${84 + v * 0.6})`; c.fillRect(x * 256 + (y % 2) * 128 - 128, y * 32, 254, 30); c.fillStyle = 'rgba(70,16,60,.7)'; c.fillRect(0, y * 32 + 29.5, 1024, 3); for (let q = 0; q < 3; q++) { c.fillStyle = 'rgba(80,20,60,.16)'; c.fillRect(k.r(0, 1024), y * 32 + k.r(4, 26), k.r(40, 200), 1.6); } }
@@ -28,7 +28,7 @@ export function build() {
   k.box(54, 0.8, 0.5, lam('#6b2450'), 0, -0.4, -13); for (let x = -26; x <= 26; x += 4) k.cyl(0.34, 0.34, 5, lam('#5a1f48'), x, -1.6, -13.1);
 
   k.floor({
-    base: '#b04a50', key: CREAM, keyInk: '#ffb03c', line: '#ffffff', grain: 0.8, shine: { gloss: 0.24, puddle: 0.6, rough: 1.4 },
+    base: '#b04a50', key: '#cbbcc6', keyInk: '#e0703a', line: '#ffffff', grain: 0.8, shine: { gloss: 0.15, puddle: 0.34, rough: 2.2 },
     mural: (c) => {          // one long breaking wave, end to end
       c.fillStyle = COBALT; c.fillRect(-17, -9.5, 34, 19);
       ['#1f5cf0', COBALT, '#2f86ff', COBALT, '#5cc4ff', COBALT, CREAM].forEach((col, i) => {
@@ -47,8 +47,8 @@ export function build() {
   const rail = toon(CREAM), posts = [-24, -12, 0, 12, 24];
   for (const y of [0.45, 0.8, 1.15]) k.bar([-26, y, -12.7], [26, y, -12.7], 0.05, rail); for (let x = -26; x <= 26; x += 2) k.cyl(0.06, 0.06, 1.2, rail, x, 0.6, -12.7);
   for (const x of posts) { k.cyl(0.1, 0.15, 7.4, toon(COBALT), x, 3.7, -12.4); k.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), glow('#ffe6a8', { power: 2.6 })), x, 7.6, -12.4); }
-  k.bulbs(posts.map((x) => [x, 7, -12.4]), '#ffe3a0', { sag: 1.7, every: 0.75, size: 0.12, power: 3 });
-  k.bulbs([[-24, 7, -12.4], [-20, 6.4, -2], [-21, 6.4, 9]], '#ffe3a0', { sag: 1.2 }); k.bulbs([[24, 7, -12.4], [20, 6.4, -2], [21, 6.4, 9]], '#ffe3a0', { sag: 1.2 });
+  k.bulbs(posts.map((x) => [x, 7, -12.4]), '#ffe3a0', { sag: 1.7, every: 0.75, size: 0.1, power: 1.7 });
+  k.bulbs([[-24, 7, -12.4], [-20, 6.4, -2], [-21, 6.4, 9]], '#ffe3a0', { sag: 1.2, size: 0.07, power: 1.4 }); k.bulbs([[24, 7, -12.4], [20, 6.4, -2], [21, 6.4, 9]], '#ffe3a0', { sag: 1.2, size: 0.07, power: 1.4 });
   k.box(35, 0.9, 0.2, lam(COBALT), 0, 0.45, -8.8); k.box(35.2, 0.12, 0.34, lam(CREAM), 0, 0.95, -8.8);
   const slogans = ['NO FISHING FOR FOULS', 'HIGH TIDE', 'WALK THE PLANK', 'SUNSET IS NOT AN EXCUSE'];
   slogans.forEach((t, i) => k.sign(8, 0.7, (c, W, H) => k.letters(c, t, W / 2, H * 0.56, H * 0.6, { fill: i % 2 ? GOLD : CREAM, max: W * 0.96 }), -12.6 + i * 8.4, 0.46, -8.68, 0, false));
@@ -71,11 +71,11 @@ export function build() {
   k.tick((t) => { shots.forEach((s, i) => { for (let j = 0; j < 7; j++) { const u = ((t + s.t * 1.3) % 6) - j * 0.05, y = 2.5 + s.v * s.l * u - 2.9 * u * u, d = s.v * u; o.position.set(23 + Math.sin(s.a) * d, y, -14 - Math.cos(s.a) * d); o.scale.set(1 - j * 0.12, 1 - j * 0.12, 1.1); o.lookAt(23 + Math.sin(s.a) * (d + 1), y + s.l - 0.29 * u, -14 - Math.cos(s.a) * (d + 1)); if (u < 0 || y < -2.2) o.scale.setScalar(0.0001); o.updateMatrix(); tr.setMatrixAt(i * 7 + j, o.matrix); } }); tr.instanceMatrix.needsUpdate = true; });
 
   // The pier shed, painted like it means it.
-  k.box(16, 7.4, 34, lam(COBALT), -35, 3.4, -22); k.box(17, 0.8, 35, lam(CREAM), -35, 7.3, -22); for (let z = -36; z < -6; z += 4.4) { k.box(0.1, 3.8, 3, glow('#ffd98a', { power: 1.7 }), -26.95, 2.6, z); k.box(0.16, 0.14, 3.2, lam(CREAM), -26.9, 2.8, z); }
+  k.box(16, 7.4, 34, lam(COBALT), -35, 3.4, -22); k.box(17, 0.8, 35, lam(CREAM), -35, 7.3, -22); for (let z = -36; z < -6; z += 4.4) { k.box(0.1, 3.8, 3, glow('#ffc878', { power: 0.9 }), -26.95, 2.6, z); k.box(0.16, 0.14, 3.2, lam(CREAM), -26.9, 2.8, z); }
   const sign = k.sign(13, 3.4, (c, W, H) => { k.letters(c, 'PIER 62', W / 2, H * 0.5, H * 0.72, { fill: CREAM, ink: '#7a1f52', drop: '#7a1f52', max: W * 0.92 }); }, -22, 9.4, -14, 0.3); sign.material.color.setScalar(1.25);
   for (const x of [-27, -17.4]) k.cyl(0.09, 0.09, 9, lam('#7a1f52'), x, 4.2, -14.3 + (x + 22) * -0.3);
   // Coffee cart.
-  k.box(3.4, 1.5, 1.8, toon(CORAL), 20.6, 1.15, -10.6); k.box(3, 1, 0.1, glow('#ffe2a0', { power: 1.7 }), 20.6, 2.4, -10.4); for (const x of [19.3, 21.9]) { k.cyl(0.4, 0.4, 0.14, toon('#2a1748'), x, 0.4, -9.65).rotation.x = Math.PI / 2; k.cyl(0.05, 0.05, 1.6, rail, x - 0.3 * Math.sign(x - 20.6), 2.5, -9.8); }
+  k.box(3.4, 1.5, 1.8, toon(CORAL), 20.6, 1.15, -10.6); k.box(3, 1, 0.1, glow('#ffd58c', { power: 1 }), 20.6, 2.4, -10.4); for (const x of [19.3, 21.9]) { k.cyl(0.4, 0.4, 0.14, toon('#2a1748'), x, 0.4, -9.65).rotation.x = Math.PI / 2; k.cyl(0.05, 0.05, 1.6, rail, x - 0.3 * Math.sign(x - 20.6), 2.5, -9.8); }
   const stripe = canvasTex(256, 32, (c) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? CORAL : CREAM; c.fillRect(i * 32, 0, 32, 32); } }); k.box(4.2, 0.16, 2.6, lam('#ffffff', { map: stripe }), 20.6, 3.35, -10.2); k.sign(3, 0.7, (c, W, H) => k.letters(c, 'COFFEE', W / 2, H * 0.55, H * 0.8, { fill: CREAM }), 20.6, 1.2, -9.66);
 
   // On the river: sails and the orange ferry.
@@ -92,7 +92,7 @@ export function build() {
   makeCrowd(k, [...row(k, 38, -16.5, 16.5, -9.5), ...row(k, 38, -16.5, 16.5, -10.4, { y: 0.4 }), ...row(k, 36, -16.5, 16.5, -11.4, { y: 0.8 }), ...row(k, 9, -25, -17.6, -7), ...row(k, 8, -25, -18, -8.6), ...row(k, 4, 17.4, 23, -8.2)], { tint: ['#8a2f78', '#ffd0a0'], rim: '#ffd37a' });
   k.box(35, 0.8, 1.7, lam('#7a2a5c'), 0, 0.35, -11);
   return {
-    kit: k, sun: [12, 11, 9], sunColor: '#ffbf7a', sunPower: 2.3, hemi: ['#ffa07a', '#7a4ad0', 1.55], fog: ['#ff8a55', 90, 330],
-    rim: ['#ff5fa0', '#ffd87a'], grade: { sat: 1.14, shadow: [1.06, 0.88, 1.12], light: [1.04, 1, 0.95], bloom: 0.2 },
+    kit: k, sun: [12, 11, 9], sunColor: '#ffbf7a', sunPower: 2.8, hemi: ['#ffa07a', '#7a4ad0', 1.55], fog: ['#ff8a55', 90, 330],
+    rim: ['#ff5fa0', '#ffd87a'], grade: { sat: 1.14, shadow: [1.06, 0.88, 1.12], light: [1.04, 1, 0.95], bloom: 0.15, bloomCut: 1.3 },
   };
 }

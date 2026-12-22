@@ -5,7 +5,7 @@
 // fit:   what they wear. top = tank | tee | sailor | hoodie, sleeve = none | short | long, short = hem height (under 0.3 = pants), sock = sock height, gear = accessories
 // wear:  their own streetwear, in the crew's colours. top/alt/alt2 colours and a print (plain, stripes, pin, rib, camo, tiedye, block, split,
 //        chevron, colorblock, jersey), num for a number, name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
-//        baggy; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, board), tights, cuff (joggers), socks, sockBand
+//        baggy; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, board), tights, socks, sockBand
 // swag:  how they carry themselves. bounce, lean, arms (swing), idle and party name poses in poses.js
 // says:  trash talk, by moment
 const P = (name, num, h, stats, skin, rest) => ({ name, num, h, spd: stats[0], sht: stats[1], dnk: stats[2], def: stats[3], skin, ...rest });
@@ -44,7 +44,7 @@ export const CREWS = [
         tag: 'Pulls you under, smiling', hair: 'pony', hairCol: '#6b3f22', tips: '#f0b45a',
         body: { w: 0.86, m: 0.84, belly: 0, leg: 1, head: 1.02, fem: 1 }, face: { jaw: 0.72, nose: 0.8, nw: 0.85, lip: 1.25, chin: 0.75, brow: 0.8, eye: 1.2 },
         fit: { top: 'tee', short: 0.13, sock: 0.2, shoe: '#5fd0e8', gear: ['band', 'sleeveR', 'zinc'] },
-        wear: { top: '#5fd0e8', alt: '#1557c0', print: 'plain', num: true, crop: true, bottom: '#1557c0', balt: '#5fd0e8', bprint: 'track', cuff: '#5fd0e8' },
+        wear: { top: '#5fd0e8', alt: '#1557c0', print: 'plain', num: true, crop: true, bottom: '#1557c0', balt: '#5fd0e8', bprint: 'track' },
         swag: { bounce: 1.2, lean: 0.03, arms: 1.1, idle: 'hips', party: 'wave' },
         says: { score: ['Tide\'s in', 'Surf\'s up'], dunk: ['Wipeout!'], block: ['Undertow'], steal: ['Swept away'], burned: ['Rude current'], talk: ['Can you even swim?'] } }),
       P('Dock Holiday', 23, 1.97, [7, 6, 8, 6], '#6e452e', {
@@ -84,7 +84,7 @@ export const CREWS = [
         tag: 'You are not on the list', hair: 'doorcap', hairCol: '#3a3230',
         body: { w: 1.18, m: 1.12, belly: 0.3, leg: 1.08, head: 0.98 }, face: { jaw: 1.08, nose: 1.35, nw: 1, lip: 0.7, chin: 1.3, brow: 1.5, eye: 0.65, beard: 'handlebar' },
         fit: { top: 'hoodie', short: 0.13, sock: 0.2, shoe: '#17131f', gear: ['gloves', 'epaulettes'] },
-        wear: { top: '#8b2fa8', alt: '#17131f', alt2: '#f0c23a', print: 'plain', num: true, baggy: true, bottom: '#17131f', balt: '#f0c23a', bprint: 'track', cuff: '#f0c23a' },
+        wear: { top: '#8b2fa8', alt: '#17131f', alt2: '#f0c23a', print: 'plain', num: true, baggy: true, bottom: '#17131f', balt: '#f0c23a', bprint: 'track' },
         swag: { bounce: 0.45, lean: -0.05, arms: 0.6, idle: 'behind', party: 'wag' },
         says: { score: ['Good evening'], dunk: ['After you. Actually, no.'], block: ['Name? Not on the list', 'Deliveries use the back'], steal: ['I\'ll hold that for you'], burned: ['Most irregular'], talk: ['Can I help you?'] } }),
     ],

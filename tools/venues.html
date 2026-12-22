@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8"><title>venues</title>
+<!-- Venue check: the same seeded computer game on every court, so only the lighting differs.
+     ?court=piers,roof picks courts. ?t=9,14,20 picks the moments, in seconds. ?crews=3-0,2-4 picks the match-ups.
+     Each picture is scored: how much of every player's and the ball's outline is lost against what is behind it, and how
+     much of the scenery glares. window.report holds the averages. -->
+<style>body{margin:0;background:#222;color:#eee;font:12px/1.3 monospace}canvas{display:block;width:100%}#view{position:fixed;left:-9999px;top:0}
+#out{display:grid;grid-template-columns:repeat(var(--n,2),1fr);gap:4px}figure{margin:0}figcaption{padding:2px 4px}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script>
+<canvas id="view"></canvas><div id="out"></div>
+<script type="module">
+import * as THREE from 'three';
+import { Stage } from '../src/stage.js';
+import { COURTS } from '../src/courts.js';
+import { CREWS } from '../src/teams.js';
+import { createGame, step } from '../src/sim.js';
+import { cheer } from '../src/crowd.js';
+
+const q = new URLSearchParams(location.search), list = (k, d) => (q.get(k) || d).split(',');
+const W = +(q.get('w') || 1280), H = +(q.get('h') || 720), out = document.querySelector('#out');
+Object.defineProperty(window, 'innerWidth', { value: W }); Object.defineProperty(window, 'innerHeight', { value: H }); Object.defineProperty(window, 'devicePixelRatio', { value: 1 });
+await Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {});
+const courts = list('court', COURTS.map((c) => c.id).join()).map((id) => COURTS.findIndex((c) => c.id === id));
+const times = list('t', '9,13,17,22').map(Number), crews = list('crews', '3-0,2-4').map((s) => s.split('-').map(Number));
+out.style.setProperty('--n', q.get('cols') || times.length);
+
+const stage = new Stage(document.querySelector('#view')), white = new THREE.MeshBasicMaterial({ color: '#fff' });
+const maskT = new THREE.WebGLRenderTarget(W, H), buf = new Uint8Array(W * H * 4), draw = stage.draw.bind(stage);
+// Which pixels one object covers, top row first.
+function mask(o) {
+  const halo = stage.halo.visible; stage.halo.visible = false;      // the special shot's glow is not part of the ball
+  const keep = stage.scene.children.map((c) => c.visible), bg = stage.scene.background, fog = stage.scene.fog;
+  stage.scene.children.forEach((c) => { c.visible = c === o; }); stage.scene.background = new THREE.Color('#000'); stage.scene.fog = null; stage.scene.overrideMaterial = white;
+  stage.renderer.setRenderTarget(maskT); stage.renderer.clear(); stage.renderer.render(stage.scene, stage.camera); stage.renderer.readRenderTargetPixels(maskT, 0, 0, W, H, buf);
+  stage.renderer.setRenderTarget(null); stage.halo.visible = halo; stage.scene.overrideMaterial = null; stage.scene.background = bg; stage.scene.fog = fog; stage.scene.children.forEach((c, i) => { c.visible = keep[i]; });
+  const m = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m[y * W + x] = buf[((H - 1 - y) * W + x) * 4] > 90 ? 1 : 0; return m;
+}
+const lin = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i)), f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+const lab = (r, g, b) => { const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089); return [116 * y - 16, 500 * (x - y), 200 * (y - z)]; };
+const mean = (a) => a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN;
+
+// Walk every row across the outline. An edge is lost when the colours a few pixels either side of it are nearly the same.
+function edges(px, m, all, reach) {
+  const avg = (x, y) => { let r = 0, g = 0, b = 0; for (let i = 0; i < reach; i++) { const o = (y * W + x + i) * 4; r += LIN[px[o]]; g += LIN[px[o + 1]]; b += LIN[px[o + 2]]; } return lab(r / reach, g / reach, b / reach); };
+  let n = 0, lost = 0; const inL = [], outL = [], gap = 3;
+  for (let y = 2; y < H - 2; y++) for (let x = reach + gap + 1; x < W - reach - gap - 1; x++) {
+    const i = y * W + x; if (m[i] === m[i - 1]) continue;
+    const right = m[i], ox = right ? x - gap - reach : x + gap, ix = right ? x + gap : x - gap - reach;       // outside and inside samples
+    let ok = true; for (let k = 0; k < reach; k++) if (all[y * W + ox + k] || !m[y * W + ix + k]) { ok = false; break; } if (!ok) continue;
+    const a = avg(ix, y), b = avg(ox, y); n++; inL.push(a[0]); outL.push(b[0]); if (Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.6, (a[2] - b[2]) * 0.6) < 14) lost++;
+  }
+  return { n, lost, inL: mean(inL), outL: mean(outL) };
+}
+
+// Sparks and camera shake use Math.random, so pin it: the same picture every time.
+let dice = 1; Math.random = () => { dice = (dice + 0x6d2b79f5) | 0; let t = Math.imul(dice ^ dice >>> 15, 1 | dice); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+window.report = {};
+for (const ci of courts) {
+  stage.setCourt(ci); const sum = [];
+  for (const [a, b] of crews) {
+    dice = 1; Object.assign(stage, { time: 0, hype: 0, shake: 0, flash: 0, parts: [], wasX: undefined }); cheer.at = -99; stage.ball.rotation.set(0, 0, 0);
+    const g = createGame(CREWS[a], CREWS[b], [], 7); stage.setGame(g); stage.cut(); stage.draw = () => {};
+    let at = 0; const todo = [...times];
+    for (let i = 0; todo.length && i < 60 * 90; i++) {
+      step(g, []); const evs = g.events.splice(0); for (const e of evs) stage.onEvent?.(e, g);
+      stage.update(g, 1 / 60, 1, 'play'); at += 1 / 60;
+      if (at < todo[0] || g.phase !== 'play') continue;
+      const t = todo.shift(); draw(); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(stage.renderer.domElement, 0, 0);
+      const px = x.getImageData(0, 0, W, H).data, ms = stage.ballers.filter(Boolean).map((p) => mask(p.root)), ball = mask(stage.ball), all = new Uint8Array(W * H); for (const m of [...ms, ball]) for (let k = 0; k < all.length; k++) all[k] |= m[k];
+      const E = ms.map((m) => edges(px, m, all, 6)).filter((e) => e.n > 40), B = edges(px, ball, all, 4);
+      let glare = 0, n = 0; const back = []; for (let k = 0; k < all.length; k += 3) if (!all[k]) { const L = lab(LIN[px[k * 4]], LIN[px[k * 4 + 1]], LIN[px[k * 4 + 2]])[0]; n++; if (L > 82) glare++; back.push(L); }
+      const s = { lost: 100 * E.reduce((s, e) => s + e.lost, 0) / E.reduce((s, e) => s + e.n, 0), worst: 100 * Math.max(...E.map((e) => e.lost / e.n)), player: mean(E.map((e) => e.inL)), behind: mean(E.map((e) => e.outL)), ball: B.n > 8 ? 100 * B.lost / B.n : NaN, glare: 100 * glare / n, back: mean(back) }; sum.push(s);
+      const fig = document.createElement('figure'), cap = document.createElement('figcaption'); cap.textContent = `${COURTS[ci].id} ${a}-${b} ${t}s  lost ${s.lost.toFixed(0)}% worst ${s.worst.toFixed(0)}%  ball ${s.ball.toFixed(0)}%  glare ${s.glare.toFixed(1)}%  L ${s.player.toFixed(0)}/${s.behind.toFixed(0)}`; fig.append(c, cap); out.append(fig);
+    }
+  }
+  report[COURTS[ci].id] = Object.fromEntries(Object.keys(sum[0]).map((k) => [k, +mean(sum.map((s) => s[k]).filter((v) => !isNaN(v))).toFixed(1)]));
+  await new Promise((r) => setTimeout(r));
+}
+document.title = 'ready';
+</script>

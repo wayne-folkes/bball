@@ -37,6 +37,13 @@ export function beardAt(B, x, y) {
   return Math.max(0, m * (1 - smooth(0.2, 0.6, mouth)));
 }
 
+// Hairline height by how far round the head it is (0 = face, 1 = back). LINES holds the styles that differ from the usual one.
+export const LINES = { hightop: { side: 0.045 }, capback: { front: 0.05, side: 0, back: -0.07 }, beanie: { front: 0.03, side: -0.01, back: -0.075 }, doorcap: { front: 0.05, side: 0, back: -0.06 } };
+export function hairline(q, { front = 0.074, side = 0.03, back = -0.055 } = {}) {
+  const mix = (a, b, t) => a + (b - a) * Math.min(1, t);
+  return q < 0.36 ? mix(front, side, (q / 0.36) ** 3) : q < 0.56 ? side : mix(side, back, (q - 0.56) / 0.2);
+}
+
 // Texture u for a point on the face at horizontal position x and height y.
 export function uOf(x, y, F) {
   const ny = Math.max(-0.99, Math.min(0.99, y / H)), t = Math.acos(ny) / Math.PI;
@@ -49,7 +56,9 @@ const hash = (i) => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const tone = (hex, k, warm = 0) => { const [r, g, b] = rgb(hex); return `rgb(${Math.min(255, r * k + warm) | 0},${Math.min(255, g * k) | 0},${Math.min(255, b * k) | 0})`; };
 
-export function paintFace(c, cw, ch, d, crew, mood) {
+// A mood can carry a mark: '-' for shut eyes, '<' or '>' for a look to the player's right or left. 'grin' is 'cool' with a smile.
+export function paintFace(c, cw, ch, d, crew, face) {
+  const mark = face.match(/[-<>]$/)?.[0], bare = mark ? face.slice(0, -1) : face, smile = bare === 'grin', mood = smile ? 'cool' : bare;
   const F = d.face, S = d.skin, ink = '#160d0c', X = (x, y) => uOf(x, y, F) * cw, Y = (y) => (1 - (y / H + 1) / 2) * ch, px = ch / (2 * H);
   const path = (pts, close = true) => {       // smooth curve through face-space points
     const q = pts.map(([x, y]) => [X(x, y), Y(y)]), n = q.length, at = (i) => (close ? q[(i + n) % n] : q[Math.max(0, Math.min(n - 1, i))]);
@@ -65,13 +74,13 @@ export function paintFace(c, cw, ch, d, crew, mood) {
   c.fillStyle = S; c.fillRect(0, 0, cw, ch);
   // Painted-in form: temples, cheek hollows, under the jaw.
   const dark = tone(S, 0.74, 4), mid = tone(S, 0.86, 6);
-  c.fillStyle = dark; c.fillRect(0, Y(-0.106), cw, ch);
+  const jaw = c.createLinearGradient(0, Y(-0.094), 0, Y(-0.12)); jaw.addColorStop(0, S); jaw.addColorStop(1, dark); c.fillStyle = jaw; c.fillRect(0, Y(-0.094), cw, ch);       // soft, so the chin has no hard band
   for (const s of [-1, 1]) {
     fill(flip([[0.074, -0.01], [0.05, -0.034], [0.042, -0.062], [0.058, -0.078], [0.076, -0.05]], s), mid, 0.6);
     fill(flip([[0.012, 0.022], [0.03, 0.03], [0.054, 0.02], [0.05, 0.002], [0.032, -0.003], [0.015, 0.004]], s), mid);
   }
-  // Hairline stubble so cuts fade into skin instead of ending like a helmet.
-  if (!F.relaxed && d.hair !== 'bald') { c.fillStyle = d.hairCol; for (let i = 0; i < 2600; i++) { const u = hash(i), q = Math.abs(u - 0.5) * 2, base = q < 0.42 ? 0.07 : q < 0.62 ? 0.012 : -0.045, v = hash(i + 5000) ** 2 * 0.04; if (q > 0.4 || v < 0.008) { c.globalAlpha = 0.55 * (1 - v / 0.04); c.fillRect(u * cw, Y(base - v), 2.4, 2.4); } } c.globalAlpha = 1; }
+  // Hairline stubble so cuts fade into skin instead of ending like a helmet. It follows the line the hair itself is cut to.
+  if (!F.relaxed && d.hair !== 'bald') { c.fillStyle = d.hairCol; for (let i = 0; i < 2600; i++) { const u = hash(i), q = Math.abs(u - 0.5) * 2, v = hash(i + 5000) ** 2 * 0.016; c.globalAlpha = 0.5 * (1 - v / 0.016); c.fillRect(u * cw, Y(hairline(0.45 * q + 0.55 * q ** 3, LINES[d.hair]) + 0.004 - v), 2.4, 2.4); } c.globalAlpha = 1; }
 
   // Beards sit under the mouth.
   const hc = d.hairCol, B = F.beard;
@@ -83,12 +92,12 @@ export function paintFace(c, cw, ch, d, crew, mood) {
 
   // A relaxed grin for the bouncing and hands-on-hips poses, a sidelong
   // glance for quieter players. Reuse the same textures during gameplay.
-  const grin = !F.relaxed && mood === 'cool' && ['bop', 'hips'].includes(d.swag?.idle);
-  const glance = !F.relaxed && mood === 'cool' ? (grin ? -0.0025 : 0.003) : 0;
+  const grin = !F.relaxed && mood === 'cool' && (smile || ['bop', 'hips'].includes(d.swag?.idle));
+  const glance = mark === '<' ? -0.009 : mark === '>' ? 0.009 : !F.relaxed && mood === 'cool' ? (grin ? -0.0025 : 0.003) : 0;
   // Brows and eyes carry most of the expression.
-  const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.047, 0.047], shock: [0.055, 0.053] }[mood], open = F.eye * { cool: 0.72, grit: 0.68, hype: 1, shock: 1.45 }[mood];
+  const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.047, 0.047], shock: [0.055, 0.053] }[mood], open = mark === '-' ? 0.03 : F.eye * { cool: 0.72, grit: 0.68, hype: 1, shock: 1.45 }[mood];
   for (const s of [-1, 1]) {
-    const cock = mood === 'cool' && s > 0 ? (F.relaxed ? 0.002 : 0.007) : 0, t = 0.0078 * F.brow, [b0, b1] = brow;
+    const cock = smile ? (s > 0 ? 0.009 : 0.004) : mood === 'cool' && s > 0 ? (F.relaxed ? 0.002 : 0.007) : 0, t = 0.0078 * F.brow, [b0, b1] = brow;
     fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : hc);
     const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, F.relaxed ? 1.03 : 1.18), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
     c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#efe6da'; c.fill(); c.clip(); c.fillStyle = 'rgba(60,30,20,0.28)'; c.fillRect(0, Y(0.0125 + up * 0.5), cw, ch * 0.02);
@@ -111,7 +120,7 @@ export function paintFace(c, cw, ch, d, crew, mood) {
   const lip = tone(S, d.body.fem ? 0.78 : 0.72, d.body.fem ? 46 : 22), inside = '#3a0f14';
   if (F.relaxed && (mood === 'cool' || mood === 'grit')) {
     // A pressed lip during play, lifting slightly to one side at rest.
-    const lift = mood === 'cool' ? 0.004 : 0;
+    const lift = smile ? 0.009 : mood === 'cool' ? 0.004 : 0;
     const corners = [[-0.024, -0.057], [0.025, -0.057 + lift]];
     fill([corners[0], [-0.008, -0.05], [0, -0.052], [0.008, -0.05], corners[1],
       [0.01, -0.066], [-0.01, -0.066]], lip);
@@ -275,13 +284,14 @@ export function paintKit(c, cw, ch, d, crew) {
     c.fillStyle = SM; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
     if (bp === 'camo') { c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip(); for (let i = 0; i < 60; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.75)][i % 3]; c.beginPath(); c.ellipse(hash(i + 3) * cw, ch * 0.62 + hash(i * 2.3) * ch * 0.38, 30 + 30 * hash(i * 5.1), 18 + 14 * hash(i * 1.9), hash(i) * 3, 0, TAU); c.fill(); } c.restore(); }
     if (bp === 'track') { c.fillStyle = ST; for (const o of [-16, 8]) c.fillRect(cw * 0.25 + o - 4, ch * 0.62, 12, ch * 0.38); }
-    c.strokeStyle = sseam; c.lineWidth = 5; for (const u of [0.5, 0.75]) { c.beginPath(); c.moveTo(cw * u, ch * 0.66); c.lineTo(cw * u, ch); c.stroke(); }
+    c.strokeStyle = sseam; c.lineWidth = 4; for (const u of bp === 'track' ? [0.75] : [0.25, 0.75]) {        // side seams only: a line down the front reads as a panel
+      c.beginPath(); c.moveTo(cw * u, ch * 0.66); c.lineTo(cw * u, ch); c.stroke(); }
     c.fillStyle = tone(SM, 0.8); c.fillRect(0, ch * 0.62 + ch * 0.38 * 0.0, cw, ch * 0.03);
     return;
   }
   if (d.street) {       // civilians: plain trousers
-    c.fillStyle = d.street.pants; c.fillRect(0, ch * 0.62, cw, ch * 0.38); c.strokeStyle = tone(d.street.pants, 0.72); c.lineWidth = 8;
-    for (const u of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(cw * u, ch * 0.62); c.lineTo(cw * u, ch); c.stroke(); }
+    c.fillStyle = d.street.pants; c.fillRect(0, ch * 0.62, cw, ch * 0.38); c.strokeStyle = tone(d.street.pants, 0.72); c.lineWidth = 6;
+    for (const u of [0.25, 0.75]) { c.beginPath(); c.moveTo(cw * u, ch * 0.62); c.lineTo(cw * u, ch); c.stroke(); }
     return;
   }
   // Shorts. On the legs u = 0.5 is the front, 0.25 the outer seam, 0.75 the inseam, 0 and 1 the back; on the hips u runs 0 (back) to 0.5 (front).

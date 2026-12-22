@@ -17,7 +17,7 @@ export const MOVES = [
   { id: 'turbo', on: 'Turbo', off: 'Turbo', pad: 'RT', keys: ['Shift', 'L Shift', 'R Shift'] },
 ];
 MOVES[0].off = 'Move'; MOVES[0].keys = ['WASD', 'WASD', 'Arrows'];
-export const COMBOS = [['turbo', 'shoot', 'Dunk near the rim'], ['turbo', 'pass', 'Alley-oop lob'], ['turbo', 'trick', 'Shove']];
+export const COMBOS = [['turbo', 'shoot', 'Dunk near the rim'], ['turbo', 'pass', 'Alley-oop lob'], ['turbo', 'trick', 'Spin / shove on defense']];
 const held = new Set(), tapped = new Set();   // tapped keeps quick presses alive until a sim step has seen them
 export function watchKeys(onKey) {
   addEventListener('keydown', (e) => {

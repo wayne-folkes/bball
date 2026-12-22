@@ -81,22 +81,33 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 .pt.hit { animation: hit .45s; } @keyframes hit { 30% { transform: scale(1.6) rotate(-6deg); } }
 .mtr { grid-column: 1 / -1; height: 10px; background: rgba(0, 0, 0, .4); overflow: hidden; margin-top: 2px; } .mtr i { display: block; height: 100%; width: 0; background: var(--t); }
 .mtr.full i, .mtr.live i { background: repeating-linear-gradient(115deg, var(--go) 0 12px, #fff 12px 20px); background-size: 200% 100%; } .mtr.full { animation: blink .4s infinite alternate; } @keyframes blink { to { outline: 3px solid var(--go); } }
+.party-status { position: absolute; top: 100%; background: var(--go); color: #111; padding: 5px 9px; font: 400 clamp(10px, 1.5vw, 15px)/1 var(--big); }
+.party-status:empty { display: none; }
+.party-status.a { left: 5%; } .party-status.b { right: 5%; }
 #to { font-size: 14px; font-weight: 700; text-align: center; line-height: 1.1; background: var(--plate); display: grid; place-content: center; padding: 0 12px; }
 #call { --d: var(--c); position: absolute; left: 50%; top: 23%; width: 96vw; text-align: center; font-size: clamp(38px, 8vw, 128px); color: #fff; transform: translateX(-50%) rotate(-4deg); opacity: 0; }
 #call.on { animation: call 1.25s both; } @keyframes call { 0% { opacity: 0; transform: translateX(-50%) rotate(-12deg) scale(2.4); } 10% { opacity: 1; transform: translateX(-50%) rotate(-4deg) scale(.94); } 16% { transform: translateX(-50%) rotate(-4deg) scale(1); } 80% { opacity: 1; transform: translateX(-50%) rotate(-3.4deg) scale(1.03); } 100% { opacity: 0; transform: translateX(-46%) rotate(-3deg) scale(1.06); } }
 #call.minor { font-size: clamp(24px, 3.6vw, 56px); top: 17%; }
 #burst { position: absolute; inset: 0; opacity: 0; background: repeating-conic-gradient(from 3deg at var(--x) var(--y), var(--c) 0 1.6deg, transparent 1.6deg 7deg, #fff 7deg 7.7deg, transparent 7.7deg 13deg); -webkit-mask: radial-gradient(circle at var(--x) var(--y), transparent 24vh, #000 62vh); mask: radial-gradient(circle at var(--x) var(--y), transparent 24vh, #000 62vh); }
 #burst.on { animation: burst .55s steps(7) both; } @keyframes burst { 0% { opacity: 1; transform: rotate(0) scale(1); } 60% { opacity: .85; } 100% { opacity: 0; transform: rotate(3deg) scale(1.12); } }
-#sub { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); padding: 15px 16px 9px; font-weight: 700; font-size: 18px; white-space: nowrap; transition: opacity .25s; opacity: 0; } #sub.on { opacity: 1; }
+#sub { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); padding: 15px 16px 9px; font-weight: 700; font-size: clamp(13px, 3.8vw, 18px); width: max-content; max-width: 94vw; text-align: center; transition: opacity .25s; opacity: 0; } #sub.on { opacity: 1; }
 #say { position: absolute; background: #fff; color: #111; font-weight: 700; font-size: 17px; line-height: 1.1; padding: 8px 12px; border-radius: 14px; border: 3px solid #111; white-space: nowrap; transform: translate(-50%, -100%); opacity: 0; }
 #say::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 14px; height: 14px; background: #fff; border: solid #111; border-width: 0 3px 3px 0; transform: translateX(-50%) rotate(45deg) skew(12deg, 12deg); }
 #say.on { opacity: 1; animation: pop .2s; } @keyframes pop { from { transform: translate(-50%, -80%) scale(.6); } }
 .tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font-weight: 700; font-size: 14px; } .tag span { background: var(--m); color: #111; border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
-.tag .shot { width: 92px; height: 13px; margin-bottom: 5px; background: #111; border: 2px solid #fff; border-radius: 4px; position: relative; overflow: hidden; } .shot u { position: absolute; top: 0; bottom: 0; background: #37d67a; } .shot i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: #fff; }
+.meter { position: absolute; left: 0; top: 0; width: max(140px, 21vh); aspect-ratio: 1; } .meter svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.meter circle { fill: none; } .meter .ink { stroke: #0d0d14; } .meter .band { stroke: var(--m); } .meter .ring { stroke: #fff; } .meter.now .band { stroke: #37d67a; }
+.meter .burst { display: none; fill: #fff; stroke: #0d0d14; stroke-width: 6; stroke-linejoin: round; }
+.meter b { position: absolute; left: 50%; bottom: 96%; white-space: nowrap; font-size: max(22px, 3.6vh); color: #fff; transform: translateX(-50%) rotate(-4deg); display: none; }
+.meter.low b { bottom: auto; top: 96%; }
+.meter[data-grade] b { display: block; animation: verdict .16s ease-out; } @keyframes verdict { from { transform: translateX(-50%) rotate(-10deg) scale(1.7); } }
+.meter[data-grade=perfect] { --d: #128a45; } .meter[data-grade=perfect] .burst { display: block; } .meter[data-grade=perfect] b { font-size: max(27px, 4.6vh); }
+.meter[data-grade=early] { --d: #1557c0; } .meter[data-grade=late] { --d: #d8232a; }
+.meter[data-grade=early] .band, .meter[data-grade=late] .band { opacity: .5; } .meter[data-grade] .ring { stroke-width: 9; } .meter[data-grade] .ink.edge { stroke-width: 17; }
 .over { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; padding: clamp(16px, 5vw, 70px); gap: 12px; }
 .over h2 { --d: #e3262e; font-size: clamp(40px, 7vw, 104px); color: var(--go); transform: rotate(-4deg); transform-origin: left; padding: .1em; }
 .over .acts { display: flex; flex-wrap: wrap; gap: 8px; } .over .acts button { min-height: 50px; padding: 0 20px; border-radius: 5px; font: 400 20px/1 var(--big); padding-top: 4px; background: var(--plate); } .over .acts button:first-child { background: var(--go); color: #111; } .over .acts button:hover { box-shadow: 0 0 0 3px #fff; }
-#pause, #how { background: rgba(10, 10, 14, .72); overflow: auto; } #how { z-index: 2; background: rgba(10, 10, 14, .93); } #pause h2, #how h2 { font-size: clamp(34px, 6vh, 72px); }
+#pause, #how { align-content: safe center; background: rgba(10, 10, 14, .72); overflow: auto; } #how { z-index: 2; background: rgba(10, 10, 14, .93); } #pause h2, #how h2 { font-size: clamp(34px, 6vh, 72px); }
 /* Controls */
 .pb { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; border-radius: 1em; background: var(--b, #3a3a4a); color: #0d0d14; font: 800 1em/1 var(--sign); font-style: normal; border: 2px solid #fff; } .pb.wide { color: #fff; padding: 0 .5em; border-radius: .5em; }
 kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75em; font: 800 1em/1 var(--sign); color: #111; background: #fff; border-radius: 5px; padding: 0 .5em; border-bottom: 4px solid #a9a9b8; }
@@ -202,7 +213,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
   .pickrow small { letter-spacing: .03em; }
   #matchup { top: 40px; }
 }
-@media (prefers-reduced-motion: reduce) { #call.on, #count.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full, #burst.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #call.on, #count.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full, #burst.on, .meter[data-grade] b { animation: none; } }
 
 /* The recap: tomorrow's paper on the left, the player of the game on a slab of the winners' colour on the right. */
 .recap { --paper: #ece4d2; --ink2: #16131c; --grey: #a39a86; --news: Impact, "Haettenschweiler", "Arial Narrow Bold", "Helvetica Neue", sans-serif;
@@ -307,6 +318,7 @@ body.replay #cine .bar { transform: none; }
   <div id="burst"></div>
   <div id="board">
     <div class="side a"></div><div id="to">To 21<br>Win by 2</div><div class="side b"></div>
+    <span class="party-status a"></span><span class="party-status b"></span>
   </div>
   <div id="call" class="block" role="status"></div>
   <div id="count" class="block" role="status"></div>
@@ -354,8 +366,8 @@ body.replay #cine .bar { transform: none; }
 (() => {
   const el = document.getElementById('load'), msg = el.querySelector('.ld-msg'), dot = msg.querySelector('.bullet'), txt = msg.querySelector('.ld-txt');
   const Y = ['#fccc0a', '#10262b', '!'];
-  window.loadLines = [[...Y, 'Hold shoot to jump, let go at the top'], [...Y, 'Green zone on the shot bar is the sweet spot'], [...Y, 'Pass on defense switches your player'], [...Y, 'Trick on offense, steal on defense'],
-    [...Y, 'Fill the meter, then throw a Block Party'], [...Y, 'Turbo up the lane, then dunk on somebody']];
+  window.loadLines = [[...Y, 'Hold shoot to jump, let go when the ring meets the band'], [...Y, 'Ring outside the band is early, inside is late'], [...Y, 'Pass on defense switches your player'], [...Y, 'Trick on offense, steal on defense'],
+    [...Y, 'Turbo + trick spins past a defender'], [...Y, 'Block Party powers your next shot for 12 seconds'], [...Y, 'Turbo up the lane, then dunk on somebody']];
   let i = 0;
   const t = setInterval(() => {
     if (el.hidden || el.classList.contains('fail')) return clearInterval(t);

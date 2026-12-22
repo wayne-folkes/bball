@@ -8,7 +8,7 @@ ramp.needsUpdate = true;
 export const toon = (color, opts = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...opts });
 
 const ink = new THREE.MeshBasicMaterial({ color: '#120d16', side: THREE.BackSide });
-const shells = new Map();
+const shells = new WeakMap();        // lets go of a shape's outline along with the shape
 
 // Mesh with an inverted hull behind it for the outline.
 export function inked(geo, mat, width = 0.018) {
@@ -25,6 +25,8 @@ export function inked(geo, mat, width = 0.018) {
   return m;
 }
 
+// The canvas is only needed until its picture reaches the graphics card, so it is emptied then: a page full of these would
+// otherwise hold hundreds of megabytes twice. Pass keep for one that will be cloned or drawn by a second renderer.
 export function canvasTex(w, h, draw, opts = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -32,6 +34,7 @@ export function canvasTex(w, h, draw, opts = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  if (!opts.keep) { const empty = () => { c.width = c.height = 0; }; t.onUpdate = () => { t.onUpdate = null; empty(); }; t.addEventListener('dispose', empty); }
   if (opts.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...opts.repeat); }
   return t;
 }

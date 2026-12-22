@@ -1,5 +1,6 @@
 // Wet ground: renders the scene from below the floor and lets floor materials sample it.
 import * as THREE from 'three';
+import { packed } from './post.js';
 
 const shared = { tMirror: { value: null }, mirrorMat: { value: new THREE.Matrix4() } };
 
@@ -31,7 +32,7 @@ const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 
 export class Mirror {
   constructor(renderer) {
     this.r = renderer; this.cam = new THREE.PerspectiveCamera(); this.look = new THREE.Vector3();
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    this.target = new THREE.WebGLRenderTarget(4, 4, packed(renderer));
     shared.tMirror.value = this.target.texture;
   }
   size(w, h) { this.target.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }

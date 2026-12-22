@@ -4,7 +4,8 @@ import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
 import { recap, portrait, wire } from './recap.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
-import { createGame, step, DT, INTRO, TIP_TIME, SHOT_IDEAL, SHOT_MAX } from './sim.js';
+import { createGame, step, DT, INTRO, TIP_TIME, PARTY_TIME } from './sim.js';
+import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip } from './guide.js';
 import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
@@ -13,6 +14,7 @@ const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
 const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go'];
 const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
+let meters = [];
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
 
 const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
@@ -77,7 +79,7 @@ function newGame(humans, lineup = false) {
 }
 
 function show(name) {
-  screen = name; paused = false;
+  screen = name; paused = false; awake();
   document.body.dataset.screen = name;
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
@@ -88,23 +90,26 @@ function show(name) {
 function startMatch() {
   startAudio(); sfx('ok');
   newGame(MODES[pick.mode][1]);
+  swingUntil = 0;
   ['a', 'b'].forEach((k, t) => {
     const c = game.crews[t], parts = [`<span class="nm">${c.name}</span>`, '<span class="pt">0</span>'], el = $(`.side.${k}`);
     el.style.setProperty('--c', c.main); el.style.setProperty('--t', c.text);
     el.innerHTML = (t ? parts.reverse() : parts).join('') + '<div class="mtr"><i></i></div>';
   });
-  $('#tags').innerHTML = game.humans.map((_, i) => `<div class="tag" style="--m:${['#ffe23d', '#3df0ff'][i]}"><div class="shot" hidden><u style="left:${(SHOT_IDEAL - 0.075) / SHOT_MAX * 100}%;width:${0.15 / SHOT_MAX * 100}%"></u><i></i></div><span></span></div>`).join('');
+  $('#tags').innerHTML = game.humans.map((_, i) => `<div class="tag" style="--m:${['#ffe23d', '#3df0ff'][i]}"><span></span></div>`).join('');
+  meters = game.humans.map((_, i) => new Meter($('#tags'), ['#ffe23d', '#3df0ff'][i]));
   $('#call').className = 'block'; $('#sub').classList.remove('on'); $('#count').className = 'block'; count = -1;
   show('play');
   document.activeElement?.blur();
   bubble = null; intro = -1; callT = -9;
 }
 function toMenu() { show('menu'); attract(); drawMenu(); }
-function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; if (cine) cine.armed = false; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
+function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; awake(); if (cine) cine.armed = false; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: startMatch, menu: toMenu };
 
 function nav(k) {
+  awake();
   if (!$('#how').hidden) { if (k !== 'up' && k !== 'down' && k !== 'left' && k !== 'right') showHow(false); return; }
   if (screen === 'play' && !paused) { if (k === 'pause') setPause(true); return; }
   if (screen === 'menu') {
@@ -165,7 +170,7 @@ function say(p, kind, chance = 1) {
   bubble = { p, until: stage.time + 1.9 };
   const el = $('#say'); el.textContent = l[Math.floor(Math.random() * l.length)]; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 }
-let callT = 0, subTimer = 0;
+let callT = 0, subTimer = 0, swingUntil = 0;
 function call(text, minGap = 0, crew = null) {
   if (screen !== 'play' || stage.time - callT < minGap) return;
   callT = stage.time;
@@ -195,7 +200,7 @@ function onEvent(e) {
   switch (e.type) {
     case 'tip': sfx('whistle'); break;
     case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(line(e.type), 0, crew); burst(e.p, crew); break;
-    case 'swish': sfx(pick.court === 3 ? 'chain' : 'swish'); if (e.pts === 2) call(line('deep'), 0, crew); break;
+    case 'swish': sfx('chain'); if (e.pts === 2) call(line('deep'), 0, crew); break;
     case 'rim': sfx('rim'); break;
     case 'block': sfx('block'); slow = Math.min(slow, 0.5); call(line('block'), 0, crew); burst(e.p, crew); break;
     case 'steal': sfx('steal'); call(line('steal'), 1.2, crew); break;
@@ -207,16 +212,28 @@ function onEvent(e) {
     case 'swipe': sfx('swipe'); break;
     case 'fumble': sfx('squeak'); call(line('fumble'), 1, crew); break;
     case 'jump': case 'land': if (Math.random() < 0.3) sfx('squeak'); break;
-    case 'trick': sfx('squeak'); if (human && e.live) sub(e.name); break;
-    case 'release': if (human) sub(e.perfect ? 'Perfect release' : e.early ? 'Too early' : e.late ? 'Too late' : 'Good look'); break;
+    case 'trick': sfx('squeak'); if (human) sub(e.name); break;
+    case 'release': if (human) meters[game.humans.findIndex((h) => h.pid === e.p.id)]?.judge(e, stage.ball.position, stage.time); break;
     case 'warm': sub(`${who} is heating up`); break;
     case 'fire': sfx('fire'); call(`${who} is on fire`, 0, crew); break;
     case 'fireOut': sub(`${who} cooled off`); break;
     case 'partyReady': if (game.humans.some((h) => h.team === e.team)) sub('Block Party ready'); break;
-    case 'party': sfx('party'); call('Block Party!', 0, game.crews[e.team]); sub(`Next ${game.crews[e.team].name} bucket: +1 for them, −1 for you know who`); break;
+    case 'party': sfx('party'); sub(`${game.crews[e.team].name} · Block Party armed`); break;
+    case 'partyEnd': sub(`${game.crews[e.team].name} · Block Party expired`); break;
+    case 'partyShot': sfx('swipe'); sub(`${who} · Block Party shot`); break;
     case 'score': {
-      if (e.swing) call('Point swing!');
-      const el = document.querySelectorAll('.pt')[e.team]; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); break;
+      if (e.swing) {
+        call('Block Party!', 0, crew);
+        swingUntil = game.time + 1.5;
+        const badges = document.querySelectorAll('.party-status');
+        badges[e.team].textContent = `+${e.pts}`;
+        badges[1 - e.team].textContent = e.stolen ? `−${e.stolen}` : '';
+      }
+      document.querySelectorAll('.pt').forEach((el, t) => {
+        if (t !== e.team && !e.stolen) return;
+        el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+      });
+      break;
     }
     case 'over': { sfx('party'); const team = game.players.filter((p) => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts); game.mvp = team[0].id; call('Game!', 0, game.crews[e.team]); break; }
   }
@@ -240,18 +257,26 @@ function chatter(dt) {
 
 function drawHud() {
   document.querySelectorAll('.pt').forEach((el, t) => { if (el.textContent !== String(game.score[t])) el.textContent = game.score[t]; });
+  const b = game.ball;
+  const shooter = b.mode === 'lob' ? b.target : b.mode === 'shot' ? b.shooter : b.holder;
+  const partyTeam = (b.partyShot || b.holder?.partyShot) ? shooter?.team : null;
+  const badges = document.querySelectorAll('.party-status');
   document.querySelectorAll('.side .mtr').forEach((el, t) => {
     const live = game.party[t] > 0;
-    el.firstChild.style.width = (live ? game.party[t] / 12 * 100 : game.style[t]) + '%';
+    el.firstChild.style.width = (live ? game.party[t] / PARTY_TIME * 100 : game.style[t]) + '%';
+    if (game.time >= swingUntil) {
+      const status = partyTeam === t ? 'Party shot' : live ? `Party · ${Math.ceil(game.party[t])}s` : game.style[t] >= 100 ? 'Party ready' : '';
+      if (badges[t].textContent !== status) badges[t].textContent = status;
+    }
     el.classList.toggle('live', live); el.classList.toggle('full', !live && game.style[t] >= 100);
   });
   document.querySelectorAll('.tag').forEach((el, i) => {
-    const p = game.players[game.humans[i].pid], [x, y] = stage.above(p), shooting = p.state === 'shoot' && game.ball.holder === p;
+    const p = game.players[game.humans[i].pid], [x, y] = stage.above(p);
+    const metered = meters[i].draw(game, p, stage);
+    el.style.visibility = metered ? 'hidden' : '';      // the meter needs the space over the shooter's head
     el.style.transform = `translate(${Math.max(50, Math.min(innerWidth - 50, x))}px, ${Math.max(110, y)}px) translate(-50%, -100%)`;
     const label = (game.humans.length > 1 ? `P${i + 1} ` : '') + p.def.name;
     if (el.lastChild.textContent !== label) el.lastChild.textContent = label;
-    el.firstChild.hidden = !shooting;
-    if (shooting) el.firstChild.lastChild.style.left = Math.min(95, p.t / SHOT_MAX * 100) + '%';
   });
 }
 
@@ -278,7 +303,7 @@ function showEnd() {
 // The last few seconds are always on tape. A big bucket gets a beat of live celebration, then a slow-motion look back
 // while the sim waits exactly where it was. Anything missing and the replay simply doesn't happen.
 const tape = new Recorder();
-const PLAYS = { dunk: 'Slam', oop: 'Alley-oop', deep: 'From downtown', winner: 'Game winner' };
+const PLAYS = { party: 'Block Party', dunk: 'Slam', oop: 'Alley-oop', deep: 'From downtown', winner: 'Game winner' };
 let cue = null, cine = null, lastReplay = -1e9;
 
 function queueReplay(e) {
@@ -327,7 +352,7 @@ function replayEvent(e) {
   const v = cine.v, p = v.players[e.pid], victim = v.players[e.vid];
   if (!p || (!victim && (e.type === 'block' || e.type === 'ankles' || e.type === 'shove'))) return;
   if (e.type !== 'release' && e.type !== 'lob' && e.type !== 'dunkStart' && e.type !== 'catch' && e.type !== 'bounce') stage.onEvent({ ...e, p, victim }, v);
-  const say = { dunk: 'slam', oop: 'slam', swish: pick.court === 3 ? 'chain' : 'swish', rim: 'rim', block: 'block', catch: 'catch', score: 'roar' }[e.type];
+  const say = { dunk: 'slam', oop: 'slam', swish: 'chain', rim: 'rim', block: 'block', catch: 'catch', score: 'roar' }[e.type];
   if (say) sfx(say);
 }
 
@@ -342,10 +367,15 @@ function flash() { const el = $('#cine .flash'); el.classList.remove('on'); void
 
 // ---------------------------------------------------------------- loop
 const fx = { dribble: () => screen === 'play' && sfx('dribble'), rumble: () => sfx('rumble') };
+let touched = 0, skip = false;        // when somebody last did something
+const awake = () => { touched = performance.now(); };
 function frame(now) {
   requestAnimationFrame(frame);
+  // Nobody has touched a menu for a minute: half the frames will do, and the machine can cool down.
+  const away = (screen !== 'play' || paused) && !cine && now - touched > 60000;
+  if (away && (skip = !skip)) return;
   const real = (now - last) / 1000 || 0, dt = Math.min(0.05, real); last = now;
-  stage.tune(real);
+  if (!away) stage.tune(real);
   padNav(nav);
   if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } drawControls(); }
   if (!paused && cine) runReplay(dt);
@@ -392,7 +422,16 @@ async function boot() {
   loadStep(2); await paint();
   try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
   watchKeys(onKey);
+  for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, awake, { passive: true });
+  // The pictures only live on the graphics card, so if the browser takes it away and gives it back, start over.
+  $('#view').addEventListener('webglcontextrestored', () => location.reload());
   addEventListener('blur', () => setPause(true));
+  const venue = COURTS.findIndex(c => c.id === new URLSearchParams(location.search).get('court'));
+  if (venue >= 0) {
+    pick.court = venue;
+    pick.rival = COURTS[venue].home;
+    if (pick.crew === pick.rival) pick.crew = 0;
+  }
   loadStep(3); await paint();
   stage.setCourt(pick.court);
   loadStep(4); await paint();
@@ -407,16 +446,17 @@ async function boot() {
   }
   // #replay: a computer-vs-computer game fast-forwarded to its first dunk, then the replay of it. #replay-shot does the same
   // for the first jumper. Add -hold (#replay-hold, #replay-shot-hold) to freeze it just before the bucket, for screenshots.
-  if (location.hash.startsWith('#replay')) debugReplay(location.hash.includes('shot'), location.hash.endsWith('-hold'));
+  if (location.hash.startsWith('#replay')) debugReplay(location.hash.includes('shot'), location.hash.endsWith('-hold'), location.hash.includes('party'));
   requestAnimationFrame(frame);
 }
-function debugReplay(shot, hold) {
-  startMatch(); newGame([]); $('#tags').innerHTML = '';
+function debugReplay(shot, hold, party) {
+  startMatch(); newGame([]); $('#tags').innerHTML = ''; meters = [];
   for (let i = 0; i < 60 * 900 && game.phase !== 'over' && !cue; i++) {
+    if (party && game.phase === 'play' && game.ball.holder) game.party[game.offense] = PARTY_TIME;
     step(game, []); const evs = game.events.splice(0); tape.push(game, evs);
-    for (const e of evs) if (e.type === 'score' && (e.p.state === 'dunk' && e.p.slammed) !== shot) {
+    for (const e of evs) if (e.type === 'score' && (!party || e.swing) && (e.p.state === 'dunk' && e.p.slammed) !== shot) {
       const s = describe(game, e, tape);
-      if (!shot || s.far > 4) cue = { wait: 0, kind: shot ? 'deep' : s.oop ? 'oop' : 'dunk', s, key: tape.n - 1, pid: e.p.id, team: e.team, how: shot ? 'shot' : s.oop ? 'oop' : 'dunk' };
+      if (!shot || s.far > 4) cue = { wait: 0, kind: party ? 'party' : shot ? 'deep' : s.oop ? 'oop' : 'dunk', s, key: tape.n - 1, pid: e.p.id, team: e.team, how: shot ? 'shot' : s.oop ? 'oop' : 'dunk' };
     }
   }
   for (let i = 0; i < 48 && cue; i++) { step(game, []); tape.push(game, game.events.splice(0)); }

@@ -9,13 +9,13 @@ const PHASES = ['tip', 'play', 'scored', 'inbound', 'over'];
 const MODES = ['dead', 'held', 'shot', 'pass', 'lob', 'loose'];
 // Everything the renderer and the Baller rig read off a player, as plain numbers.
 const NUM = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 't', 'wait', 'T', 'kind', 'hangT', 'trickN', 'turbo'];
-const FLAGS = ['oop', 'slammed', 'fire', 'sprint', 'shove'];
+const FLAGS = ['oop', 'slammed', 'fire', 'sprint', 'shove', 'partyShot'];
 const PS = NUM.length + 2;                  // + state code + flag bits
-const GS = 12;                              // phase, phaseT, scorer, offense, winner, ball x y z, mode, holder, shooter, time
+const GS = 13;                              // phase, phaseT, scorer, offense, winner, ball x y z, mode, holder, shooter, time, partyShot
 const KEEP = new Set(['release', 'lob', 'dunkStart', 'dunk', 'oop', 'swish', 'rim', 'block', 'score', 'land', 'bounce', 'catch', 'steal', 'shove', 'ankles']);
 
 export const LONG = ARC + 1.6;              // a 2 from this far out is worth seeing again whenever it drops
-const GAP = { winner: 0, oop: 6, dunk: 14, deep: 10 };     // game seconds since the last replay
+const GAP = { winner: 0, party: 0, oop: 6, dunk: 14, deep: 10 };     // game seconds since the last replay
 const id = (o) => (o ? o.id : -1);
 
 // A ring buffer of the last SECONDS of sim frames. Frames are numbered from the start of the game; frame n sits in slot n % N.
@@ -39,7 +39,7 @@ export class Recorder {
     }
     const o = s * GS, a = this.g;
     a[o] = Math.max(0, PHASES.indexOf(g.phase)); a[o + 1] = g.phaseT; a[o + 2] = id(g.scorer); a[o + 3] = g.offense; a[o + 4] = g.winner;
-    a[o + 5] = b.x; a[o + 6] = b.y; a[o + 7] = b.z; a[o + 8] = Math.max(0, MODES.indexOf(b.mode)); a[o + 9] = id(b.holder); a[o + 10] = id(b.shooter); a[o + 11] = g.time;
+    a[o + 5] = b.x; a[o + 6] = b.y; a[o + 7] = b.z; a[o + 8] = Math.max(0, MODES.indexOf(b.mode)); a[o + 9] = id(b.holder); a[o + 10] = id(b.shooter); a[o + 11] = g.time; a[o + 12] = +!!b.partyShot;
     const list = this.ev[s]; list.length = 0;
     for (const e of events) if (KEEP.has(e.type)) list.push({ type: e.type, pid: id(e.p), vid: id(e.victim || e.to), pts: e.pts, swing: e.swing, team: e.team, kind: e.kind, d: e.type === 'release' ? hoopDist(e.p) : 0 });
     this.n++;
@@ -68,7 +68,7 @@ export class Recorder {
     const g0 = s0 * GS, g1 = s1 * GS, G = this.g, b = v.ball, who = (n) => (n >= 0 ? v.players[n] : null);
     v.phase = PHASES[G[g1]]; v.phaseT = G[g1 + 1]; v.scorer = who(G[g1 + 2]); v.offense = G[g1 + 3]; v.winner = G[g1 + 4]; v.time = G[g1 + 11];
     b.px = G[g0 + 5]; b.py = G[g0 + 6]; b.pz = G[g0 + 7]; b.x = G[g1 + 5]; b.y = G[g1 + 6]; b.z = G[g1 + 7];
-    b.mode = MODES[G[g1 + 8]]; b.holder = who(G[g1 + 9]); b.shooter = who(G[g1 + 10]);
+    b.mode = MODES[G[g1 + 8]]; b.holder = who(G[g1 + 9]); b.shooter = who(G[g1 + 10]); b.partyShot = !!G[g1 + 12];
     return alpha;
   }
 }
@@ -85,7 +85,7 @@ export function standIn(g) {
 
 // Is this bucket worth a replay? s describes it; lastAt is the game time of the last one.
 export function judge(s, lastAt = -1e9) {
-  const kind = s.winner ? 'winner' : s.oop ? 'oop' : s.dunk ? 'dunk' : s.deep && (s.far >= LONG || s.late || s.swing) ? 'deep' : null;
+  const kind = s.winner ? 'winner' : s.swing ? 'party' : s.oop ? 'oop' : s.dunk ? 'dunk' : s.deep && (s.far >= LONG || s.late) ? 'deep' : null;
   if (!kind || s.time - lastAt < GAP[kind]) return null;
   return kind;
 }

@@ -18,7 +18,7 @@ export function portrait(def, crew, team) {
   const sun = new THREE.DirectionalLight('#fff4e6', 2.4); sun.position.set(-2, 4, 5); scene.add(sun);
   const keep = [rimLight.rimL.value.clone(), rimLight.rimR.value.clone(), rimLight.rimPx.value];
   rimLight.rimL.value.set('#ffffff'); rimLight.rimR.value.set(crew.main); rimLight.rimPx.value = H / 900;
-  const b = new Baller(def, crew), g = { ball: { x: 0, z: 9, holder: null }, phase: 'over', winner: team, offense: team, lineup: true };
+  const b = new Baller(def, crew, ['cool', 'hype'], true), g = { ball: { x: 0, z: 9, holder: null }, phase: 'over', winner: team, offense: team, lineup: true };
   const p = { x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vz: 0, vy: 0, face: 0, state: 'run', t: 0, team };
   b.update(p, g, 0.016, 1, 1); for (let k = 0; k < 40; k++) b.apply(b.target(p, g, 1), 0.05);
   b.setMood('hype'); b.root.rotation.y = -0.45; scene.add(b.root); b.root.updateMatrixWorld(true);
@@ -27,7 +27,7 @@ export function portrait(def, crew, team) {
   r.render(scene, cam);
   const url = r.domElement.toDataURL('image/png');
   rimLight.rimL.value.copy(keep[0]); rimLight.rimR.value.copy(keep[1]); rimLight.rimPx.value = keep[2];
-  scene.remove(b.root); r.dispose(); r.forceContextLoss();
+  b.dispose(); b.free(); r.dispose(); r.forceContextLoss();
   return url;
 }
 

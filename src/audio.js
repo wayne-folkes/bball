@@ -2,7 +2,7 @@
 const DIR = new URL('../assets/', import.meta.url).href;
 // name: [files, volume, pitch wobble]. Several files means a different one each time.
 const SFX = {
-  dribble: [['dribble1', 'dribble2', 'dribble3', 'dribble4'], 0.62, 0.05], bounce: [['bounce'], 0.7, 0.08], swish: [['swish'], 0.95, 0.05], chain: [['chain'], 0.9, 0.06],
+  dribble: [['dribble1', 'dribble2', 'dribble3', 'dribble4'], 0.62, 0.05], bounce: [['bounce'], 0.7, 0.08], chain: [['chain'], 0.9, 0.06],
   rim: [['rim1', 'rim2'], 0.8, 0.04], slam: [['slam'], 1, 0.02], pass: [['pass'], 0.4, 0.1], catch: [['catch'], 0.45, 0.08], squeak: [['squeak1', 'squeak2', 'squeak3'], 0.2, 0.12], swipe: [['swipe'], 0.45, 0.1],
   block: [['block'], 1, 0.04], thud: [['thud'], 0.9, 0.06], steal: [['steal'], 0.7, 0.05], fire: [['fire'], 0.9, 0], party: [['party'], 0.9, 0], whistle: [['whistle'], 0.5, 0.01], move: [['move'], 0.6, 0.03], ok: [['ok'], 0.6, 0],
   count: [['count'], 0.85, 0], go: [['go'], 0.7, 0], rumble: [['rumble'], 0.55, 0.03], cheer: [['cheer', 'cheer2'], 0.75, 0.05], roar: [['roar'], 1, 0.03], ooh: [['ooh'], 0.42, 0.06],

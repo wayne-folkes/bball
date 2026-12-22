@@ -29,7 +29,7 @@ export function build() {
       for (let i = 0; i < 150; i++) { c.fillStyle = k.pick([RED, '#ff8a2a', '#ffc13a', '#b5222f']); c.beginPath(); c.ellipse(k.r(-17, 17), k.r(-9.5, 9.5) * (k.rand() < 0.5 ? 1 : 0.98), 0.13, 0.06, k.r(0, 3), 0, 7); c.fill(); }
     },
   });
-  k.hoops({ pole: '#0c5a3a', mark: RED, board: CREAM, chain: true });
+  k.hoops({ pole: '#0c5a3a', mark: RED, board: CREAM });
 
   // The Cage itself.
   k.fence(-16.6, -9.1, 16.6, -9.1, 5.4, '#ffe0a8'); k.fence(-16.6, -9.1, -16.6, 9, 5.4, '#ffe0a8'); k.fence(16.6, -9.1, 16.6, 9, 5.4, '#ffe0a8');

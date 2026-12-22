@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { score } from '../src/routine.js';
+import { CREWS } from '../src/teams.js';
+
+// The browser finds three through an import map, so point node at the same vendored file.
+const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href;
+registerHooks({ resolve: (name, ctx, next) => (name === 'three' ? { url: THREE_URL, format: 'module', shortCircuit: true } : next(name, ctx)) });
+const THREE = await import('three');
+const { J } = await import('../src/body.js');
+const { show } = await import('../src/showcase.js');
+const { SIZE } = await import('../src/sim.js');
+
+// The bones of a Baller, without the mesh, which needs a canvas.
+function rig(def) {
+  const root = new THREE.Group(), b = {}, bone = (name, parent, x, y, z) => { b[name] = new THREE.Bone(); b[name].position.set(x, y, z); parent.add(b[name]); return b[name]; };
+  bone('body', root, 0, J.body, 0); bone('torso', b.body, 0, J.torso - J.body, 0); bone('head', b.torso, 0, J.neck - J.torso, 0);
+  for (const [k, s] of [['l', 1], ['r', -1]]) {
+    bone(k + 'Sh', b.torso, s * (0.2 * def.body.w + 0.012), J.sh - J.torso, -0.006).rotation.order = 'XZY';
+    bone(k + 'El', b[k + 'Sh'], 0, -J.elbow, 0); bone(k + 'Wr', b[k + 'El'], 0, -J.wrist, 0.006).rotation.order = 'YXZ';
+    bone(k + 'Fi', b[k + 'Wr'], 0, -0.1, 0); bone(k + 'Ix', b[k + 'Wr'], 0, -0.1, 0);
+    bone(k + 'Hip', b.body, s * 0.098 * (0.75 + 0.25 * def.body.w), J.hip - J.body, 0); bone(k + 'Kn', b[k + 'Hip'], 0, -J.knee, 0); bone(k + 'An', b[k + 'Kn'], 0, -J.ankle, 0);
+  }
+  root.scale.setScalar(def.h / 1.98 * SIZE);
+  return { b, def, root };
+}
+const everyone = CREWS.flatMap((c) => c.players.map((def, slot) => ({ def, slot })));
+
+test('on the bones: no pops, planted feet, and a palm that stays on a ball that misses the legs', () => {
+  const dt = 1 / 120, ball = new THREE.Vector3(), at = new THREE.Vector3(), worst = [];
+  for (const { def, slot } of everyone) {
+    const r = rig(def), s = score(slot, def), radius = 0.17 / r.root.scale.y, was = {};
+    let y = null; const peak = {}; const note = (k, v, t) => { if (!Number.isNaN(peak[k]?.v) && !(v <= (peak[k]?.v ?? 0))) peak[k] = { v, t, act: `${now.act} ${now.phase.toFixed(2)}` }; }; let now;
+    for (let t = 0; t < s.span * 1.2; t += dt) {
+      const P = now = show(r, slot, t, ball); r.root.updateMatrixWorld(true);
+      if (y !== null) note('ball', Math.abs(ball.y - y), t); y = ball.y;
+      for (const k in r.b) { const q = r.b[k].quaternion; if (was[k]) note(k, 2 * Math.acos(Math.min(1, Math.abs(q.dot(was[k])))), t); (was[k] ??= new THREE.Quaternion()).copy(q); }
+      for (const [k, i] of [['rAn', 0], ['lAn', 1]]) { r.root.worldToLocal(r.b[k].getWorldPosition(at)); note('slide', Math.hypot(at.x - P.feet[i].x, at.z - P.feet[i].z - 0.05 * Math.sin(P.feet[i].heel)), t); }
+      for (const k of ['r', 'l']) {      // shin and thigh as lines with some thickness
+        const pts = ['Hip', 'Kn', 'An'].map((j) => r.root.worldToLocal(r.b[k + j].getWorldPosition(new THREE.Vector3())));
+        for (const [i, thick] of [[0, 0.075], [1, 0.045]]) note(i ? 'shin' : 'thigh', radius + thick - new THREE.Line3(pts[i], pts[i + 1]).closestPointToPoint(ball, true, at).distanceTo(ball), t);
+      }
+      if (P.phase < 0.42) { const k = P.hands[1] > P.hands[0] ? 'lWr' : 'rWr'; r.root.worldToLocal(r.b[k].localToWorld(at.set(0, -0.085, 0))); note('grip', Math.abs(at.distanceTo(ball) - radius), t); }
+    }
+    for (const [k, { v, t, act }] of Object.entries(peak)) { const cap = { ball: 0.06, slide: 0.005, grip: 0.07, shin: 0, thigh: 0.02 }[k] ?? 0.25; if (!(v <= cap)) worst.push(`${def.name} ${k} ${v.toFixed(3)} at ${t.toFixed(2)} (${act})`); }
+  }
+  assert.deepEqual(worst, []);
+});

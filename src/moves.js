@@ -14,10 +14,18 @@ export function sample(c, u, q) {
   const o = W - 3, m = (n) => (D[a + o + n] + (D[b + o + n] - D[a + o + n]) * k) / 10000;
   return hip.set(m(0), m(1), m(2));
 }
+// The recordings are all right-handed. Seen in a mirror they work for the left.
+const OTHER = BONES.map((n) => BONES.indexOf(n.replace(/^[lr](?=[A-Z])/, (c) => (c === 'l' ? 'r' : 'l'))));
+export function flipSides(q, hips) {
+  for (const a of q) { a.y *= -1; a.z *= -1; }
+  OTHER.forEach((o, i) => { if (o > i) { A.copy(q[i]); q[i].copy(q[o]); q[o].copy(A); } });
+  hips.x *= -1; return hips;
+}
 
 // How high the ball is in its bounce: 0 on the floor, 1 in the hand.
 export function bounce(c, u) {
-  const h = c.hits; if (!h?.length) return 1;
+  let h = c.hits; if (!h?.length) return 1;
+  if (!c.loop && h[0] < 0.1) h = h.slice(1);        // a bounce right at the start belongs to the dribble before the move
   let i = h.findLastIndex((x) => x <= u); const a = i < 0 ? h.at(-1) - 1 : h[i], b = i + 1 < h.length ? h[i + 1] : c.loop ? h[0] + 1 : 1.35;
   if (!c.loop && i < 0) return Math.sin(Math.PI * clamp(0.5 + u / h[0] / 2, 0, 1));        // a move starts with the ball in hand
   return Math.sin(Math.PI * clamp((u - a) / (b - a), 0, 1)) ** 0.75;

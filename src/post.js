@@ -4,13 +4,16 @@ import * as THREE from 'three';
 const vertexShader = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader, fragmentShader: 'varying vec2 v;' + fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
 const LEVELS = 5;
+// Packed colour with no alpha: half the memory of plain half floats, which counts when every pixel is held four times over.
+// A graphics card that can't draw to it gets plain half floats.
+export const packed = (r) => ({ type: THREE.HalfFloatType, ...(r.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}) });
 
 export class Post {
   constructor(renderer) {
     this.r = renderer; this.bloomCut = 1.05;
-    const half = { type: THREE.HalfFloatType };
-    this.main = new THREE.WebGLRenderTarget(4, 4, { ...half, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-    this.mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false }));
+    const colour = packed(renderer);
+    this.main = new THREE.WebGLRenderTarget(4, 4, { ...colour, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    this.mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { ...colour, depthBuffer: false }));
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
     // Shrink through a chain of ever smaller images, then add them back up: a soft glow with a long tail.

@@ -14,7 +14,13 @@ const BALL_G = 9.8;
 const JUMP_V = 6.3;
 export const SHOT_IDEAL = 0.36;           // seconds after take-off that is a perfect release
 export const SHOT_MAX = 0.66;
-const PARTY_TIME = 12;
+// How far off SHOT_IDEAL a release can be, in seconds either way. Inside `perfect` it earns the bonus; `skill` widens that for each
+// point of shooting. Past `close` it is badly off, and by `worst` the timing has halved the chance. People get more room than the CPU.
+export const TIMING = {
+  human: { perfect: 0.05, skill: 0.003, close: 0.14, worst: 0.3, flat: true },      // flat: anywhere in the perfect window is as good as the middle
+  cpu: { perfect: 0.045, skill: 0, close: 0.12, worst: 0.3, flat: false },
+};
+export const PARTY_TIME = 12;
 export const TRICK_T = 0.5;
 
 export const NO_INPUT = { x: 0, z: 0, shoot: false, pass: false, trick: false, turbo: false, special: false };
@@ -58,7 +64,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
     humans: humanTeams.map((team, i) => ({
       team, pid: team * 3 + (humanTeams.indexOf(team) === i ? 2 : 0), prev: NO_INPUT,
     })),
-    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', holder: null, t: 0, tried: new Set() },
+    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, tried: new Set() },
     score: [0, 0], style: [0, 0], party: [0, 0], tricks: 0,
     phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
   };
@@ -66,7 +72,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
 
 const emit = (g, type, data = {}) => g.events.push({ type, ...data });
 export const humanOf = (g, p) => g.humans.find((h) => h.pid === p.id);
-const setState = (p, state, extra = {}) => { p.state = state; p.t = 0; Object.assign(p, extra); };
+const setState = (p, state, extra = {}) => { p.state = state; p.t = 0; p.partyShot = false; Object.assign(p, extra); };
 
 export function addStyle(g, team, n) {
   if (g.party[team] > 0) return;
@@ -100,6 +106,13 @@ export function step(g, inputs = []) {
   g.humans.forEach((h, i) => { h.was = !!inputs[i]?.shoot; });
 
   gatherInput(g, inputs);
+  // A teammate can arm a shot on the same tick, regardless of roster order.
+  if (g.phase === 'play') for (const p of g.players) {
+    if (!p.press.special || g.style[p.team] < 100 || (p.state !== 'run' && p.state !== 'trick')) continue;
+    g.style[p.team] = 0;
+    g.party[p.team] = PARTY_TIME;
+    emit(g, 'party', { team: p.team });
+  }
   for (const p of g.players) updatePlayer(g, p);
   separate(g);
   updateBall(g);
@@ -177,7 +190,22 @@ function updatePlayer(g, p) {
       if (!p.done && p.t > 0.09) { p.done = true; tryStrip(g, p); }
       if (p.state === 'steal' && p.t > 0.42) setState(p, 'run');
       break;
-    case 'trick': if (p.t > TRICK_T) setState(p, 'run'); break;
+    case 'trick':
+      // A tap near the exit keeps its aim and turbo modifier, even if the
+      // player lets go before the dribble animation finishes.
+      if (has && p.t >= TRICK_T - 0.2 && (p.press.shoot || p.press.pass)) {
+        p.followUp = { shoot: p.press.shoot, turbo: p.inp.turbo, x: p.inp.x, z: p.inp.z };
+      }
+      if (p.t >= TRICK_T) {
+        setState(p, 'run');
+        const next = p.followUp;
+        p.followUp = null;
+        if (has && next && g.phase === 'play') {
+          if (next.shoot) startShot(g, p, next);
+          else startPass(g, p, next);
+        }
+      }
+      break;
     case 'stumble': if (p.t > 0.95) setState(p, 'run'); break;
     case 'down': if (p.t > 1.25) setState(p, 'run'); break;
   }
@@ -187,11 +215,6 @@ function updatePlayer(g, p) {
 function act(g, p, has) {
   if (g.phase === 'inbound' && has) { if ((p.press.pass && inPlace(g, p)) || g.phaseT > 3.5) startPass(g, p); return; }
   if (g.phase !== 'play') { if ((g.phase === 'scored' || g.phase === 'inbound') && p.press.pass && humanOf(g, p) && g.offense !== p.team) switchDefender(g, p); return; }
-  if (p.press.special && g.style[p.team] >= 100) {
-    g.style[p.team] = 0;
-    g.party[p.team] = PARTY_TIME;
-    emit(g, 'party', { team: p.team });
-  }
   if (has) {
     if (p.press.shoot) startShot(g, p);
     else if (p.press.pass) startPass(g, p);
@@ -269,9 +292,18 @@ export function canDunk(p, turbo) {
   return d < 1.8 || (p.vx * (hoopX(p.team) - p.x) - p.vz * p.z) / d > 1.5;   // heading at the rim
 }
 
-function startShot(g, p) {
-  if (canDunk(p, p.inp.turbo && p.turbo > 0.05)) return startDunk(g, p, false);
-  setState(p, 'shoot', { relT: SHOT_IDEAL + (g.rand() + g.rand() - 1) * (0.2 - p.def.sht * 0.012) });
+// Lock the charge to this attempt. Blocks, misses, strips and broken lobs
+// spend it too. The timer only limits when the gather can begin.
+function takeParty(g, p) {
+  if (g.party[p.team] <= 0) return false;
+  g.party[p.team] = 0;
+  emit(g, 'partyShot', { p, team: p.team });
+  return true;
+}
+
+function startShot(g, p, input = p.inp) {
+  if (canDunk(p, input.turbo && p.turbo > 0.05)) return startDunk(g, p, false);
+  setState(p, 'shoot', { partyShot: takeParty(g, p), relT: SHOT_IDEAL + (g.rand() + g.rand() - 1) * (0.2 - p.def.sht * 0.012) });
   p.vy = 5.4;
   emit(g, 'jump', { p });
 }
@@ -284,7 +316,7 @@ function startDunk(g, p, oop) {
   if (nx * Math.sign(hx) > -0.35) { nx = -Math.sign(hx) * 0.35; nz = Math.sign(nz || 1) * 0.94; }
   const wild = p.def.dnk >= 8 || p.fire;
   setState(p, 'dunk', {
-    oop, wait: oop ? 0.2 : 0, T, slammed: false, vx: 0, vz: 0, vy: 0, tried: new Set(),
+    partyShot: takeParty(g, p), oop, wait: oop ? 0.2 : 0, T, slammed: false, vx: 0, vz: 0, vy: 0, tried: new Set(),
     kind: Math.floor(g.rand() * (wild ? 5 : 3)),
     lift: 0.35 + p.def.dnk * 0.1 + (p.fire ? 0.6 : 0),
     from: { x: p.x, z: p.z }, to: { x: hx + nx * 0.55, z: nz * 0.55 },
@@ -326,7 +358,7 @@ function updateDunk(g, p) {
         const d = Math.max(dist(p, q), 0.1);
         q.vx = (q.x - p.x) / d * 5; q.vz = (q.z - p.z) / d * 5;
       }
-      addStyle(g, p.team, p.oop ? 20 : 11);
+      if (!p.partyShot) addStyle(g, p.team, p.oop ? 20 : 11);      // a special can't pay for the next one
       emit(g, p.oop ? 'oop' : 'dunk', { p, kind: p.kind });
       score(g, p, 1);
     }
@@ -339,13 +371,21 @@ function updateDunk(g, p) {
 // CPU crews facing a human shoot a touch colder and reach less.
 export const easesOff = (g, team) => g.humans.length > 0 && !g.humans.some((h) => h.team === team);
 
+const timing = (g, p) => (humanOf(g, p) ? TIMING.human : TIMING.cpu);
+export const perfectWindow = (g, p) => { const w = timing(g, p); return w.perfect + w.skill * p.def.sht; };
+// What a release at time t gets called.
+export function judgeRelease(g, p, t) {
+  const err = t - SHOT_IDEAL, off = Math.abs(err);
+  return { grade: off < perfectWindow(g, p) ? 'perfect' : err < 0 ? 'early' : 'late', close: off <= timing(g, p).close };
+}
+
 export function makeChance(g, p, t) {
-  const d = hoopDist(p), err = Math.abs(t - SHOT_IDEAL);
+  const d = hoopDist(p), err = Math.abs(t - SHOT_IDEAL), w = timing(g, p), perfect = perfectWindow(g, p), free = w.flat ? perfect : 0;
   let c = d < 2.4 ? 0.86
     : d <= ARC ? 0.72 - 0.035 * (d - 2.4) + (p.def.sht - 5) * 0.025
       : 0.52 - 0.06 * (d - ARC) + (p.def.sht - 5) * 0.035;
-  c *= 0.5 + 0.5 * clamp(1 - err / 0.3, 0, 1);
-  if (err < 0.045) c += 0.14;
+  c *= 0.5 + 0.5 * clamp(1 - (err - free) / (w.worst - free), 0, 1);
+  if (err < perfect) c += 0.14;
   let contest = 0;
   for (const q of g.players) if (q.team !== p.team && q.state !== 'down' && q.state !== 'stumble') {
     const near = clamp((2.1 - dist(p, q)) / 1.4, 0, 1);
@@ -353,7 +393,7 @@ export function makeChance(g, p, t) {
   }
   c -= contest;
   if (p.fire) c += 0.18;
-  if (g.party[p.team] > 0) c += 0.12;
+  if (p.partyShot) c += 0.12;
   if (easesOff(g, p.team)) c -= 0.07;
   c += clamp((g.score[1 - p.team] - g.score[p.team]) * 0.012, 0, 0.1);   // trailing crews get a small lift
   return clamp(c, 0.02, 0.97);
@@ -361,30 +401,29 @@ export function makeChance(g, p, t) {
 
 function release(g, p) {
   const b = g.ball, d = hoopDist(p), made = g.rand() < makeChance(g, p, p.t);
-  const err = p.t - SHOT_IDEAL;
   const a = g.rand() * Math.PI * 2, off = made ? 0 : 0.24;
   const sx = p.x + Math.sin(p.face) * 0.25, sz = p.z + Math.cos(p.face) * 0.25, sy = reach(p) + 0.1;
   const T = 0.78 + d * 0.05;
   Object.assign(b, {
-    holder: null, mode: 'shot', t: 0, T, made, rimGuard: null, shooter: p, pts: d > ARC ? 2 : 1, x: sx, y: sy, z: sz,
+    holder: null, mode: 'shot', partyShot: p.partyShot, t: 0, T, made, rimGuard: null, shooter: p, pts: d > ARC ? 2 : 1, x: sx, y: sy, z: sz,
     vx: (hoopX(p.team) + Math.cos(a) * off - sx) / T, vz: (Math.sin(a) * off - sz) / T,
     vy: (RIM_Y + (made ? 0 : 0.1) - sy + 0.5 * BALL_G * T * T) / T,
   });
   b.tried.clear(); b.dist = d;
   p.stats.fga++; if (b.pts === 2) p.stats.deepA++;
-  emit(g, 'release', { p, perfect: Math.abs(err) < 0.045, early: err < -0.12, late: err > 0.12, pts: b.pts });
+  emit(g, 'release', { p, t: p.t, ...judgeRelease(g, p, p.t), pts: b.pts });
 }
 
 export function openness(g, p) {
   return Math.min(...g.players.filter((q) => q.team !== p.team).map((q) => dist(p, q)));
 }
 
-export function passTarget(g, p) {
+export function passTarget(g, p, input = p.inp) {
   const mates = g.players.filter((q) => q.team === p.team && q !== p && q.state !== 'down');
-  const len = Math.hypot(p.inp.x, p.inp.z);
+  const len = Math.hypot(input.x, input.z);
   const value = (q) => {
     const d = Math.max(dist(p, q), 0.1);
-    const aim = len > 0.3 ? ((q.x - p.x) * p.inp.x + (q.z - p.z) * p.inp.z) / (d * len) : 0;
+    const aim = len > 0.3 ? ((q.x - p.x) * input.x + (q.z - p.z) * input.z) / (d * len) : 0;
     return aim * 4 + Math.min(openness(g, q), 3) * 0.5 - hoopDist(q) * 0.05;
   };
   return mates.sort((a, b) => value(b) - value(a))[0];
@@ -392,11 +431,11 @@ export function passTarget(g, p) {
 
 export const oopReady = (q) => free(q) && q.y === 0 && q.def.dnk >= 4 && hoopDist(q) < 6 && Math.abs(q.x) < HOOP_X;
 
-function startPass(g, p) {
+function startPass(g, p, input = p.inp) {
   const mates = g.players.filter((q) => q.team === p.team && q !== p && oopReady(q));
   const b = g.ball;
-  let q = passTarget(g, p);
-  const lob = p.inp.turbo && mates.length;
+  let q = passTarget(g, p, input);
+  const lob = input.turbo && mates.length;
   if (!q) return;
   if (lob) q = mates.sort((m, n) => n.def.dnk - m.def.dnk)[0];
   Object.assign(b, { holder: null, mode: 'pass', t: 0, passer: p, target: q, y: p.def.h * 0.72 });
@@ -407,7 +446,7 @@ function startPass(g, p) {
     const T = q.wait + q.T * 0.74, s = 0.74, hy = RIM_Y + 0.12 - q.def.h * 1.2 * SIZE;
     const cx = q.from.x + (q.to.x - q.from.x) * s, cz = q.from.z + (q.to.z - q.from.z) * s;
     const cy = hy * s + 4 * q.lift * s * (1 - s) + q.def.h * 1.25 * SIZE;
-    Object.assign(b, { mode: 'lob', T, vx: (cx - b.x) / T, vz: (cz - b.z) / T, vy: (cy - b.y + 0.5 * BALL_G * T * T) / T });
+    Object.assign(b, { mode: 'lob', partyShot: q.partyShot, T, vx: (cx - b.x) / T, vz: (cz - b.z) / T, vy: (cy - b.y + 0.5 * BALL_G * T * T) / T });
   }
   emit(g, lob ? 'lob' : 'pass', { p, to: q });
   // Whoever threw it takes over whoever catches it.
@@ -417,9 +456,14 @@ function startPass(g, p) {
 
 const TRICKS = ['Crossover', 'Spin cycle', 'Behind the back', 'Between the legs'];
 function startTrick(g, p) {
-  const len = Math.hypot(p.inp.x, p.inp.z), kind = Math.floor(g.rand() * TRICKS.length);
+  const { x, z, turbo } = p.inp, len = Math.hypot(x, z);
+  // X is the attacking axis. Diagonals favor the lane change, not a
+  // forward move. CPU handlers retain their existing seeded repertoire.
+  const forward = p.team === 0 ? x : -x;
+  const kind = !humanOf(g, p) ? Math.floor(g.rand() * TRICKS.length)
+    : turbo ? 1 : len < 0.25 || Math.abs(z) >= Math.abs(x) ? 0 : forward < 0 ? 2 : 3;
   const near = g.players.filter((q) => q.team !== p.team && dist(p, q) < 2.6);
-  setState(p, 'trick', { kind, trickN: (p.trickN || 0) + 1 });
+  setState(p, 'trick', { kind, followUp: null, trickN: (p.trickN || 0) + 1 });
   g.tricks++;                 // per possession: each extra move buys less
   // Two moves is a move; more than that, or doing it gassed, and the ball gets away from you.
   if (g.rand() < Math.max(0, g.tricks - 2) * 0.22 + (p.turbo < 0.12 && !p.fire ? 0.25 : 0)) {
@@ -485,7 +529,7 @@ function block(g, q, shooter) {
 // ---------------------------------------------------------------- ball
 function loose(g, x, y, z, vx, vy, vz, notFor = null) {
   if (g.phase === 'inbound') { g.phase = 'play'; g.inbounder = null; }
-  Object.assign(g.ball, { mode: 'loose', holder: null, t: 0, x, y, z, vx, vy, vz, notFor, rebound: false });
+  Object.assign(g.ball, { mode: 'loose', partyShot: false, holder: null, t: 0, x, y, z, vx, vy, vz, notFor, rebound: false });
 }
 
 function setHolder(g, p) {
@@ -493,7 +537,7 @@ function setHolder(g, p) {
   if (b.mode === 'pass' || b.mode === 'lob') emit(g, 'catch', { p });
   if (g.assist && g.assist.to !== p) g.assist = null;
   if (g.offense !== p.team || b.mode === 'loose') { g.possT = 0; g.tricks = 0; }
-  Object.assign(b, { holder: p, mode: 'held', t: 0 });
+  Object.assign(b, { holder: p, mode: 'held', partyShot: false, t: 0 });
   g.offense = p.team;
   if (g.phase === 'scored' && p === g.inbounder) { g.phase = 'inbound'; g.phaseT = 0; }
   else if (g.phase === 'scored' || g.phase === 'inbound') { g.phase = 'play'; g.protect = 1.2; g.possT = 0; g.inbounder = null; }
@@ -590,7 +634,7 @@ function intercept(g, base) {
 function finishShot(g) {
   const b = g.ball, p = b.shooter;
   if (b.made) {
-    if (b.pts === 2) addStyle(g, p.team, 10);
+    if (b.pts === 2 && !b.partyShot) addStyle(g, p.team, 10);
     emit(g, 'swish', { p, pts: b.pts });
     return score(g, p, b.pts);
   }
@@ -614,14 +658,13 @@ function rimOut(g, p) {
 
 function score(g, p, pts) {
   const team = p.team, b = g.ball;
-  let swing = false;
-  if (g.party[team] > 0) {      // Block Party bucket: one extra for you, one off their board
-    swing = true;
-    pts += 1;
-    g.score[1 - team] = Math.max(0, g.score[1 - team] - 1);
-    g.party[team] = 0;
-  }
   const before = g.score[team] - g.score[1 - team];
+  const swing = !!(g.dunkBy === p ? p.partyShot : b.partyShot);
+  const stolen = swing ? Math.min(1, g.score[1 - team]) : 0;
+  if (swing) {
+    pts++;
+    g.score[1 - team] -= stolen;
+  }
   g.score[team] += pts;
   p.stats.pts += pts;
   const dunk = g.dunkBy === p; g.dunkBy = null;
@@ -633,7 +676,7 @@ function score(g, p, pts) {
   if (helper) helper.stats.ast++;
   if (g.run.team === team) g.run.pts += pts; else g.run = { team, pts, told: false };
   const won = g.score[team] >= TARGET && g.score[team] - g.score[1 - team] >= 2;
-  note(g, won ? 'winner' : dunk ? 'dunk' : b.pts === 2 ? 'deep' : helper ? 'assist' : 'bucket', p, helper, { pts, far, swing });
+  note(g, won ? 'winner' : dunk ? 'dunk' : b.pts === 2 ? 'deep' : helper ? 'assist' : 'bucket', p, helper, { pts, far, swing, stolen });
   if (!won && before <= 0 && g.score[team] > g.score[1 - team] && g.log.length > 2) note(g, 'lead', p, null, { team });
   if (g.run.pts >= 6 && !g.run.told) { g.run.told = true; note(g, 'run', p, null, { team, pts: g.run.pts }); }
   else if (g.run.told) g.log.findLast((e) => e.kind === 'run' && e.team === team).pts = g.run.pts;
@@ -642,13 +685,13 @@ function score(g, p, pts) {
   if (p.fire && ++p.fireMakes >= 4) { p.fire = false; p.streak = 0; emit(g, 'fireOut', { p }); }
   else if (!p.fire && p.streak === 2) emit(g, 'warm', { p });
   else if (!p.fire && p.streak >= 3) { p.fire = true; p.fireMakes = 0; emit(g, 'fire', { p }); }
-  Object.assign(b, { mode: 'dead', holder: null, t: 0, x: hoopX(team), y: RIM_Y - 0.1, z: 0, vx: 0, vy: -2.5, vz: 0 });
+  Object.assign(b, { mode: 'dead', partyShot: false, holder: null, t: 0, x: hoopX(team), y: RIM_Y - 0.1, z: 0, vx: 0, vy: -2.5, vz: 0 });
   g.offense = 1 - team;
   g.scorer = p;
   const takers = g.players.filter((q) => q.team === g.offense), up = takers.filter((q) => q.state !== 'down');
   g.inbounder = (up.length ? up : takers).sort((m, n) => dist(m, b) - dist(n, b))[0];
   g.inSpot = { x: Math.sign(hoopX(team)) * (HL + 0.5), z: g.inbounder.z < 0 ? -1.8 : 1.8 };
   g.phase = 'scored'; g.phaseT = 0;
-  emit(g, 'score', { p, team, pts, swing });
+  emit(g, 'score', { p, team, pts, swing, stolen });
   if (won) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); }
 }

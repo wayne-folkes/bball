@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#111}iframe{border:0;width:100%;height:100%;display:block}</style></head><body>
+<script>
+// Memory and frame-time check. Runs the real game in a frame and counts what it allocates on the graphics card and in canvases.
+// In the console: perf.now() is a snapshot in MB, await perf.run(5) times 5 seconds of frames, perf.gpu() is ms per drawn frame, await perf.press('[data-court="2"]') times a click, perf.game.stage is the stage.
+const probe = () => {
+  const live = new Map(), canvases = [], bound = {}, G = WebGL2RenderingContext.prototype, frames = [], gpu = { tex: 0, rb: 0, buf: 0 };
+  const size = (f) => ({ [0x881A]: 8, [0x8814]: 16, [0x8229]: 1, [0x1903]: 1, [0x81A6]: 4, [0x8CAC]: 4, [0x88F0]: 4, [0x81A5]: 2 }[f] || 4);
+  const set = (o, kind, bytes) => { if (!o) return; const was = live.get(o); if (was) gpu[was.kind] -= was.bytes; live.set(o, { kind, bytes }); gpu[kind] += bytes; };
+  const drop = (o) => { const was = live.get(o); if (was) { gpu[was.kind] -= was.bytes; live.delete(o); } };
+  const wrap = (n, fn) => { const old = G[n]; G[n] = function (...a) { fn.call(this, ...a); return old.apply(this, a); }; };
+  const slot = (t) => (t >= 0x8515 && t <= 0x851A ? 0x8513 : t);
+  let unit = 0; wrap('activeTexture', (u) => { unit = u; });
+  wrap('bindTexture', (t, o) => { bound[unit + ':' + t] = o; }); wrap('bindRenderbuffer', (t, o) => { bound.rb = o; }); wrap('bindBuffer', (t, o) => { bound['b' + t] = o; });
+  wrap('texStorage2D', (t, l, f, w, h) => { let b = 0; for (let i = 0; i < l; i++) b += Math.max(1, w >> i) * Math.max(1, h >> i) * size(f); set(bound[unit + ':' + slot(t)], 'tex', b); });
+  wrap('texImage2D', (t, l, f, ...r) => { if (l) return; const s = r.length > 4 ? { width: r[0], height: r[1] } : r[2]; if (s?.width) set(bound[unit + ':' + slot(t)], 'tex', s.width * s.height * size(f)); });
+  wrap('renderbufferStorage', (t, f, w, h) => set(bound.rb, 'rb', w * h * size(f))); wrap('renderbufferStorageMultisample', (t, n, f, w, h) => set(bound.rb, 'rb', w * h * size(f) * Math.max(1, n)));
+  wrap('bufferData', (t, d) => set(bound['b' + t], 'buf', typeof d === 'number' ? d : d?.byteLength || 0));
+  for (const n of ['deleteTexture', 'deleteRenderbuffer', 'deleteBuffer']) wrap(n, drop);
+  const make = document.createElement.bind(document); let made = 0;
+  document.createElement = (n, ...a) => { const e = make(n, ...a); if (n === 'canvas') { made++; canvases.push(new WeakRef(e)); } return e; };
+  const raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => raf((t) => { const a = performance.now(); f(t); frames.push([t, performance.now() - a]); if (frames.length > 4000) frames.shift(); });
+  const MB = (b) => Math.round(b / 1e5) / 10;
+  parent.perf = {
+    get game() { return window.gotNext; },
+    now() {
+      const c = canvases.map((r) => r.deref()).filter(Boolean), i = window.gotNext?.stage.renderer.info, d = window.gotNext?.stage.renderer.domElement;
+      return { textures: MB(gpu.tex), renderbuffers: MB(gpu.rb), buffers: MB(gpu.buf), canvases: MB(c.reduce((s, e) => s + e.width * e.height * 4, 0)), canvasCount: c.length, canvasesMade: made, total: MB(gpu.tex + gpu.rb + gpu.buf + c.reduce((s, e) => s + e.width * e.height * 4, 0)), heap: performance.memory ? MB(performance.memory.usedJSHeapSize) : null, geometries: i?.memory.geometries, texCount: i?.memory.textures, programs: i?.programs.length, drawn: d && `${d.width}x${d.height}` };
+    },
+    async run(s) {
+      frames.length = 0; await new Promise((r) => setTimeout(r, s * 1000));
+      const gap = frames.slice(1).map((f, i) => f[0] - frames[i][0]).sort((a, b) => a - b), cpu = frames.map((f) => f[1]).sort((a, b) => a - b), at = (l, q) => +(l[Math.floor(l.length * q)] ?? 0).toFixed(1);
+      return { frames: frames.length, fps: +(1000 / (gap.reduce((a, b) => a + b, 0) / gap.length)).toFixed(1), gap50: at(gap, 0.5), gap95: at(gap, 0.95), cpu50: at(cpu, 0.5), cpu95: at(cpu, 0.95), stalls: frames.slice(1).map((f, i) => [Math.round(f[0] - frames[i][0]), Math.round(f[1])]).filter((x) => x[0] > 60) };
+    },
+    // Full cost of a drawn frame, graphics card included: waits for each one to finish.
+    gpu(n = 30) {
+      const st = window.gotNext.stage, gl = st.renderer.getContext(), px = new Uint8Array(4), t = [];
+      for (let i = 0; i < n; i++) { const a = performance.now(); st.draw(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - a); }
+      st.renderer.resetState(); t.sort((a, b) => a - b); return +t[n >> 1].toFixed(2);
+    },
+    // Press something in the game and time the click itself and the worst frame in the second after it.
+    async press(sel) {
+      const a = performance.now(); document.querySelector(sel).click(); const click = performance.now() - a; frames.length = 0;
+      await new Promise((r) => setTimeout(r, 1000));
+      return { click: Math.round(click), worstWork: Math.round(Math.max(...frames.map((f) => f[1]))), worstGap: Math.round(Math.max(...frames.slice(1).map((f, i) => f[0] - frames[i][0]))) };
+    },
+  };
+};
+fetch('../index.html').then((r) => r.text()).then((h) => {
+  const f = document.createElement('iframe'); f.allow = 'autoplay';
+  f.srcdoc = h.replace(/<head[^>]*>/i, (m) => `${m}<base href="${new URL('..', location.href)}"><script>(${probe})()<\/script>`);
+  document.body.append(f);
+});
+</script></body></html>
