@@ -41,9 +41,9 @@ export function build() {
 
   // Hero: the roof sign, bulbs chasing round every letter.
   const SZ = -15.4, SW = 23, SX = -1.5;
-  const face = k.sign(SW, 4.6, (c, W, H) => k.letters(c, 'GOT NEXT', W / 2, H * 0.52, H * 0.86, { fill: RED, ink: '#ffdf8a', drop: '#7a0f2e', edge: 0.09, dx: 0.045, max: W * 0.95 }), SX, 6.1, SZ); face.material.color.setScalar(1.5);
+  const face = k.sign(SW, 4.6, (c, W, H) => k.letters(c, 'GOT NEXT', W / 2, H * 0.52, H * 0.86, { fill: RED, ink: '#ffdf8a', drop: '#7a0f2e', edge: 0.09, dx: 0.045, max: W * 0.95 }), SX, 6.1, SZ); face.material.color.setScalar(1.15);
   const dots = k.neon(SW, 4.6, '#fff0b0', (c) => { c.font = '3.95px Bungee'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.setLineDash([0.02, 0.34]); c.strokeText('GOT NEXT', SW / 2, 4.6 * 0.52, SW * 0.95); }, SX, 6.1, SZ + 0.1, { px: 110, tube: 0.07, power: 3.4 });
-  k.tick((t) => { const u = t % 5; dots.material.color.setScalar(u < 1 ? (Math.floor(u * 12) % 2 ? 3.6 : 0.5) : 3.2); });
+  k.tick((t) => { const u = t % 5; dots.material.color.setScalar(u < 1 ? (Math.floor(u * 12) % 2 ? 3 : 0.5) : 2.1); });
   const iron = lam('#1a2270'); for (let x = SX - 11; x <= SX + 11.1; x += 2.2) { k.bar([x, 0.4, SZ - 0.5], [x, 8.4, SZ - 0.5], 0.07, iron); k.bar([x, 0.4, SZ - 2.6], [x, 7, SZ - 0.5], 0.05, iron); if (x < SX + 10) for (const y of [0.6, 4.4]) k.bar([x, y, SZ - 0.5], [x + 2.2, y + 3.6, SZ - 0.5], 0.04, iron); } for (const y of [3.6, 8.4]) k.bar([SX - 11.4, y, SZ - 0.5], [SX + 11.4, y, SZ - 0.5], 0.09, iron);
 
   // The water tank, unofficial city bird.

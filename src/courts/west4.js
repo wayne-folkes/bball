@@ -4,7 +4,7 @@ import { Kit, lam, glow, SIGN } from '../kit.js';
 import { canvasTex, toon } from '../toon.js';
 import { makeCrowd, row } from '../crowd.js';
 
-const RED = '#e3262e', GREEN = '#0d6b45', CREAM = '#fff2d2', AMBER = '#ffb02e';
+const RED = '#e3262e', GREEN = '#0f7a4c', CREAM = '#fff2d2', AMBER = '#ffb02e';
 
 export function build() {
   const k = new Kit(53);
@@ -86,7 +86,7 @@ export function build() {
   const maples = [k.leaves(['#7a1030', '#c81f2e', '#f0462a', '#ff8a3a']), k.leaves(['#a83018', '#ee6a1c', '#ff9d2a', '#ffd35a'])];
   for (const [x, h, m] of [[-22, 9, 0], [-15.4, 8, 1], [-10, 7, 0], [13.4, 7.4, 1], [18.6, 9, 0], [25, 8.4, 1], [-30, 9.4, 1], [33, 9.6, 0]]) k.tree(x, -13.2, h, maples[m]);
   // Leaves coming down.
-  const N = 90, fall = new THREE.InstancedMesh(new THREE.CircleGeometry(0.11, 5).scale(1.5, 0.8, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N), o = new THREE.Object3D(), tone = new THREE.Color(), fl = Array.from({ length: N }, () => [k.r(-20, 20), k.r(0, 9), k.r(-13, 6), k.r(0, 6), k.r(0.5, 1.1)]);
+  const N = 90, fall = new THREE.InstancedMesh(new THREE.CircleGeometry(0.085, 5).scale(1.5, 0.8, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N), o = new THREE.Object3D(), tone = new THREE.Color(), fl = Array.from({ length: N }, () => [k.r(-20, 20), k.r(0, 9), k.r(-13, 1), k.r(0, 6), k.r(0.5, 1.1)]);
   fl.forEach((_, i) => fall.setColorAt(i, tone.set(k.pick([RED, '#ff8a2a', '#ffc13a', '#c81f2e'])))); fall.frustumCulled = false; k.group.add(fall);
   k.tick((t) => { fl.forEach(([x, y, z, p, v], i) => { const h = 9 - ((t * v + y) % 9); o.position.set(x + Math.sin(t * 0.9 + p) * 0.9 - (9 - h) * 0.25, h, z); o.rotation.set(t * 2 + p, t * 1.4, p); o.updateMatrix(); fall.setMatrixAt(i, o.matrix); }); fall.instanceMatrix.needsUpdate = true; });
 
@@ -97,7 +97,7 @@ export function build() {
   makeCrowd(k, [...row(k, 42, -16.4, 16.4, -9.9), ...row(k, 42, -16.4, 16.4, -10.8, { y: 0.4 }), ...row(k, 36, -16, 16, -11.8, { y: 0.8 }), ...row(k, 7, -27, -18, -10), ...row(k, 5, 18, 26, -11.8)], { tint: ['#a84a4a', '#fff0cc'], rim: '#ffd98a' });
   k.box(34, 0.8, 1.9, lam('#7a2a3a'), 0, 0.35, -11.4);
   return {
-    kit: k, sun: [13, 12, 9], sunColor: '#ffd48a', sunPower: 3, hemi: ['#a8e0e0', '#c8583a', 1.35], fog: ['#ffd9a0', 70, 280],
+    kit: k, sun: [13, 12, 9], sunColor: '#ffd48a', sunPower: 3.7, hemi: ['#c8f0e4', '#d8704a', 1.9], fog: ['#ffd9a0', 70, 280],
     rim: ['#ffd36a', '#57e0d8'], grade: { sat: 1.14, shadow: [0.98, 0.9, 1.14], light: [1.04, 1.01, 0.93], bloom: 0.13 },
   };
 }

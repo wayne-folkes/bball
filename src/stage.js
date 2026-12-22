@@ -6,7 +6,6 @@ import { rimLight } from './body.js';
 import { Post } from './post.js';
 import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
-import { IDLES } from './poses.js';
 import { HOOP_X, RIM_Y, clamp } from './sim.js';
 
 const V = new THREE.Vector3();
@@ -37,6 +36,15 @@ export class Stage {
     addEventListener('resize', () => this.resize());
   }
 
+  // If this machine can't hold about 45 frames a second, trade resolution for speed, one notch at a time.
+  tune(dt) {
+    if (dt <= 0 || dt > 0.25) return;                       // a tab waking up or a court loading isn't a slow machine
+    this.pace = (this.pace ?? 0.016) * 0.98 + dt * 0.02; this.wait = (this.wait ?? 3) - dt;
+    if (this.wait > 0 || this.pace < 0.0225) return;
+    const r = this.renderer.getPixelRatio(); if (r <= 0.6) return;
+    this.renderer.setPixelRatio(Math.max(0.6, r * 0.8)); this.resize(); this.pace = 0.016; this.wait = 2.5;
+  }
+
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
@@ -56,33 +64,24 @@ export class Stage {
     this.sun.color.set(c.sunColor); this.sun.intensity = c.sunPower;
     this.hemi.color.set(c.hemi[0]); this.hemi.groundColor.set(c.hemi[1]); this.hemi.intensity = c.hemi[2];
     this.scene.fog = new THREE.Fog(...c.fog); this.scene.background = new THREE.Color(c.kit.top);
-    this.lamps.forEach((l, j) => { const [x, y, z, col, power, reach] = c.kit.lamps[j] || [0, 0, 0, '#000', 0, 1]; l.position.set(x, y, z); l.color.set(col); l.intensity = power; l.distance = reach; });
     rimLight.rimL.value.set(c.rim[0]); rimLight.rimR.value.set(c.rim[1]); this.post.grade(c.grade);
   }
 
-  setGame(g) {
-    for (const b of this.ballers) b.dispose();
-    this.ballers = g.players.map((p) => { const b = new Baller(p.def, g.crews[p.team]); this.scene.add(b.root); return b; });
+  // The court's own lamps, plus a soft light from the camera side while the crews pose.
+  setLamps(lineup) {
+    const list = [...this.court.kit.lamps]; if (lineup) list[5] = [-0.5, 2.9, 14, '#fff0e0', 34, 16];
+    this.lamps.forEach((l, j) => { const [x, y, z, col, power, reach] = list[j] || [0, 0, 0, '#000', 0, 1]; l.position.set(x, y, z); l.color.set(col); l.intensity = power; l.distance = reach; });
   }
 
-  // Head-and-shoulders picture of a player for the menu, drawn once and kept.
-  portrait(def, crew) {
-    this.shots ??= new Map();
-    if (this.shots.has(def.name)) return this.shots.get(def.name);
-    if (!this.booth) {
-      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(264, 220, false);
-      const s = new THREE.Scene(), key = new THREE.DirectionalLight('#fff1dc', 2.7); key.position.set(-3, 4, 6);
-      s.add(key, new THREE.HemisphereLight('#dfeaff', '#8a6a55', 1.8));
-      this.booth = { r, s, cam: new THREE.PerspectiveCamera(20, 1.2, 0.1, 20) };
-    }
-    const { r, s, cam } = this.booth, b = new Baller(def, crew), y = def.h * 0.9;
-    b.apply({ ...Object.fromEntries(Object.keys(b.pose).map((k) => [k, 0])), ...IDLES[def.swag.idle](1.3), by: 0, lx: 0, lz: 0 }, 99);
-    b.root.rotation.y = 0.32; s.add(b.root);
-    cam.position.set(0, y, 2.45); cam.lookAt(0, y - 0.03, 0);
-    r.render(s, cam);
-    b.dispose();
-    this.shots.set(def.name, r.domElement.toDataURL('image/png'));
-    return this.shots.get(def.name);
+  // lineup: nobody plays, both crews pose for the menu with yours up front.
+  setGame(g, lineup = false) {
+    g.lineup = lineup; this.ball.visible = !lineup; this.setLamps(lineup);
+    if (lineup) g.players.forEach((p) => {
+      const mine = p.team === 0, x = mine ? -2.62 + p.idx * 1.13 : 1.35 + p.idx * 1.22, z = mine ? 8.7 - (p.idx === 1 ? 0.25 : 0) : 6.1 - (p.idx === 1 ? 0.3 : 0);
+      Object.assign(p, { x, z, px: x, pz: z, face: mine ? 0.3 - p.idx * 0.1 : -0.18 - p.idx * 0.1 });
+    });
+    for (const b of this.ballers) b.dispose();
+    this.ballers = g.players.map((p) => { const b = new Baller(p.def, g.crews[p.team]); this.scene.add(b.root); return b; });
   }
 
   makeBall() {
@@ -176,6 +175,8 @@ export class Stage {
       else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
     });
 
+    if (g.lineup) { this.marks.forEach((m) => { m.ring.visible = m.back.visible = m.arc.visible = false; }); this.updateParticles(dt); this.moveCamera(g, dt, mode); this.draw(); return; }
+
     // Ball: drawn in the hand while held, otherwise wherever physics put it.
     if (b.mode === 'held') {
       const p = b.holder;
@@ -232,8 +233,8 @@ export class Stage {
     const b = g.ball, pos = V, look = this.look ??= new THREE.Vector3();
     let rate = 3.6;
     if (mode === 'menu') {
-      const a = Math.sin(this.time * 0.13) * 0.42;
-      pos.set(Math.sin(a) * 17 - 3, 3.7 + Math.sin(this.time * 0.09) * 0.7, Math.cos(a) * 17); look.set(-3.4, 3.7, -4); rate = 1.6;
+      const a = Math.sin(this.time * 0.3);
+      pos.set(a * 0.22, 1.32 + Math.sin(this.time * 0.23) * 0.05, 13.7); look.set(a * 0.1, innerHeight < 800 ? 1.86 : 1.7, 0); rate = 6;
     } else if (g.phase === 'over') {
       const s = g.players[g.mvp ?? 0];
       pos.set(s.x + Math.sin(this.time * 0.3) * 4, 2.4, s.z + 7.4); look.set(s.x - 1.6, 1.6, s.z); rate = 2;
@@ -247,7 +248,7 @@ export class Stage {
       }
       if (dunk) { pos.set(dunk.x * 0.82, 3.6, 10.6); look.set(dunk.x * 0.94, 2.7, 0); rate = 5; }
     }
-    const k = 1 - Math.exp(-dt * rate);
+    const k = this.snap ? 1 : 1 - Math.exp(-dt * rate); this.snap = false;
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
     this.shake = Math.max(0, this.shake - dt * 1.3);
     const s = this.shake * this.shake;
@@ -255,6 +256,9 @@ export class Stage {
     this.camera.lookAt(this.camLook); this.camera.updateMatrixWorld();
     this.camera.getWorldDirection(this.aim ??= new THREE.Vector3()).add(this.camera.position);
   }
+
+  // Skip the glide when jumping between the menu and a game.
+  cut() { this.snap = true; }
 
   // Screen position above a player's head, for DOM labels.
   above(p) {

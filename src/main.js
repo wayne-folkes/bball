@@ -8,8 +8,8 @@ import { startAudio, sfx, setBpm, setHype, setMuted, setMusicLevel } from './aud
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
-const ROWS = ['crew', 'rival', 'mode', 'go', 'court'];
-const pick = { court: 0, crew: 3, rival: 0, mode: 0, row: 3 };
+const ROWS = ['crew', 'rival', 'court', 'mode', 'go'];
+const pick = { court: 0, crew: 3, rival: 0, mode: 0, row: 4 };
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
 
 const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
@@ -17,7 +17,6 @@ const crewBullet = (c) => bullet(c.letter, c.main);
 
 // ---------------------------------------------------------------- menu
 const STATS = [['Run', 'spd'], ['Shot', 'sht'], ['Dunk', 'dnk'], ['Stop', 'def']];
-const squad = (c) => `<div class="squad">${c.players.map((p) => `<div><img src="${stage.portrait(p, c)}" alt="" style="background:${c.main}"><b>${p.name}</b><em>${p.tag}</em>${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${p[k] * 10}%;--c:${c.main}"></i></div>`).join('')}</div>`).join('')}</div>`;
 
 function helpTable() {
   const duo = pick.mode > 0, rows = HELP[duo ? 'duo' : 'solo'];
@@ -25,15 +24,22 @@ function helpTable() {
     <p>Let go of shoot at the top of the jump. Turbo at the rim dunks, turbo and pass throws the lob, turbo and steal is a shove.</p>
     <p>Gamepad: X shoot, A pass, B trick, Y Block Party, triggers turbo.</p>`;
 }
+const hints = (col, who) => `<div>${who ? `<b>${who}</b>` : ''}${HELP[col ? 'duo' : 'solo'].map((r) => `<span><kbd>${r[col || 1]}</kbd>${r[0]}</span>`).join('')}</div>`;
 
 function drawMenu() {
-  const crew = CREWS[pick.crew], rival = CREWS[pick.rival], p2 = pick.mode === 1;
-  const card = (row, c, label) => { $(`[data-row=${row}]`).innerHTML = `<button data-step="-1" aria-label="Previous crew">◀</button><div><small>${label}</small><div class="who">${crewBullet(c)}${c.name}</div></div><button data-step="1" aria-label="Next crew">▶</button>${squad(c)}`; };
-  card('crew', crew, pick.mode === 2 ? 'Both of you' : p2 ? 'Player 1' : 'Your crew');
-  card('rival', rival, p2 ? 'Player 2' : 'Up against');
+  const crew = CREWS[pick.crew], rival = CREWS[pick.rival], p2 = pick.mode === 1, court = COURTS[pick.court];
+  const head = (row, c, label) => {
+    const el = $(`[data-row=${row}]`); el.style.setProperty('--c', c.main); el.style.setProperty('--t', c.text);
+    el.innerHTML = `<small>${label}</small><div class="who"><button data-step="-1" aria-label="Previous crew"><i class="arr l"></i></button><strong>${c.name}</strong><button data-step="1" aria-label="Next crew"><i class="arr r"></i></button></div>`;
+  };
+  head('crew', crew, pick.mode === 2 ? 'Both of you' : p2 ? 'Player 1' : 'Your crew');
+  head('rival', rival, p2 ? 'Player 2' : 'Up against');
+  $('#cards').innerHTML = [...crew.players, ...rival.players].map((p, i) => { const c = i < 3 ? crew : rival; return `<div class="card ${i < 3 ? 'mine' : ''}" style="--c:${c.main};--t:${c.text}"><b>${p.name}</b>${i < 3 ? `<em>${p.tag}</em>${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${p[k] * 10}%"></i></div>`).join('')}` : ''}</div>`; }).join('');
   $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
-  $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div><span>${c.name}</span></button>`).join('');
-  $('#help').innerHTML = $('#phelp').innerHTML = helpTable();
+  $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><i></i><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div></button>`).join('');
+  $('#where').textContent = court.name;
+  $('#keys').innerHTML = pick.mode ? hints(1, 'P1') + hints(2, 'P2') : hints(0);
+  $('#phelp').innerHTML = helpTable();
   markRow();
 }
 function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
@@ -49,24 +55,25 @@ function change(row, d, to) {
   if (pick.crew === pick.rival) pick.rival = (pick.rival + (d || 1) + CREWS.length) % CREWS.length;
   sfx('move');
   drawMenu();
-  if (row !== 'mode') attract();
+  if (row !== 'mode') attract(row === 'court' ? 'rival' : row);
 }
 
-function attract() {          // the crews on show play each other behind the menu
-  chatT = 6;
+function attract(reactTo) {          // both crews line up on the court you picked
   stage.setCourt(pick.court);
   setBpm(COURTS[pick.court].bpm);
-  newGame([]);
+  newGame([], true);
+  if (reactTo) game.players.forEach((p) => { if ((p.team === 0) === (reactTo === 'crew')) stage.ballers[p.id].react('hype', 0.9 + p.idx * 0.25); });
 }
 
-function newGame(humans) {
+function newGame(humans, lineup = false) {
   game = createGame(CREWS[pick.crew], CREWS[pick.rival], humans);
-  stage.setGame(game);
+  stage.setGame(game, lineup); stage.cut();
   acc = 0; slow = 1; endT = 0;
 }
 
 function show(name) {
   screen = name; paused = false;
+  document.body.dataset.screen = name;
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
   $('#mute').hidden = name === 'play';
@@ -77,11 +84,12 @@ function startMatch() {
   startAudio(); sfx('ok');
   newGame(MODES[pick.mode][1]);
   ['a', 'b'].forEach((k, t) => {
-    const c = game.crews[t], parts = [crewBullet(c), `<span class="nm">${c.name}</span>`, '<span class="pt">0</span>'];
-    $(`.side.${k}`).innerHTML = (t ? parts.reverse() : parts).join('') + `<div class="mtr" style="--c:${c.main}"><i></i></div>`;
+    const c = game.crews[t], parts = [`<span class="nm">${c.name}</span>`, '<span class="pt">0</span>'], el = $(`.side.${k}`);
+    el.style.setProperty('--c', c.main); el.style.setProperty('--t', c.text);
+    el.innerHTML = (t ? parts.reverse() : parts).join('') + '<div class="mtr"><i></i></div>';
   });
   $('#tags').innerHTML = game.humans.map((_, i) => `<div class="tag" style="--m:${['#ffe23d', '#3df0ff'][i]}"><div class="shot" hidden><u style="left:${(SHOT_IDEAL - 0.075) / SHOT_MAX * 100}%;width:${0.15 / SHOT_MAX * 100}%"></u><i></i></div><span></span></div>`).join('');
-  $('#call').className = 'spray'; $('#sub').classList.remove('on');
+  $('#call').className = 'block'; $('#sub').classList.remove('on');
   show('play');
   document.activeElement?.blur();
   bubble = null; intro = -1; callT = -9;
@@ -150,10 +158,16 @@ function say(p, kind, chance = 1) {
   const el = $('#say'); el.textContent = l[Math.floor(Math.random() * l.length)]; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 }
 let callT = 0, subTimer = 0;
-function call(text, minGap = 0) {
+function call(text, minGap = 0, crew = null) {
   if (screen !== 'play' || stage.time - callT < minGap) return;
   callT = stage.time;
-  const el = $('#call'); el.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  const el = $('#call'); el.textContent = text; el.classList.toggle('minor', minGap > 0); el.style.setProperty('--c', crew?.main || '#e3262e'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+}
+// Speed lines slam in around whoever just did something rude.
+function burst(p, crew) {
+  const el = $('#burst'), [x, y] = stage.above(p);
+  el.style.setProperty('--x', `${x}px`); el.style.setProperty('--y', `${y + 60}px`); el.style.setProperty('--c', crew.main);
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 }
 function sub(text) { const el = $('#sub'); el.textContent = text; el.classList.add('on'); clearTimeout(subTimer); subTimer = setTimeout(() => el.classList.remove('on'), 1700); }
 
@@ -165,33 +179,33 @@ function onEvent(e) {
   if (e.type === 'steal') say(e.p, 'steal', 0.6);
   if (e.type === 'ankles') say(e.victim, 'burned', 0.6);
   if (e.type === 'swish') say(e.p, 'score', 0.55);
-  const who = e.p?.def.name, human = e.p && game.humans.some((h) => h.pid === e.p.id);
+  const who = e.p?.def.name, crew = e.p && game.crews[e.p.team], human = e.p && game.humans.some((h) => h.pid === e.p.id);
   switch (e.type) {
     case 'tip': sfx('whistle'); break;
-    case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(line(e.type)); break;
-    case 'swish': sfx(pick.court === 3 ? 'chain' : 'swish'); if (e.pts === 2) call(line('deep')); break;
+    case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(line(e.type), 0, crew); burst(e.p, crew); break;
+    case 'swish': sfx(pick.court === 3 ? 'chain' : 'swish'); if (e.pts === 2) call(line('deep'), 0, crew); break;
     case 'rim': sfx('rim'); break;
-    case 'block': sfx('block'); slow = Math.min(slow, 0.5); call(line('block')); break;
-    case 'steal': sfx('steal'); call(line('steal'), 1.2); break;
-    case 'ankles': sfx('squeak'); slow = Math.min(slow, 0.6); call(line('ankles'), 1); break;
-    case 'shove': sfx('thud'); call(line('shove'), 1); break;
+    case 'block': sfx('block'); slow = Math.min(slow, 0.5); call(line('block'), 0, crew); burst(e.p, crew); break;
+    case 'steal': sfx('steal'); call(line('steal'), 1.2, crew); break;
+    case 'ankles': sfx('squeak'); slow = Math.min(slow, 0.6); call(line('ankles'), 1, crew); break;
+    case 'shove': sfx('thud'); call(line('shove'), 1, crew); break;
     case 'bounce': sfx('bounce'); break;
     case 'pass': case 'lob': sfx('pass'); break;
     case 'swipe': sfx('swipe'); break;
-    case 'fumble': sfx('squeak'); call(line('fumble'), 1); break;
+    case 'fumble': sfx('squeak'); call(line('fumble'), 1, crew); break;
     case 'jump': case 'land': if (Math.random() < 0.3) sfx('squeak'); break;
     case 'trick': sfx('squeak'); if (human && e.live) sub(e.name); break;
     case 'release': if (human) sub(e.perfect ? 'Perfect release' : e.early ? 'Too early' : e.late ? 'Too late' : 'Good look'); break;
     case 'warm': sub(`${who} is heating up`); break;
-    case 'fire': sfx('fire'); call(`${who} is on fire`); break;
+    case 'fire': sfx('fire'); call(`${who} is on fire`, 0, crew); break;
     case 'fireOut': sub(`${who} cooled off`); break;
     case 'partyReady': if (game.humans.some((h) => h.team === e.team)) sub('Block Party ready'); break;
-    case 'party': sfx('party'); call('Block Party!'); sub(`Next ${game.crews[e.team].name} bucket: +1 for them, −1 for you know who`); break;
+    case 'party': sfx('party'); call('Block Party!', 0, game.crews[e.team]); sub(`Next ${game.crews[e.team].name} bucket: +1 for them, −1 for you know who`); break;
     case 'score': {
       if (e.swing) call('Point swing!');
       const el = document.querySelectorAll('.pt')[e.team]; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); break;
     }
-    case 'over': { sfx('party'); const team = game.players.filter((p) => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts); game.mvp = team[0].id; call('Game!'); break; }
+    case 'over': { sfx('party'); const team = game.players.filter((p) => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts); game.mvp = team[0].id; call('Game!', 0, game.crews[e.team]); break; }
   }
 }
 
@@ -201,7 +215,7 @@ function chatter(dt) {
   if (paused) return;
   if (game.phase === 'tip') {
     const i = game.phaseT < 1.5 ? 0 : game.phaseT < 3 ? 1 : 2;
-    if (i !== intro) { intro = i; if (i < 2) { call(game.crews[i].name); bubble = null; say(game.players[i * 3 + 1], 'talk'); } else call(COURTS[pick.court].station); }
+    if (i !== intro) { intro = i; if (i < 2) { call(game.crews[i].name, 0, game.crews[i]); bubble = null; say(game.players[i * 3 + 1], 'talk'); } else call(COURTS[pick.court].station); }
     return;
   }
   intro = -1; chatT -= dt;
@@ -232,6 +246,9 @@ function drawBubble() {
   el.style.left = `${Math.max(130, Math.min(innerWidth - 130, x))}px`; el.style.top = `${Math.max(170, y - up)}px`;
 }
 
+// Name cards sit under each player's feet in the lineup.
+function placeCards() { document.querySelectorAll('.card').forEach((el, i) => { el.style.left = `${stage.above(game.players[i])[0]}px`; }); }
+
 function showEnd() {
   const w = game.winner, solo = game.humans.every((h) => h.team === 0);
   $('#end h2').textContent = solo ? (w === 0 ? 'You got next' : 'They hold court') : `${game.crews[w].name} hold court`;
@@ -245,9 +262,11 @@ function showEnd() {
 const fx = { dribble: () => screen === 'play' && sfx('dribble'), rumble: () => sfx('rumble') };
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  const real = (now - last) / 1000 || 0, dt = Math.min(0.05, real); last = now;
+  stage.tune(real);
   padNav(nav);
-  if (!paused) {
+  if (screen === 'menu') placeCards();
+  else if (!paused) {
     slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
     acc += dt * slow;
     let ran = false;
@@ -260,7 +279,6 @@ function frame(now) {
     if (game.phase === 'over') {
       endT += dt;
       if (screen === 'play' && endT > 2.6) showEnd();
-      if (screen === 'menu' && endT > 3) newGame([]);
     }
   }
   stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);

@@ -52,7 +52,7 @@ export class Baller {
       lsx: -0.1 + s * 1.05 * A, lsz: 0.2, ltw: -0.25, lex: -0.35 - a * 1.15 - s * 0.25 * a, rsx: -0.1 - s * 1.05 * A, rsz: -0.2, rtw: 0.25, rex: -0.35 - a * 1.15 + s * 0.25 * a, lc: 0.45, rc: 0.45,
     });
     const u = p.t, still = 1 - clamp(speed / 1.5, 0, 1);
-    if (g.phase === 'tip' && !(Math.abs(p.x) < 2)) Object.assign(T, IDLES[W.idle](t));
+    if (g.lineup || (g.phase === 'tip' && !(Math.abs(p.x) < 2))) Object.assign(T, IDLES[W.idle](t));
     else if (!has && g.phase === 'play' && g.offense !== p.team && p.state === 'run') {
       Object.assign(T, { by: T.by - 0.13, lx: 0.34, hx: -0.3, lhz: 0.32, rhz: -0.32, lkx: T.lkx + 0.34, rkx: T.rkx + 0.34, lhx: T.lhx - 0.18, rhx: T.rhx - 0.18, lc: 0.12, rc: 0.12, li: 0.05, ri: 0.05,
         ...arms([-0.75 + Math.sin(t * 5) * 0.12, 0.95, 0, -0.6], [-0.75 - Math.sin(t * 5) * 0.12, 0.95, 0, -0.6]), lwx: -0.5, rwx: -0.5 });
@@ -136,6 +136,8 @@ export class Baller {
     this.think(p, g, dt);
     this.apply(this.target(p, g, time), dt);
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);
+    // Winners turn to the camera once it's over.
+    if (g.phase === 'over' && g.winner === p.team) { const d = Math.atan2(Math.sin(0.15 - p.face), Math.cos(0.15 - p.face)); p.face += d * (1 - Math.exp(-dt * 5)); }
     this.root.rotation.y = p.face;
     // Loose hair trails behind the movement.
     const f = p.vx * Math.sin(p.face) + p.vz * Math.cos(p.face), r = p.vx * Math.cos(p.face) - p.vz * Math.sin(p.face), k = 1 - Math.exp(-dt * 7);
