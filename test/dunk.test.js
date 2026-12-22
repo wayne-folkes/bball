@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { createGame, step, NO_INPUT, DT, SIZE, HOOP_X, RIM_Y } from '../src/sim.js';
 import { CREWS } from '../src/teams.js';
+import { Recorder, standIn } from '../src/replay.js';
 
 const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href;
 registerHooks({ resolve: (name, ctx, next) => (name === 'three' ? { url: THREE_URL, format: 'module', shortCircuit: true } : next(name, ctx)) });
@@ -69,6 +70,30 @@ test('the ball goes down through the ring, and neither it nor the hand jumps on 
     if (hop * fps > most || toss * fps > most || !(last < 0.12)) bad.push(`${name} ${JSON.stringify(style)}: hand ${(hop * fps).toFixed(0)} m/s, ball ${(toss * fps).toFixed(0)} m/s, ${last?.toFixed(2)} m off centre`);
   }
   assert.deepEqual(bad, []);
+});
+
+test('a replay of a dunk puts the hands where they really were, and an alley-oop hangs from the rim too', () => {
+  const tip = new THREE.Vector3(), ways = new Set();
+  for (let seed = 3; seed < 40 && ways.size < 2; seed++) {
+    const g = createGame(CREWS[1], CREWS[2], [], seed), tape = new Recorder();
+    for (let i = 0; i < 180 * 60 && g.phase !== 'over' && ways.size < 2; i++) {
+      step(g); g.events.length = 0; tape.push(g);
+      const p = g.players.find((q) => q.state === 'dunk' && q.slammed && q.t - q.hangT > 0.3 && q.t - q.hangT < 0.32);
+      if (!p || ways.has(p.oop) || tape.n < 120) continue;
+      // Pose the last second and a half again from the tape alone, half a frame at a time.
+      const v = standIn(g), b = bones(p.def), w = v.players[p.id], hx = Math.sign(p.x) * HOOP_X, ball = new THREE.Vector3(); let t = 0, off = 0, led = 0;
+      for (let h = tape.n - 90; h <= tape.n - 1; h += 0.5) {
+        const alpha = tape.fill(v, h); b.update(w, v, DT / 2, t += DT / 2, alpha);
+        if (w.state !== 'dunk') continue;
+        if (v.ball.holder === w) { b.ballAt(w, DT / 2, ball); if ((w.t - w.wait) / w.T > 0.97) { led++; off = Math.max(off, Math.hypot(ball.x - hx, ball.z)); } }
+      }
+      b.root.updateMatrixWorld(true);
+      for (const n of ['lWr', 'rWr']) { b.b[n].localToWorld(tip.set(0, -0.17, 0)); assert.ok(Math.hypot(Math.hypot(tip.x - hx, tip.z) - 0.27, tip.y - RIM_Y) < 0.12, `${p.def.name}'s ${n} in the replay${p.oop ? ' of an alley-oop' : ''}`); }
+      assert.ok(led > 0 && off < 0.15, `${p.def.name}'s ball was ${off.toFixed(2)} m off the middle of the ring`);
+      ways.add(p.oop);
+    }
+  }
+  assert.equal(ways.size, 2, 'saw both an ordinary dunk and an alley-oop');
 });
 
 test('dunks are the surest shot in the game, but not a certain one', () => {

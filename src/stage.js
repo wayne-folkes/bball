@@ -409,9 +409,9 @@ export class Stage {
   // Whatever the camera would like to do, the ball and whoever has it, or is about to catch it, stay inside the picture, corners included: slide over
   // first, and pull back when that isn't enough. Your own player gets the same, as far as pulling back a little allows.
   keepIn(g, pos, look, dt) {
-    const F = this.fit ??= { d: new THREE.Vector3(), r: new THREE.Vector3(), u: new THREE.Vector3(), me: new THREE.Vector3(), left: 0, right: 0, low: 0 }, tv = Math.tan(this.camera.fov * Math.PI / 360), th = tv * this.camera.aspect;
-    const b = this.ball.position, own = g.ball.holder ?? (g.ball.mode === 'pass' || g.ball.mode === 'lob' ? g.ball.target : null), me = g.humans.length ? g.players[g.humans[0].pid] : null, from = pos.z;
-    if (me) { V2.set(me.x, 0, me.z); F.me.lerp(V2, this.snap ? 1 : 1 - Math.exp(-dt * 1.2)); }      // slowly, or switching players would throw the camera
+    const F = this.fit ??= { d: new THREE.Vector3(), r: new THREE.Vector3(), u: new THREE.Vector3(), mine: [new THREE.Vector3(), new THREE.Vector3()], left: 0, right: 0, low: 0 }, tv = Math.tan(this.camera.fov * Math.PI / 360), th = tv * this.camera.aspect;
+    const b = this.ball.position, own = g.ball.holder ?? (g.ball.mode === 'pass' || g.ball.mode === 'lob' ? g.ball.target : null), from = pos.z;
+    g.humans.forEach((h, i) => { const me = g.players[h.pid]; V2.set(me.x, 0, me.z); F.mine[i].lerp(V2, this.snap ? 1 : 1 - Math.exp(-dt * 1.2)); });      // slowly, or switching players would throw the camera
     const see = (x, y, z) => {
       const vx = x - pos.x, vy = y - pos.y, vz = z - pos.z, far = vx * F.d.x + vy * F.d.y + vz * F.d.z, side = vx * F.r.x + vy * F.r.y + vz * F.r.z, over = Math.abs(side) - far * th * 0.84;
       if (over > 0) { if (side < 0) F.left = Math.max(F.left, over); else F.right = Math.max(F.right, over); }
@@ -420,7 +420,7 @@ export class Stage {
     for (let i = 0; i < 6; i++) {
       F.d.subVectors(look, pos).normalize(); F.r.set(-F.d.z, 0, F.d.x).normalize(); F.u.crossVectors(F.r, F.d); F.left = F.right = F.low = 0;
       see(b.x, b.y, b.z); see(b.x, 0, b.z); if (own) { see(own.x, 0, own.z); see(own.x, 2, own.z); }
-      if (me && i < 3) see(F.me.x, 0, F.me.z);
+      if (i < 3) for (let h = 0; h < g.humans.length; h++) see(F.mine[h].x, 0, F.mine[h].z);
       const back = Math.max(F.low / (0.8 * tv - F.d.y), F.left && F.right ? (F.left + F.right) / (1.7 * th) : 0), slide = F.left && F.right ? (F.right - F.left) / 2 : F.right - F.left;
       const room = Math.min(back, Math.max(0, 23.5 - pos.z), from + 6 - pos.z);
       pos.x += slide; look.x += slide; if (room > 0) { pos.z += room; look.z += room * 0.35; }

@@ -147,6 +147,6 @@ test('a landing puts the shoes down at once, and a replay cut forgets where they
   const b = bones(p.def), pose = (y, n) => { for (let i = 0; i < n; i++) { p.y = p.py = y; b.update(p, g, DT, 0, 1); } };
   Object.assign(p, { vx: 0, vz: 0 }); pose(0, 60); pose(0.6, 40); pose(0, 14);
   assert.ok(Math.abs(clearance(b)) < 0.04, `${(100 * clearance(b)).toFixed(1)} cm`);
-  const cut = (sunk) => { b.sunk = sunk; let seen; const real = b.update; b.update = () => { seen = b.sunk; }; Stage.prototype.animate.call({ ballers: [b], time: 0 }, { players: [p] }, 0, true); b.update = real; return seen; };
+  const cut = (sunk) => { b.sunk = sunk; b.rimW = 1; let seen; const real = b.update; b.update = () => { seen = b.sunk ?? b.rimW; }; Stage.prototype.animate.call({ ballers: [b], time: 0 }, { players: [p] }, 0, true); b.update = real; return seen; };
   assert.equal(cut(0.3), undefined);
 });

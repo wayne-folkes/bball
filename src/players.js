@@ -356,7 +356,8 @@ export class Baller {
     const to = b.torso.worldToLocal(V1.copy(at)).sub(sh.position), d = clamp(to.length(), 0.12, (a + c) * 0.999), bent = Math.acos(clamp((a * a + c * c - d * d) / (2 * a * c), -1, 1)) - Math.PI;
     // The bent arm lies in a plane across the elbow's hinge: turn that whole shape so its far end points at the target.
     to.normalize(); A1.set(1, 0, 0); A2.set(0, -a - c * Math.cos(bent), -c * Math.sin(bent)).normalize(); A3.crossVectors(A1, A2); M1.makeBasis(A1, A2, A3).transpose();
-    A1.addScaledVector(to, -to.x).normalize(); A3.crossVectors(A1, to); M2.makeBasis(A1, to, A3).multiply(M1);
+    A1.addScaledVector(to, -to.x); if (A1.lengthSq() < 1e-6) A1.set(0, 0, -to.x);      // reaching straight out sideways, along the hinge itself
+    A1.normalize(); A3.crossVectors(A1, to); M2.makeBasis(A1, to, A3).multiply(M1);
     sh.quaternion.slerp(QT.setFromRotationMatrix(M2), w); el.quaternion.slerp(QT.setFromAxisAngle(A1.set(1, 0, 0), bent), w);
     sh.updateWorldMatrix(false, true);
     A1.copy(palm).multiplyScalar(-s); A2.copy(way).negate(); A3.crossVectors(A1, A2); QT.setFromRotationMatrix(M1.makeBasis(A1, A2, A3));

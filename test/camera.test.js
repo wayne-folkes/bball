@@ -77,3 +77,13 @@ test('the camera catches a long pass into the near corner without whipping', () 
   for (let i = 0; i < 2 / DT; i++) { const u = Math.min(1, i * DT / 1.1); g.ball.x = 4 - 16 * u; g.ball.z = 7 * u; s.ball.position.set(g.ball.x, 1.3, g.ball.z); run(DT); fastest = Math.max(fastest, Math.abs(s.camPos.x - last) / DT); last = s.camPos.x; at.copy(s.ball.position).project(s.camera); if (Math.abs(at.x) > 1 || Math.abs(at.y) > 1) lost++; }
   assert.equal(lost, 0); assert.ok(seen(g.players[1], s.camera), 'the catcher'); assert.ok(fastest < 22, `at up to ${fastest.toFixed(1)} m/s`);
 });
+
+test('every human stays in the picture wherever the ball is, the second player in co-op too', () => {
+  const lost = [];
+  for (const pids of [[1], [0, 1]]) for (const aspect of [16 / 9, 4 / 3]) for (const x of [-6, 0, 6]) for (const z of [-6, 6]) for (const mine of [-12, 12, x + 6]) for (const side of [-6, 6]) {
+    if (Math.abs(mine) > 12.5) continue;
+    const { g, s } = pose((g) => { g.humans = pids.map((pid) => ({ pid })); Object.assign(g.players[0], { x, z }); Object.assign(g.players[1], { x: mine, z: side }); Object.assign(g.ball, { mode: 'held', holder: g.players[0], x, y: 1, z }); }, 5, aspect);
+    for (const i of [0, 1]) if (!seen(g.players[i], s.camera)) lost.push(`${pids.length} human, ${aspect.toFixed(2)}: player ${i}, ball ${x}/${z}, you ${mine}/${side}`);
+  }
+  assert.deepEqual(lost, []);
+});

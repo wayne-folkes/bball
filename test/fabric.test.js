@@ -58,3 +58,16 @@ test('every point of cloth has its own place in the bone texture', () => {
   assert.ok(SPARE * 4 >= PANELS.length * COLS * ROWS);
   assert.equal(make(everyone[0]).skeleton.bones.length, BONES.length + SPARE);
 });
+
+test('a big jump floats the shorts without sliding them up the leg', () => {
+  for (const w of everyone) {
+    if (w.d.fit.short < 0.3) continue;
+    const b = make(w); run(b, 1); let most = 0, size = b.root.scale.y; const P = leg(b);
+    run(b, 0.8, 60, (t) => {
+      b.root.position.y = 9 * t - 14 * t * t;
+      const [hip, knee] = P.caps, u = [0, 1, 2].map((k) => hip[k] - knee[k]), len = Math.hypot(...u) || 1;
+      for (let i = HEM; i < P.n; i++) most = Math.max(most, u.reduce((s, v, k) => s + v * (P.x[i * 3 + k] - P.to[i * 3 + k]), 0) / len / size);
+    });
+    assert.ok(most > 0.005 && most < 0.09, `${w.d.name}'s hem rode up ${(100 * most).toFixed(1)} cm`);
+  }
+});
