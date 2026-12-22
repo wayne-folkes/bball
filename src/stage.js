@@ -9,7 +9,7 @@ import { toon, inked, canvasTex } from './toon.js';
 import { cheer } from './crowd.js';
 import { HOOP_X, INTRO, RIM_Y, SIZE, clamp } from './sim.js';
 
-const V = new THREE.Vector3();
+const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 const MARK = ['#ffe23d', '#3df0ff'];
 const MAX_P = 700;
 
@@ -202,7 +202,7 @@ export class Stage {
     if (b.mode === 'held') {
       const p = b.holder;
       dribble = this.ballers[p.id].ballAt(p, dt, V);
-      this.ball.position.lerp(V, 1 - Math.exp(-dt * 45));
+      this.ball.position.lerp(V, this.snap ? 1 : 1 - Math.exp(-dt * 45));
       this.ball.position.y = V.y;
       if (p.state !== 'run' && p.state !== 'trick') dribble = null;
     } else {
@@ -232,6 +232,7 @@ export class Stage {
   }
 
   draw() {
+    this.post.film(this.filmT = (this.filmT ?? 0) + ((this.cine ? 1 : 0) - (this.filmT ?? 0)) * 0.12, this.time);
     this.renderer.shadowMap.needsUpdate = true;
     const { wets } = this.court.kit;
     if (wets.length) this.mirror.render(this.scene, this.camera, this.aim, wets);
@@ -253,10 +254,19 @@ export class Stage {
   moveCamera(g, dt, mode) {
     const b = g.ball, pos = V, look = this.look ??= new THREE.Vector3();
     let rate = 3.6;
-    const zoom = mode === 'menu' ? 1.27 : 1; if (zoom !== this.zoom) { this.zoom = zoom; this.resize(); }      // the lineup needs a wider lens than the game
+    const zoom = mode === 'menu' ? 1.27 : mode === 'replay' ? 0.7 : 1; if (zoom !== this.zoom) { this.zoom = zoom; this.resize(); }      // the lineup needs a wider lens than the game
     if (mode === 'menu') {
       const a = Math.sin(this.time * 0.3);
       pos.set(a * 0.22, 1.32 + Math.sin(this.time * 0.23) * 0.05, 13.7); look.set(a * 0.1, innerHeight < 800 ? 1.86 : 1.7, 0); rate = 6;
+    } else if (mode === 'replay' && this.cine) {
+      // Replays: a long lens down low on the court side, drifting round whoever made the play.
+      const c = this.cine, r = this.ballers[c.pid].root.position, side = Math.sign(c.hx) || 1, ball = this.ball.position;
+      const rim = (this.cineRim ??= new THREE.Vector3()).set(c.hx, RIM_Y, 0), chest = this.cineAim ??= new THREE.Vector3();
+      const follow = c.how === 'shot' && c.h >= c.focusFrom ? V2.copy(ball).lerp(rim, 0.2) : V2.set(r.x, r.y + 1.5, r.z).lerp(rim, c.how === 'shot' ? 0 : 0.28);
+      chest.lerp(follow, this.snap ? 1 : 1 - Math.exp(-dt * 5));
+      const a = side * (0.95 - 0.75 * c.u), R = c.how === 'shot' ? 9 : 7;      // in front of the play, swinging round toward the court
+      pos.set(clamp(chest.x + Math.sin(a) * R, -HOOP_X - 1, HOOP_X + 1), Math.max(0.55, chest.y - 0.75), clamp(chest.z + Math.cos(a) * R, 1.5, 11));
+      look.copy(chest); rate = 4;
     } else if (g.phase === 'over') {
       const s = g.players[g.mvp ?? 0];
       pos.set(s.x + Math.sin(this.time * 0.3) * 4, 2.4, s.z + 7.4); look.set(s.x - 1.6, 1.6, s.z); rate = 2;
@@ -276,7 +286,15 @@ export class Stage {
     const s = this.shake * this.shake;
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z);
     this.camera.lookAt(this.camLook); this.camera.updateMatrixWorld();
+    // A replay lens sits down among the players: anyone right on top of it would fill the screen, so they step out of shot.
+    for (const bl of this.ballers) bl.root.visible = mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
     this.camera.getWorldDirection(this.aim ??= new THREE.Vector3()).add(this.camera.position);
+  }
+
+  // Pose everyone from a game state without drawing, so a replay starts with the rigs already in step.
+  // `fresh` says the rigs are jumping to another moment, so velocity-driven springs (lean, landing dip) shouldn't kick.
+  animate(g, dt, fresh = false) {
+    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y) }); b.update(p, g, dt, this.time, 1); });
   }
 
   // Skip the glide when jumping between the menu and a game.

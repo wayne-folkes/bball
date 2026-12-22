@@ -21,7 +21,7 @@ export class Post {
     this.up = pass(`uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t, v).rgb * .25;
       c += (texture2D(t, v + vec2(d.x, 0.)).rgb + texture2D(t, v - vec2(d.x, 0.)).rgb + texture2D(t, v + vec2(0., d.y)).rgb + texture2D(t, v - vec2(0., d.y)).rgb) * .125;
       c += (texture2D(t, v + d).rgb + texture2D(t, v - d).rgb + texture2D(t, v + vec2(d.x, -d.y)).rgb + texture2D(t, v + vec2(-d.x, d.y)).rgb) * .0625; gl_FragColor = vec4(c * .82, 1.); }`, u(), { blending: THREE.AdditiveBlending, transparent: true });
-    this.mix = pass(`uniform sampler2D t, z, glow; uniform vec2 px; uniform float near, far, sat, bloom, vig; uniform vec3 shadow, light;
+    this.mix = pass(`uniform sampler2D t, z, glow; uniform vec2 px; uniform float near, far, sat, bloom, vig, film, seed; uniform vec3 shadow, light;
       float depth(vec2 p){ float d = texture2D(z, p).x; return near * far / (far - d * (far - near)); }
       void main(){
         vec3 c = texture2D(t, v).rgb;
@@ -33,10 +33,15 @@ export class Post {
         c = mix(c, .72 + .28 * (1. - exp(-(c - .72) / .28)), step(.72, c));   // soft shoulder instead of clipping
         float y = dot(c, vec3(.3, .59, .11));
         c = max(mix(vec3(y), c, sat), 0.) * mix(shadow, light, smoothstep(0., .6, y));
-        vec2 q = v - .5; c *= 1. - dot(q, q) * vig;
+        if (film > 0.) {         // replays: a little drained and warm, with grain, like a broadcast tape
+          float g = dot(c, vec3(.3, .59, .11));
+          c = mix(c, (mix(vec3(g), c, .7) - .5) * 1.12 + .5, film) * mix(vec3(1.), vec3(1.07, 1., .88), film);
+          c += (fract(sin(dot(floor(v / px * .5) + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .05 * film;
+        }
+        vec2 q = v - .5; c *= 1. - dot(q, q) * (vig + film * 1.1);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
-      }`, { t: { value: null }, z: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.3 }, far: { value: 500 }, sat: { value: 1.1 }, bloom: { value: 0.2 }, vig: { value: 0.7 }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() } });
+      }`, { t: { value: null }, z: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.3 }, far: { value: 500 }, sat: { value: 1.1 }, bloom: { value: 0.2 }, vig: { value: 0.7 }, film: { value: 0 }, seed: { value: 0 }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() } });
   }
 
   size(w, h) {
@@ -48,6 +53,8 @@ export class Post {
   grade({ sat = 1.12, shadow = [1, 1, 1], light = [1, 1, 1], bloom = 0.22, vig = 0.7 } = {}) {
     const u = this.mix.uniforms; u.sat.value = sat; u.bloom.value = bloom; u.vig.value = vig; u.shadow.value.setRGB(...shadow); u.light.value.setRGB(...light);
   }
+
+  film(k, t) { const u = this.mix.uniforms; u.film.value = k < 0.01 ? 0 : k; u.seed.value = Math.floor(t * 24) % 97 * 7.3; }
 
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
 

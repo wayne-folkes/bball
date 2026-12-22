@@ -135,7 +135,7 @@ const bump = (a, at, w) => { let d = Math.abs(a - at); d = Math.min(d, TAU - d);
 
 // ---------------------------------------------------------------- body parts
 function torso(m, d) {
-  const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.fit.top === 'tank' ? 1.03 : 1.09, waist = fem ? 0.9 : 1;
+  const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.wear?.crop ? 1 : d.fit.top === 'tank' ? 1.03 : d.wear?.baggy ? 1.16 : 1.09, waist = fem ? 0.9 : 1;
   // Profiles by angle (0 = front, ±π = back, +π/2 = the player's left). Pecs with a sternum groove between them, collarbones
   // either side of the throat notch, traps rising behind the neck, shoulder blades and lats that flare the back into a V.
   const B2 = (a, at, w) => bump(a, at, w) + bump(a, -at, w);
@@ -162,7 +162,8 @@ function arm(m, d, s, crew) {
   const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * (0.214 * d.body.w + 0.016), mu = d.body.m * (d.body.fem ? 0.9 : 1), gear = d.fit.gear, top = d.fit.top;
   const [sh, el, wr, fi, ix] = ['Sh', 'El', 'Wr', 'Fi', 'Ix'].map((b) => side + b), k = Math.sqrt(mu) * 1.16;
   const sleeve = gear.includes('sleeve' + S) ? crew.trim : null, wrist = gear.includes('wrist' + S) ? (crew.trim === '#17131f' ? crew.main : crew.trim) : null;
-  const cloth = top === 'tee' || top === 'hoodie' ? crew.main : null, sail = top === 'sailor';
+  const under = top === 'tank' && d.wear?.under, sl = d.fit.sleeve || (top === 'tee' || top === 'hoodie' || under ? 'short' : 'none');
+  const cloth = sl === 'none' ? null : under || crew.main, sail = top === 'sailor', reach = sl === 'long' ? -0.535 : -0.17;
   // Deltoid cap on the outside, biceps in front and triceps behind, an elbow point, then a forearm that swells near the elbow and tapers.
   const y = J0.sh, M = 0.5 + mu * 0.6, out = s * Math.PI / 2;
   const delt = (k) => (a) => 1 + k * M * bump(a, out, 0.95) + 0.04 * M * bump(a, 0, 0.8);
@@ -173,13 +174,14 @@ function arm(m, d, s, crew) {
     const e = -o - J0.elbow, bend = Math.max(0, Math.min(1, 0.5 + e / 0.09));
     let c = d.skin;
     if (sleeve && o <= -0.1 && o > -0.55) c = sleeve;
-    if (sail && o > -0.2) c = i % 2 ? '#ffffff' : '#1a2f5a';
-    if (cloth && o > -0.17) c = cloth;
+    if (sail && o > -0.2) c = i % 2 ? crew.main : crew.trim;
+    if (cloth && o > reach) c = cloth;
     if (wrist && (o === -0.5)) c = wrist;
     return { x: x + (o > 0.03 ? -s * 0.012 : 0), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > 0.05 ? ['torso', sh, 0.55] : o > 0.02 ? ['torso', sh, 0.85] : [sh, el, bend] };
   }), { seg: 24 });
-  if (cloth || sail) {     // loose sleeve hem
-    const c = cloth || '#ffffff', hem = cloth ? crew.trim : '#1a2f5a';
+  if (sl === 'long') m.loft([[-0.47, 0.05], [-0.48, 0.056], [-0.535, 0.05], [-0.54, 0.04]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: crew.trim, b: el })), { seg: 16 });     // ribbed cuff
+  else if (cloth || sail) {     // loose sleeve hem
+    const c = cloth || crew.main, hem = crew.trim;
     m.loft([[-0.02, 0.083, c], [-0.1, 0.086, c], [-0.17, 0.09, hem], [-0.19, 0.091, hem], [-0.185, 0.07, shade(c, 0.5)]].map(([o, r, cc]) => ({ x, y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc, b: sh })), { seg: 18 });
   }
   if (wrist) m.loft([[-0.5, 0.034], [-0.505, 0.043], [-0.545, 0.042], [-0.55, 0.03]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: wrist, b: el })), { seg: 16 });
@@ -204,7 +206,7 @@ function arm(m, d, s, crew) {
 function leg(m, d, s, crew) {
   const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * 0.098 * (0.75 + 0.25 * d.body.w), k = d.body.leg * 1.12, gear = d.fit.gear, dp = 0.6 + d.body.m * 0.4;
   const [hip, kn, an] = ['Hip', 'Kn', 'An'].map((b) => side + b), ky = J0.hip - J0.knee;
-  const tight = gear.includes('leg' + S) ? crew.trim : null, pad = gear.includes('knee' + S) ? '#1b1b20' : null, sock = '#f7f5ef';
+  const tight = d.wear?.tights || (gear.includes('leg' + S) ? crew.trim : null), pad = gear.includes('knee' + S) ? '#1b1b20' : null, sock = d.wear?.socks || '#f7f5ef';
   // Angles: 0 = front, π = back, -s·π/2 = the inner side. Quads and the teardrop above the knee, a kneecap with its tendon,
   // a calf whose inner head sits lower than the outer one, a shin edge, then a slim Achilles into the ankle.
   const IN = -s * Math.PI / 2, mu = d.body.m;
@@ -225,7 +227,7 @@ function leg(m, d, s, crew) {
     return { x, y, z: y < 0.42 ? -0.006 : 0, rx: r * k * 0.96, rz: r * k, f, c, b: y > 0.12 ? [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] : [kn, an, 0.4] };
   }), { seg: 22 });
   // Ribbed sock cuff: a raised band with a rolled top edge, striped on tall socks.
-  const legL = m.last, SEG = 32, band = d.fit.sock > 0.3 ? crew.main : sock;
+  const legL = m.last, SEG = 32, band = d.fit.sock > 0.3 ? (d.wear?.sockBand || crew.main) : sock;
   const cuff = [[0, 0.001, sock], [-0.003, 0.0045, sock], ...(band !== sock ? [[-0.012, 0.0042, band], [-0.019, 0.0042, sock], [-0.025, 0.0042, band], [-0.032, 0.0042, sock]] : []), [-0.045, 0.0036, sock], [-0.05, 0, sock]];
   if (!pants) m.grid(cuff.length, SEG, (i, j) => { const [o, off] = cuff[i]; return hug(legL, st + o, j / SEG * TAU - Math.PI, off > 0.002 ? off - 0.0016 * (j % 2) : off); },
     (i) => ({ c: cuff[i][2], b: hugBone(legL, st + cuff[i][0]) }), { ink: 0.004 });
@@ -234,6 +236,7 @@ function leg(m, d, s, crew) {
   const hem = d.fit.short, top = 0.95, legR = [[top, 0.074, 0.088 * dp], [0.88, 0.084, 0.092 * dp], [0.8, 0.083, 0.087], [mix(0.8, hem, 0.5), 0.08, 0.082], [hem + 0.012, hem < 0.3 ? 0.056 : 0.077, hem < 0.3 ? 0.064 : 0.08], [hem, hem < 0.3 ? 0.057 : 0.078, hem < 0.3 ? 0.065 : 0.081]];
   m.loft([...legR.map(([y, rx, rz], i) => ({ x: x * 1.02, y, rx: rx * k, rz: rz * k, p: 2.3, f: i > 2 ? (a) => 1 + 0.02 * Math.sin(a * 5 + s) * (i - 2) / 3 : undefined, c: '#ffffff', b: ['body', hip, [0.45, 0.8, 1, 1, 1, 1][i]] })),
     { x: x * 1.02, y: hem + 0.02, rx: (hem < 0.3 ? 0.047 : 0.066) * k, rz: (hem < 0.3 ? 0.054 : 0.069) * k, c: '#777777', b: hip }], { seg: 24, mat: CLOTH, uv: (r, u) => [s > 0 ? 1 - u : u, Math.max(0.004, (r.y - 0.5) / SHORTS * 0.38)] });
+  if (hem < 0.3 && d.wear?.cuff) m.loft([[hem + 0.05, 0.05], [hem + 0.045, 0.055], [hem - 0.005, 0.054], [hem - 0.01, 0.045]].map(([y, r]) => ({ x, y, z: -0.006, rx: r * k, rz: r * k * 1.08, c: d.wear.cuff, b: [kn, an, 0.6] })), { seg: 18 });     // jogger cuff
   // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
   // and a white midsole on a dark rubber outsole.
   const sc = d.fit.shoe, f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
@@ -614,8 +617,16 @@ function head(m, d, crew) {
 
 // ---------------------------------------------------------------- assembly
 const cache = new Map();
-export function makeParts(d, crew, list = MOODS) {
+// A player's own palette: their top colour and its accent stand in for the crew's colours on everything they wear.
+export function lookOf(d, crew) {
+  const w = d.wear; if (!w) return crew;
+  col.set(w.top); const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11;
+  return { ...crew, main: w.top, trim: w.alt, text: w.ink || (lum > 0.55 ? '#14121c' : '#ffffff'), team: crew };
+}
+
+export function makeParts(d, team, list = MOODS) {
   if (cache.has(d.name)) return cache.get(d.name);
+  const crew = lookOf(d, team);
   const m = new Mesher(), hairy = new Set([d.hairCol, d.tips].filter(Boolean)), shiny = new Set(['#f0c23a', '#c3ccd4', '#aeb7bf', '#e2b13c']);
   m.surfOf = (c) => (c === d.skin ? SKIN : hairy.has(c) ? HAIR : shiny.has(c) ? GLOSS : 0);
   m.warp = trunk; torso(m, d); binding(m, d, m.last); pelvis(m, d);
