@@ -1,56 +1,64 @@
-// Screen pass: ink outlines on everything, bloom on the lights, then a per-court colour grade.
+// Screen pass: ink outlines on everything, wide bloom on the lights, then a per-court colour grade.
 import * as THREE from 'three';
 
 const vertexShader = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader, fragmentShader: 'varying vec2 v;' + fragmentShader, uniforms, depthTest: false, depthWrite: false });
+const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader, fragmentShader: 'varying vec2 v;' + fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
+const LEVELS = 5;
 
 export class Post {
   constructor(renderer) {
     this.r = renderer;
     const half = { type: THREE.HalfFloatType };
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...half, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
-    this.a = new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false }); this.b = this.a.clone();
+    this.mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false }));
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
-    this.bright = pass('uniform sampler2D t; void main(){ vec3 c = texture2D(t, v).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(min(c, vec3(6.)) * smoothstep(1.25, 2.1, l), 1.); }', { t: { value: null } });
-    this.blur = pass(`uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t, v).rgb * .2;
-      for (int i = 1; i < 5; i++) { float w = .2 - float(i) * .035; c += (texture2D(t, v + d * float(i) * 1.6).rgb + texture2D(t, v - d * float(i) * 1.6).rgb) * w; } gl_FragColor = vec4(c / 1.1, 1.); }`, { t: { value: null }, d: { value: new THREE.Vector2() } });
-    this.mix = pass(`uniform sampler2D t, z, glow; uniform vec2 px; uniform float near, far, sat; uniform vec3 shadow, light;
+    // Shrink through a chain of ever smaller images, then add them back up: a soft glow with a long tail.
+    const u = () => ({ t: { value: null }, d: { value: new THREE.Vector2() }, cut: { value: 0 } });
+    this.down = pass(`uniform sampler2D t; uniform vec2 d; uniform float cut; void main(){
+      vec3 c = texture2D(t, v).rgb * .5; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -1. : 1., i == 0 || i == 2 ? -1. : 1.); c += texture2D(t, v + d * o).rgb * .125; }
+      float l = max(c.r, max(c.g, c.b)); if (cut > 0.) c = min(c, vec3(8.)) * smoothstep(cut, cut + .9, l); gl_FragColor = vec4(c, 1.); }`, u());
+    this.up = pass(`uniform sampler2D t; uniform vec2 d; void main(){ vec3 c = texture2D(t, v).rgb * .25;
+      c += (texture2D(t, v + vec2(d.x, 0.)).rgb + texture2D(t, v - vec2(d.x, 0.)).rgb + texture2D(t, v + vec2(0., d.y)).rgb + texture2D(t, v - vec2(0., d.y)).rgb) * .125;
+      c += (texture2D(t, v + d).rgb + texture2D(t, v - d).rgb + texture2D(t, v + vec2(d.x, -d.y)).rgb + texture2D(t, v + vec2(-d.x, d.y)).rgb) * .0625; gl_FragColor = vec4(c * .82, 1.); }`, u(), { blending: THREE.AdditiveBlending, transparent: true });
+    this.mix = pass(`uniform sampler2D t, z, glow; uniform vec2 px; uniform float near, far, sat, bloom, vig; uniform vec3 shadow, light;
       float depth(vec2 p){ float d = texture2D(z, p).x; return near * far / (far - d * (far - near)); }
       void main(){
         vec3 c = texture2D(t, v).rgb;
         float m = depth(v), l = depth(v - vec2(px.x, 0.)), r = depth(v + vec2(px.x, 0.)), u = depth(v + vec2(0., px.y)), b = depth(v - vec2(0., px.y));
         float e = (abs(l + r - 2. * m) + abs(u + b - 2. * m)) / m;         // second difference, so sloping floors stay clean
-        float line = m > far * .5 ? 0. : smoothstep(.018, .05, e) * mix(.85, .16, smoothstep(14., 85., m));
-        c = mix(c, vec3(.012, .008, .02), line);
-        c += texture2D(glow, v).rgb * .85;
+        float line = smoothstep(.018, .05, e) * mix(.9, 0., smoothstep(12., 110., m));
+        c = mix(c, c * .06, line);
+        c += texture2D(glow, v).rgb * bloom;
         c = mix(c, .72 + .28 * (1. - exp(-(c - .72) / .28)), step(.72, c));   // soft shoulder instead of clipping
         float y = dot(c, vec3(.3, .59, .11));
-        c = mix(vec3(y), c, sat) * mix(shadow, light, smoothstep(0., .75, y));
-        vec2 q = v - .5; c *= 1. - dot(q, q) * .5;
+        c = max(mix(vec3(y), c, sat), 0.) * mix(shadow, light, smoothstep(0., .6, y));
+        vec2 q = v - .5; c *= 1. - dot(q, q) * vig;
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
-      }`, { t: { value: null }, z: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.3 }, far: { value: 500 }, sat: { value: 1.1 }, shadow: { value: new THREE.Color(1, 1, 1) }, light: { value: new THREE.Color(1, 1, 1) } });
+      }`, { t: { value: null }, z: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.3 }, far: { value: 500 }, sat: { value: 1.1 }, bloom: { value: 0.2 }, vig: { value: 0.7 }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() } });
   }
 
   size(w, h) {
-    this.main.setSize(w, h); const s = [Math.ceil(w / 4), Math.ceil(h / 4)]; this.a.setSize(...s); this.b.setSize(...s);
+    this.main.setSize(w, h);
+    this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.mix.uniforms.px.value.set(1.15 / w, 1.15 / h).multiplyScalar(Math.max(1, h / 900));
   }
 
-  grade({ sat = 1.1, shadow = [1, 1, 1], light = [1, 1, 1] } = {}) { const u = this.mix.uniforms; u.sat.value = sat; u.shadow.value.setRGB(...shadow); u.light.value.setRGB(...light); }
+  grade({ sat = 1.12, shadow = [1, 1, 1], light = [1, 1, 1], bloom = 0.22, vig = 0.7 } = {}) {
+    const u = this.mix.uniforms; u.sat.value = sat; u.bloom.value = bloom; u.vig.value = vig; u.shadow.value.setRGB(...shadow); u.light.value.setRGB(...light);
+  }
 
   draw(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
 
   render(scene, camera) {
-    this.r.setRenderTarget(this.main); this.r.render(scene, camera);
-    this.bright.uniforms.t.value = this.main.texture; this.draw(this.bright, this.a);
-    const u = this.blur.uniforms;
-    for (const k of [1, 2.2]) {
-      u.t.value = this.a.texture; u.d.value.set(k / this.a.width, 0); this.draw(this.blur, this.b);
-      u.t.value = this.b.texture; u.d.value.set(0, k / this.a.height); this.draw(this.blur, this.a);
-    }
-    const m = this.mix.uniforms; m.t.value = this.main.texture; m.z.value = this.main.depthTexture; m.glow.value = this.a.texture; m.near.value = camera.near; m.far.value = camera.far;
+    const auto = this.r.autoClear; this.r.setRenderTarget(this.main); this.r.render(scene, camera);
+    const d = this.down.uniforms, u = this.up.uniforms;
+    this.mips.forEach((m, i) => { const s = i ? this.mips[i - 1] : this.main; d.t.value = s.texture; d.d.value.set(1 / s.width, 1 / s.height); d.cut.value = i ? 0 : 1.05; this.draw(this.down, m); });
+    this.r.autoClear = false;
+    for (let i = LEVELS - 1; i > 0; i--) { const s = this.mips[i]; u.t.value = s.texture; u.d.value.set(1 / s.width, 1 / s.height); this.draw(this.up, this.mips[i - 1]); }
+    this.r.autoClear = auto;
+    const m = this.mix.uniforms; m.t.value = this.main.texture; m.z.value = this.main.depthTexture; m.glow.value = this.mips[0].texture; m.near.value = camera.near; m.far.value = camera.far;
     this.draw(this.mix, null);
   }
 }

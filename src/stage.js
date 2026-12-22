@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { COURTS } from './courts.js';
 import { Baller } from './players.js';
+import { rimLight } from './body.js';
+import { Post } from './post.js';
+import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
 import { IDLES } from './poses.js';
 import { HOOP_X, RIM_Y, clamp } from './sim.js';
@@ -12,9 +15,10 @@ const MAX_P = 700;
 
 export class Stage {
   constructor(canvas) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
+    this.post = new Post(this.renderer); this.mirror = new Mirror(this.renderer);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 500);
     this.camPos = new THREE.Vector3(0, 9, 22); this.camLook = new THREE.Vector3(0, 2, 0);
@@ -24,7 +28,8 @@ export class Stage {
     Object.assign(this.sun.shadow.camera, { left: -19, right: 19, top: 13, bottom: -13, near: 1, far: 60 });
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1.5);
-    this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.lamps = Array.from({ length: 6 }, () => new THREE.PointLight('#fff', 0));       // fixed count, so courts share shaders
+    this.scene.add(this.sun, this.sun.target, this.hemi, ...this.lamps);
     this.hype = 0; this.shake = 0; this.time = 0;
     this.ballers = [];
     this.makeBall(); this.makeMarkers(); this.makeParticles();
@@ -38,18 +43,21 @@ export class Stage {
     this.camera.aspect = w / h;
     this.camera.fov = clamp(42 * Math.sqrt(1.78 / Math.max(w / h, 0.6)), 38, 62);   // widen on narrow windows
     this.camera.updateProjectionMatrix();
+    const { width, height } = this.renderer.domElement; this.post.size(width, height); this.mirror.size(width, height); rimLight.rimPx.value = Math.max(0.8, height / 900);
   }
 
   setCourt(i) {
     if (this.courtIndex === i) return;
     if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group); }
     this.courtIndex = i;
-    const c = this.court = COURTS[i].build();
+    const c = this.court = COURTS[i].build(); c.kit.finish();
     this.scene.add(c.kit.group);
     this.sun.position.set(...c.sun).multiplyScalar(1.5);
     this.sun.color.set(c.sunColor); this.sun.intensity = c.sunPower;
     this.hemi.color.set(c.hemi[0]); this.hemi.groundColor.set(c.hemi[1]); this.hemi.intensity = c.hemi[2];
-    this.scene.fog = new THREE.Fog(...c.fog);
+    this.scene.fog = new THREE.Fog(...c.fog); this.scene.background = new THREE.Color(c.kit.top);
+    this.lamps.forEach((l, j) => { const [x, y, z, col, power, reach] = c.kit.lamps[j] || [0, 0, 0, '#000', 0, 1]; l.position.set(x, y, z); l.color.set(col); l.intensity = power; l.distance = reach; });
+    rimLight.rimL.value.set(c.rim[0]); rimLight.rimR.value.set(c.rim[1]); this.post.grade(c.grade);
   }
 
   setGame(g) {
@@ -198,7 +206,14 @@ export class Stage {
 
     this.updateParticles(dt);
     this.moveCamera(g, dt, mode);
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
+  }
+
+  draw() {
+    this.renderer.shadowMap.needsUpdate = true;
+    const { wets } = this.court.kit;
+    if (wets.length) this.mirror.render(this.scene, this.camera, this.aim, wets);
+    this.post.render(this.scene, this.camera);
   }
 
   updateParticles(dt) {
@@ -223,8 +238,8 @@ export class Stage {
       const s = g.players[g.mvp ?? 0];
       pos.set(s.x + Math.sin(this.time * 0.3) * 4, 2.4, s.z + 7.4); look.set(s.x - 1.6, 1.6, s.z); rate = 2;
     } else {
-      const f = clamp(this.ball.position.x * 0.8, -6.6, 6.6), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
-      pos.set(f * 0.94, 5.5, 16.6); look.set(f, 1.95, -0.7);
+      const f = clamp(this.ball.position.x * 0.84, -7.4, 7.4), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
+      pos.set(f * 0.96, 4.7, 14.7); look.set(f, 2.05, -0.7);
       if (g.phase === 'tip') {        // walk the line: one crew, then the other, then pull back for the toss
         const u = g.phaseT, side = u < 1.5 ? -1 : 1;
         if (u < 3) { pos.set(side * (4.9 - (u % 1.5) * 0.5), 1.75, 7.6); look.set(side * 4.2, 1.45, 0); rate = u < 0.05 || (u > 1.5 && u < 1.6) ? 60 : 4; }
@@ -237,7 +252,8 @@ export class Stage {
     this.shake = Math.max(0, this.shake - dt * 1.3);
     const s = this.shake * this.shake;
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z);
-    this.camera.lookAt(this.camLook);
+    this.camera.lookAt(this.camLook); this.camera.updateMatrixWorld();
+    this.camera.getWorldDirection(this.aim ??= new THREE.Vector3()).add(this.camera.position);
   }
 
   // Screen position above a player's head, for DOM labels.
@@ -252,6 +268,6 @@ export class Stage {
 function dispose(root) {
   root.traverse((o) => {
     o.geometry?.dispose();
-    for (const m of [o.material].flat()) if (m && m.color) { m.map?.dispose(); m.dispose(); }
+    for (const m of [o.material].flat()) if (m && !m.userData.shared) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); }
   });
 }

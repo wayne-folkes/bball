@@ -270,7 +270,7 @@ function frame(now) {
 
 async function boot() {
   // Court lettering is painted to textures, so give the spray font a moment to arrive.
-  await Promise.race([document.fonts.load('80px "Sedgwick Ave Display"').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
+  await Promise.race([Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
   try { stage = new Stage($('#view')); } catch { $('#load').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
   watchKeys(onKey);
   addEventListener('blur', () => setPause(true));

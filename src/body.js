@@ -289,18 +289,26 @@ export function makeParts(d, crew, list = MOODS) {
   head(m, d, crew);
   const { g, shell } = m.build();
   const moods = Object.fromEntries(list.map((k) => [k, canvasTex(1024, 512, (c, w, h) => paintFace(c, w, h, d, crew, k))]));
-  const mats = [rim(toon('#ffffff', { vertexColors: true })), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) })), rim(toon('#ffffff', { map: moods.cool }))];
+  const mats = [rim(toon('#ffffff', { vertexColors: true })), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) })), rim(toon('#ffffff', { map: moods.cool }), 0.66)];
   const parts = { g, shell, moods, mats };
   if (!d.street) cache.set(d.name, parts);
   return parts;
 }
 
-// A crisp edge light so figures pop off the background.
-function rim(mat) {
+// Two coloured edge lights, one from each side, plus hatching in the shadows. The court sets the colours.
+export const rimLight = { rimL: { value: new THREE.Color('#ffffff') }, rimR: { value: new THREE.Color('#ffffff') }, rimPx: { value: 1 } };
+function rim(mat, from = 0.54) {
+  mat.customProgramCacheKey = () => 'rim' + from;
   mat.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      float edge = 1. - max(dot(normal, normalize(vViewPosition)), 0.);
-      outgoingLight += smoothstep(.66, .72, edge) * smoothstep(-.1, .5, normal.y) * (diffuseColor.rgb * .5 + .07);
+    Object.assign(s.uniforms, rimLight);
+    s.fragmentShader = 'uniform vec3 rimL, rimR; uniform float rimPx;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 V = normalize(vViewPosition);
+      float edge = 1. - max(dot(normal, V), 0.), left = smoothstep(.15, .6, -normal.x), right = smoothstep(.15, .6, normal.x);
+      float shade = dot(outgoingLight, vec3(.33)) / max(dot(diffuseColor.rgb, vec3(.33)), .02);
+      float hatch = step(.62, fract((gl_FragCoord.x + gl_FragCoord.y) / (5. * rimPx)));
+      outgoingLight *= 1. - hatch * .3 * (1. - smoothstep(.45, .75, shade));
+      float k = smoothstep(${from.toFixed(2)}, ${(from + 0.08).toFixed(2)}, edge);
+      outgoingLight += k * (left * rimL + right * rimR) * (.5 + diffuseColor.rgb * .9);
       #include <opaque_fragment>`);
   };
   return mat;
