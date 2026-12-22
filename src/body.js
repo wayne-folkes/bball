@@ -831,7 +831,7 @@ function weaveIn(s, lit) {
 export const inkMat = new THREE.MeshBasicMaterial({ color: '#120d16', side: THREE.BackSide });
 inkMat.onBeforeCompile = (s) => weaveIn(s, false); inkMat.customProgramCacheKey = () => 'ink2';
 function rim(mat, { skin, face = 0, from = 0.54, muscle = 0 } = {}) {
-  mat.customProgramCacheKey = () => 'rim8' + face + from + (muscle ? 'm' : '');
+  mat.customProgramCacheKey = () => 'rim9' + face + from + (muscle ? 'm' : '');
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, rimLight, { skinCol: { value: skin } }, muscle ? { inkTex: { value: inkMap() }, muscle: { value: muscle } } : {});
     weaveIn(s, true);
@@ -881,14 +881,14 @@ function rim(mat, { skin, face = 0, from = 0.54, muscle = 0 } = {}) {
       float high = isSkin * smoothstep(.62 - w, .62 + w, ndl + .42 * drawn.b), core = isSkin * smoothstep(-.3 + w, -.3 - w, ndl);
       alb *= 1. - .2 * drawn.r * lit;
       // Colour deepens in shadow rather than greying out.
-      alb = mix(alb, alb * alb * 1.5 + alb * .25, (1. - lit) * .55 * (1. - isHair));
+      alb = mix(alb, alb * alb * 1.5 + alb * .25, (1. - lit) * .42 * (1. - isHair));
       float form = clamp(ndl * .5 + .5, 0., 1.);
       vec3 cool = vec3(.62, .66, .86), warm = vec3(.86, .56, .5);
       vec3 tint = mix(cool, warm, isSkin);
       vec3 fill = (mix(gnd, sky, up) + ambientLightColor) * tint;
       vec3 col = alb * RECIPROCAL_PI * (fill * 1.05 + Lc * lit * (.72 + .38 * form));
       // Preserve skin detail under dim lamps, especially in reverse-angle replays.
-      col += isSkin * (1. - lit) * alb * vec3(.22, .19, .17);
+      col += isSkin * (1. - lit) * alb * vec3(.36, .3, .27);
       col *= 1. + high * vec3(.36, .3, .22) - core * vec3(.2, .24, .2);
       // Skin glows a little where light turns to shadow.
       col += alb * RECIPROCAL_PI * Lc * isSkin * vec3(.28, .07, .02) * (1. - abs(lit - .5) * 2.);
