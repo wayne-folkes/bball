@@ -634,7 +634,7 @@ export function makeParts(d, crew, list = MOODS) {
 // sky and floor fill, small glossy highlights, grain and a sheen band on hair, plus the court's two coloured edge lights.
 export const rimLight = { rimL: { value: new THREE.Color('#ffffff') }, rimR: { value: new THREE.Color('#ffffff') }, rimPx: { value: 1 } };
 function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
-  mat.customProgramCacheKey = () => 'rim3' + face + from;
+  mat.customProgramCacheKey = () => 'rim4' + face + from;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, rimLight, { skinCol: { value: skin } });
     s.vertexShader = 'attribute float surf; varying float vSurf; varying vec3 vRest; varying vec2 vHuv;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = surf; vRest = position; vHuv = uv;');
@@ -696,7 +696,7 @@ function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
       // Coloured edge lights from the court.
       float edge = 1. - max(dot(N, V), 0.), left = smoothstep(.15, .6, -N.x), right = smoothstep(.15, .6, N.x);
       float k = smoothstep(${from.toFixed(2)}, ${(from + 0.08).toFixed(2)}, edge);
-      col += k * (left * rimL + right * rimR) * (.5 + alb * .9) * (1. - .5 * isHair);
+      col += k * (left * rimL + right * rimR) * (.3 + alb * .55) * (1. - .5 * isHair);     // kept subtle so the edges read as light, not paint
       outgoingLight = col + totalEmissiveRadiance;
       #include <opaque_fragment>`);
   };
