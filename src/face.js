@@ -3,22 +3,38 @@ export const MOODS = ['cool', 'grit', 'hype', 'shock'];
 const W = 0.082, H = 0.125, D = 0.1, TAU = Math.PI * 2;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-const widthAt = (ny, F) => 1 - (1 - 0.86 * F.jaw) * smooth(0.05, -0.75, ny) - 0.05 * smooth(0.35, 0.9, ny);
+// Full at the cheekbones, a corner at the jaw, then in to the chin.
+const widthAt = (ny, F) => 1 - 0.05 * smooth(0.35, 0.9, ny) - 0.06 * smooth(0.1, -0.4, ny) - Math.max(0, 0.94 - 0.82 * F.jaw) * smooth(-0.42, -0.8, ny);
 const radiusAt = (t) => { const s = Math.sin(t * Math.PI); return t < 0.5 ? s ** 0.92 : s ** 0.72; };
 
 // Surface of the head. a: angle around (0 = face), t: 0 crown to 1 chin. F: face settings; F.flat skips the features.
 export function headPoint(a, t, F) {
   const ny = Math.cos(t * Math.PI), r = radiusAt(t), front = Math.max(0, Math.cos(a));
   const x = Math.sin(a) * r * W * widthAt(ny, F), y = ny * H;
-  let z = Math.cos(a) * r * D * (Math.cos(a) < 0 ? 1.1 - 0.42 * smooth(0, -0.8, ny) : 1 - 0.05 * smooth(-0.1, -0.7, ny));
+  const ca = Math.cos(a), cf = ca > 0 ? ca ** 0.78 : ca;      // a flatter face plane, turning harder at the sides
+  let z = cf * r * D * (ca < 0 ? 1.1 - 0.42 * smooth(0, -0.8, ny) : 1 - 0.05 * smooth(-0.1, -0.7, ny));
   if (F.flat || front <= 0) return [x, y, z];
   const g = (x0, y0, sx, sy) => Math.exp(-(((x - x0) / sx) ** 2) - ((y - y0) / sy) ** 2), two = (x0, ...q) => g(x0, ...q) + g(-x0, ...q);
-  let k = 0.007 * F.brow * two(0.03, 0.034, 0.024, 0.01) - 0.012 * two(0.033, 0.012, 0.017, 0.013) + 0.006 * two(0.05, -0.014, 0.018, 0.014);
-  k += F.nose * (0.015 * g(0, 0.006, 0.0095, 0.022) + 0.027 * g(0, -0.021, 0.0115 * F.nw, 0.0135)) + 0.012 * F.nose * two(0.014 * F.nw, -0.027, 0.0085 * F.nw, 0.0085);
+  let k = 0.011 * F.brow * two(0.03, 0.033, 0.026, 0.01) + 0.004 * g(0, 0.03, 0.012, 0.012) - 0.016 * two(0.033, 0.012, 0.017, 0.013) + 0.009 * two(0.054, -0.013, 0.02, 0.014);
+  k -= 0.004 * two(0.072, 0.04, 0.012, 0.022) + 0.003 * two(0.06, -0.06, 0.014, 0.02);        // temples, under the cheekbones
+  k += F.nose * (0.019 * g(0, 0.004, 0.009, 0.022) + 0.03 * g(0, -0.021, 0.0115 * F.nw, 0.0135)) + 0.013 * F.nose * two(0.014 * F.nw, -0.027, 0.0085 * F.nw, 0.0085);
   k += 0.007 * g(0, -0.056, 0.032, 0.02) + F.lip * (0.006 * g(0, -0.0495, 0.021, 0.0052) + 0.0068 * g(0, -0.063, 0.018, 0.0056)) - 0.004 * g(0, -0.0565, 0.022, 0.0028);
-  k += 0.011 * F.chin * g(0, -0.098, 0.022, 0.015) - 0.004 * g(0, -0.079, 0.022, 0.006);
+  k += 0.013 * F.chin * g(0, -0.098, 0.024, 0.015) - 0.005 * g(0, -0.079, 0.022, 0.006);
   z += k * Math.min(1, front * 1.6);
   return [x, y, z];
+}
+
+// How much beard grows at face point (x, y), 0 to 1. Beards are built as a shell in body.js.
+export function beardAt(B, x, y) {
+  const ax = Math.abs(x), mouth = Math.max(0, 1 - ((x / 0.03) ** 2 + ((y + 0.058) / 0.0115) ** 2)) ** 0.5;
+  const stache = smooth(0.034, 0.024, ax) * smooth(-0.033, -0.038, y) * smooth(-0.054, -0.047, y);
+  let m = 0;
+  const cheek = -0.046 + Math.max(0, Math.min(1, (ax - 0.03) / 0.05)) * 0.062;        // sideburn down to the mouth corner
+  if (B === 'full' || B === 'big') m = smooth(cheek + 0.005, cheek - 0.007, y) * smooth(0.098, 0.088, ax);
+  if (B === 'goatee') m = smooth(0.036, 0.028, ax) * smooth(-0.052, -0.06, y);
+  if (B === 'chin') m = smooth(0.024, 0.017, ax) * smooth(-0.07, -0.078, y);
+  if (B === 'stache' || B === 'full' || B === 'big' || B === 'goatee') m = Math.max(m, stache);
+  return Math.max(0, m * (1 - smooth(0.2, 0.6, mouth)));
 }
 
 // Texture u for a point on the face at horizontal position x and height y.
@@ -70,8 +86,8 @@ export function paintFace(c, cw, ch, d, crew, mood) {
   for (const s of [-1, 1]) {
     const cock = mood === 'cool' && s > 0 ? 0.0045 : 0, t = 0.0068 * F.brow, [b0, b1] = brow;
     fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : hc);
-    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, 1.4), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
-    c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#fffdf7'; c.fill(); c.clip();
+    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, 1.18), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
+    c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#efe6da'; c.fill(); c.clip(); c.fillStyle = 'rgba(60,30,20,0.28)'; c.fillRect(0, Y(0.0125 + up * 0.5), cw, ch * 0.02);
     const ex = s * 0.0345 + (mood === 'cool' ? 0.0018 : 0), ey = 0.0128, er = (mood === 'shock' ? 0.0062 : 0.0092) * px;
     c.fillStyle = '#3a2013'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * 1.25, er, 0, 0, TAU); c.fill();
     c.fillStyle = '#0c0708'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * 0.7, er * 0.56, 0, 0, TAU); c.fill();

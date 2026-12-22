@@ -2,7 +2,7 @@
 // Everything is authored in the rest pose (arms down, facing +z, 1.98 m tall) and scaled by the player's height.
 import * as THREE from 'three';
 import { canvasTex, toon } from './toon.js';
-import { paintFace, paintKit, headPoint, uOf, MOODS } from './face.js';
+import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS } from './face.js';
 
 // Parts are authored against J0; build() stretches them onto J, which gives longer legs and a shorter trunk.
 const J0 = { body: 0.96, torso: 1.06, neck: 1.66, sh: 1.54, elbow: 0.31, wrist: 0.285, hip: 0.93, knee: 0.44, ankle: 0.41 };
@@ -22,15 +22,16 @@ const lift = ([x, y, z]) => [x, y + J.neck - J0.neck, z];
 export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn'];
 const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
 const PLAIN = 0, CLOTH = 1, FACE = 2;
+const SKIN = 1, HAIR = 2, GLOSS = 3;      // per-vertex surface, read by the shader
 const TAU = Math.PI * 2, col = new THREE.Color();
 const mix = (a, b, t) => a + (b - a) * t;
 export const shade = (hex, k) => '#' + col.set(hex).multiplyScalar(k).getHexString();
 
 class Mesher {
-  constructor() { this.v = { pos: [], nor: [], uv: [], col: [], si: [], sw: [], out: [] }; this.idx = [[], [], []]; }
+  constructor() { this.v = { pos: [], nor: [], uv: [], col: [], si: [], sw: [], out: [], surf: [] }; this.idx = [[], [], []]; this.surfOf = () => 0; }
 
   // A grid of points closed around j. pt(i, j) -> [x, y, z]; row(i) -> { c: colour, b: weights }.
-  grid(rows, seg, pt, row, { mat = PLAIN, ink = 0.007, uv = null, colorAt = null } = {}) {
+  grid(rows, seg, pt, row, { mat = PLAIN, ink = 0.0055, uv = null, colorAt = null, surf = null } = {}) {
     const p = [];
     const warp = this.warp || ((q) => q);
     for (let i = 0; i < rows; i++) { p.push([]); for (let j = 0; j < seg; j++) p[i].push(warp(pt(i, j))); }
@@ -49,7 +50,8 @@ class Mesher {
         const k = j % seg;
         this.v.pos.push(...p[i][k]); this.v.nor.push(...n[i][k]);
         this.v.uv.push(...(uv ? uv(i, j) : [0, 0]));
-        col.set(colorAt ? colorAt(i, k, r.c) : r.c || '#ffffff'); this.v.col.push(col.r, col.g, col.b);
+        const cc = colorAt ? colorAt(i, k, r.c) : r.c || '#ffffff'; col.set(cc); this.v.col.push(col.r, col.g, col.b);
+        this.v.surf.push(surf ?? (mat === PLAIN ? this.surfOf(cc) : 0));
         this.v.si.push(B[w[0]], B[w[1]], 0, 0); this.v.sw.push(1 - w[2], w[2], 0, 0); this.v.out.push(ink);
       }
       return at;
@@ -98,7 +100,7 @@ class Mesher {
   build() {
     const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n), v = this.v;
     g.setAttribute('position', f(v.pos, 3)); g.setAttribute('normal', f(v.nor, 3)); g.setAttribute('uv', f(v.uv, 2)); g.setAttribute('color', f(v.col, 3));
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(v.si, 4)); g.setAttribute('skinWeight', f(v.sw, 4));
+    g.setAttribute('surf', f(v.surf, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(v.si, 4)); g.setAttribute('skinWeight', f(v.sw, 4));
     g.setIndex(this.idx.flat());
     let at = 0; this.idx.forEach((l, i) => { g.addGroup(at, l.length, i); at += l.length; });
     const shell = g.clone(), p = shell.attributes.position; shell.clearGroups();
@@ -108,6 +110,7 @@ class Mesher {
 }
 
 const SHORTS = 1.08 - 0.5;       // shorts texture spans y 0.5 to 1.08
+const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const bump = (a, at, w) => { let d = Math.abs(a - at); d = Math.min(d, TAU - d); return Math.exp(-(d * d) / (w * w)); };
 
 // ---------------------------------------------------------------- body parts
@@ -132,8 +135,12 @@ function arm(m, d, s, crew) {
   const [sh, el, wr, fi, ix] = ['Sh', 'El', 'Wr', 'Fi', 'Ix'].map((b) => side + b), k = Math.sqrt(mu) * 1.16;
   const sleeve = gear.includes('sleeve' + S) ? crew.trim : null, wrist = gear.includes('wrist' + S) ? (crew.trim === '#17131f' ? crew.main : crew.trim) : null;
   const cloth = top === 'tee' || top === 'hoodie' ? crew.main : null, sail = top === 'sailor';
-  const y = J0.sh, bi = (a) => 1 + 0.16 * (mu - 0.6) * bump(a, 0, 0.7) + 0.1 * (mu - 0.6) * bump(a, Math.PI, 0.6);
-  const rings = [[0.064, 0.012], [0.057, 0.04], [0.034, 0.064], [0, 0.073], [-0.05, 0.071], [-0.1, 0.064, bi], [-0.15, 0.063, bi], [-0.2, 0.06, bi], [-0.25, 0.051], [-0.285, 0.046], [-0.31, 0.046], [-0.345, 0.049], [-0.39, 0.052], [-0.44, 0.047], [-0.5, 0.038], [-0.55, 0.0315], [-0.592, 0.0285]];
+  // Deltoid cap on the outside, biceps in front and triceps behind, an elbow point, then a forearm that swells near the elbow and tapers.
+  const y = J0.sh, M = 0.5 + mu * 0.6, out = s * Math.PI / 2;
+  const delt = (k) => (a) => 1 + k * M * bump(a, out, 0.95) + 0.04 * M * bump(a, 0, 0.8);
+  const bi = (k) => (a) => 1 + k * M * bump(a, 0.15 * s, 0.75) + k * 0.7 * M * bump(a, Math.PI - 0.3 * s, 0.7) - 0.05 * bump(a, -out, 0.6);
+  const fore = (k) => (a) => 1 + k * M * bump(a, 0.7 * s, 0.75) - 0.04 * bump(a, -out, 0.7);
+  const rings = [[0.064, 0.012], [0.057, 0.04], [0.034, 0.066, delt(0.08)], [0, 0.077, delt(0.12)], [-0.05, 0.073, delt(0.1)], [-0.1, 0.063, bi(0.07)], [-0.15, 0.064, bi(0.1)], [-0.2, 0.059, bi(0.08)], [-0.25, 0.05, bi(0.03)], [-0.285, 0.046], [-0.31, 0.047, (a) => 1 + 0.08 * bump(a, Math.PI, 0.5)], [-0.345, 0.052, fore(0.08)], [-0.39, 0.054, fore(0.1)], [-0.44, 0.047, fore(0.05)], [-0.5, 0.037], [-0.55, 0.031], [-0.592, 0.0285]];
   m.loft(rings.map(([o, r, f], i) => {
     const e = -o - J0.elbow, bend = Math.max(0, Math.min(1, 0.5 + e / 0.09));
     let c = d.skin;
@@ -141,8 +148,8 @@ function arm(m, d, s, crew) {
     if (sail && o > -0.2) c = i % 2 ? '#ffffff' : '#1a2f5a';
     if (cloth && o > -0.17) c = cloth;
     if (wrist && (o === -0.5)) c = wrist;
-    return { x: x + (o > 0.03 ? -s * 0.012 : 0), y: y + o, z: -0.006, rx: r * k * 0.94, rz: r * k, f, c, b: o > 0.05 ? ['torso', sh, 0.55] : o > 0.02 ? ['torso', sh, 0.85] : [sh, el, bend] };
-  }), { seg: 18 });
+    return { x: x + (o > 0.03 ? -s * 0.012 : 0), y: y + o, z: -0.006, rx: r * k * 0.94, rz: r * k, f, p: 2.1, c, b: o > 0.05 ? ['torso', sh, 0.55] : o > 0.02 ? ['torso', sh, 0.85] : [sh, el, bend] };
+  }), { seg: 24 });
   if (cloth || sail) {     // loose sleeve hem
     const c = cloth || '#ffffff', hem = cloth ? crew.trim : '#1a2f5a';
     m.loft([[-0.02, 0.083, c], [-0.1, 0.086, c], [-0.17, 0.09, hem], [-0.19, 0.091, hem], [-0.185, 0.07, shade(c, 0.5)]].map(([o, r, cc]) => ({ x, y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc, b: sh })), { seg: 18 });
@@ -183,7 +190,7 @@ function leg(m, d, s, crew) {
   const sc = d.fit.shoe, dark = shade(sc, 0.55), f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004;
   m.loft([[0.2, 0.05, crew.main], [0.185, 0.054, crew.main], [0.16, 0.053, sc], [0.12, 0.054, sc], [0.08, 0.056, sc]].map(([y, r, c]) => ({ x, y, z: -0.008, rx: r * k ** 0.5, rz: (r + 0.004) * k ** 0.5, c, b: y > 0.15 ? [kn, an, 0.5] : an })), { seg: 16 });
   m.loft([[-0.092, 0.016, 0.02, 0.062], [-0.084, 0.04, 0.046, 0.07], [-0.05, 0.05, 0.062, 0.078], [0, 0.05, 0.07, 0.082], [0.045, 0.05, 0.058, 0.074], [0.09, 0.055, 0.044, 0.062], [0.135, 0.058, 0.036, 0.054], [0.16, 0.056, 0.032, 0.05], [0.192, 0.044, 0.025, 0.046], [0.21, 0.018, 0.012, 0.042]]
-    .map(([z, rx, ry, y], i) => ({ x: bx, y: y + A - 0.08, z: Z(z), rx: rx * f, rz: ry, p: 2.4, c: i >= 7 ? shade(sc, 0.86) : i === 1 ? crew.main : sc, b: an })), { seg: 18, axis: 'z' });
+    .map(([z, rx, ry, y], i) => ({ x: bx, y: y + A - 0.08, z: Z(z), rx: rx * f, rz: ry, p: 2.4, c: i >= 7 ? shade(sc, 0.86) : i === 1 ? crew.main : sc, b: an })), { seg: 18, axis: 'z', surf: GLOSS });
   m.loft([[-0.1, 0.03, 0.016], [-0.092, 0.052, 0.019], [0, 0.055, 0.019], [0.1, 0.062, 0.02], [0.17, 0.058, 0.021], [0.206, 0.042, 0.019], [0.222, 0.018, 0.013]].map(([z, rx, ry]) => ({ x: bx, y: 0.021 + A - 0.08, z: Z(z), rx: rx * f, rz: ry, p: 4, c: '#fbfaf5', b: an })), { seg: 16, axis: 'z' });
   for (const q of [-1, 1]) m.tube([[-0.05, 0.085], [0.0, 0.055], [0.06, 0.052], [0.1, 0.07]].map(([z, y]) => ({ p: [bx + q * (0.052 * f), y, Z(z)], r: 0.0075, c: sc === crew.main ? crew.trim : crew.main, b: an })), { seg: 6, ink: 0 });
   for (let i = 0; i < 4; i++) m.tube([[-0.028, 0], [0, 0.006], [0.028, 0]].map(([q, up]) => ({ p: [bx + q * f, 0.152 - i * 0.0155 + up, Z(0.022 + i * 0.021)], r: 0.0045, c: sc === '#ffffff' ? dark : '#ffffff', b: an })), { seg: 5, ink: 0 });
@@ -202,13 +209,24 @@ function head(m, d, crew) {
   const SEG = 72, ROWS = 50;
   m.loft([[1.63, 0.066], [1.67, 0.057], [1.72, 0.055], [1.76, 0.052]].map(([y, r]) => ({ y, z: -0.012, rx: r * Math.sqrt(d.body.m), rz: r * 1.06 * Math.sqrt(d.body.m), c: d.skin, b: ['torso', 'head', Math.max(0, Math.min(1, (y - 1.63) / 0.09))] })), { seg: 18 });
   const ang = (j) => { const u = j / SEG * 2 - 1; return Math.PI * (0.45 * u + 0.55 * u ** 3); };
-  m.grid(ROWS + 1, SEG, (i, j) => at(headPoint(ang(j), i / ROWS, F)), () => ({ c: '#ffffff', b: 'head' }), { mat: FACE, uv: (i, j) => [j / SEG, (Math.cos(i / ROWS * Math.PI) + 1) / 2] });
+  m.grid(ROWS + 1, SEG, (i, j) => at(headPoint(ang(j), i / ROWS, F)), () => ({ c: '#ffffff', b: 'head' }), { mat: FACE, ink: 0.0045, uv: (i, j) => [j / SEG, (Math.cos(i / ROWS * Math.PI) + 1) / 2] });
   for (const s of [-1, 1]) {
     const e = (x, y, z, rx, ry, rz, c, o) => { const q = at([s * x, y, z]); m.blob('head', ...q, rx * hs, ry * hs, rz * hs, c, o); };
     e(0.086, 0.002, -0.012, 0.011, 0.028, 0.017, d.skin); e(0.092, 0.003, -0.008, 0.008, 0.017, 0.009, shade(d.skin, 0.62), { ink: 0 });
   }
 
   const H = d.hairCol, tips = d.tips || H;
+  // Beard: a shell over the jaw, thick where it grows and sunk into the skin where it doesn't. Big ones hang below the chin.
+  if (F.beard && F.beard !== 'stubble' && F.beard !== 'handlebar') {
+    const th = { big: 0.016, full: 0.01, goatee: 0.009, chin: 0.008, stache: 0.006 }[F.beard], drop = { big: 0.035, full: 0.012, goatee: 0.022, chin: 0.012 }[F.beard] || 0;
+    const R = 56, C = 44, t0 = 0.46;
+    m.grid(R + 1, C, (i, j) => {
+      const a = (j / (C - 1) * 2 - 1) * 1.55, t = t0 + (1 - t0) * i / R, p = headPoint(a, Math.min(t, 0.985), F);
+      const n = Math.hypot(p[0], p[1] * 0.6, p[2]) || 1, clump = 0.9 + 0.1 * Math.sin(a * 13 + i * 0.4) * Math.sin(i * 0.7 + a * 5);
+      const k = beardAt(F.beard, p[0], p[1]), off = k > 0.02 ? th * k ** 0.5 * clump : -0.004, low = smooth01((-0.075 - p[1]) / 0.04) * k;
+      return at([p[0] * (1 + off / n), p[1] - low * drop * clump, p[2] * (1 + off / n) + low * drop * 0.3]);
+    }, () => ({ c: H, b: 'head' }), { surf: 2, ink: 0.003 });
+  }
   // Shell that hugs the skull down to a hairline.
   const cap = (off, c, { front = 0.074, side = 0.03, back = -0.055, f = null, seg = 48, rows = 12, bone = 'head' } = {}) => {
     const line = (a) => { const q = Math.abs(a) / Math.PI; return q < 0.36 ? mix(front, side, Math.min(1, (q / 0.36) ** 3)) : q < 0.56 ? side : mix(side, back, Math.min(1, (q - 0.56) / 0.2)); };
@@ -300,32 +318,80 @@ function head(m, d, crew) {
 const cache = new Map();
 export function makeParts(d, crew, list = MOODS) {
   if (cache.has(d.name)) return cache.get(d.name);
-  const m = new Mesher();
+  const m = new Mesher(), hairy = new Set([d.hairCol, d.tips].filter(Boolean)), shiny = new Set(['#f0c23a', '#c3ccd4', '#aeb7bf', '#e2b13c']);
+  m.surfOf = (c) => (c === d.skin ? SKIN : hairy.has(c) ? HAIR : shiny.has(c) ? GLOSS : 0);
   m.warp = trunk; torso(m, d); pelvis(m, d);
   for (const s of [1, -1]) { m.warp = limb; arm(m, d, s, crew); m.warp = trunk; leg(m, d, s, crew); }
   m.warp = lift; head(m, d, crew);
   const { g, shell } = m.build();
   const moods = Object.fromEntries(list.map((k) => [k, canvasTex(1024, 512, (c, w, h) => paintFace(c, w, h, d, crew, k))]));
-  const mats = [rim(toon('#ffffff', { vertexColors: true })), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) })), rim(toon('#ffffff', { map: moods.cool }), 0.66, 0)];
+  const skin = new THREE.Color(d.skin);
+  const mats = [rim(toon('#ffffff', { vertexColors: true }), { skin }), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) }), { skin }), rim(toon('#ffffff', { map: moods.cool }), { skin, face: 1, from: 0.66 })];
   const parts = { g, shell, moods, mats };
   if (!d.street) cache.set(d.name, parts);
   return parts;
 }
 
-// Two coloured edge lights, one from each side, plus hatching in the shadows. The court sets the colours.
+// Character lighting. One key light with a crisp but smooth terminator, warm shadows on skin and cool ones on cloth,
+// sky and floor fill, small glossy highlights, grain and a sheen band on hair, plus the court's two coloured edge lights.
 export const rimLight = { rimL: { value: new THREE.Color('#ffffff') }, rimR: { value: new THREE.Color('#ffffff') }, rimPx: { value: 1 } };
-function rim(mat, from = 0.54, hatchK = 0.16) {
-  mat.customProgramCacheKey = () => 'rim' + from + hatchK;
+function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
+  mat.customProgramCacheKey = () => 'rim2' + face + from;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, rimLight);
-    s.fragmentShader = 'uniform vec3 rimL, rimR; uniform float rimPx;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
-      vec3 V = normalize(vViewPosition);
-      float edge = 1. - max(dot(normal, V), 0.), left = smoothstep(.15, .6, -normal.x), right = smoothstep(.15, .6, normal.x);
-      float shade = dot(outgoingLight, vec3(.33)) / max(dot(diffuseColor.rgb, vec3(.33)), .02);
-      float hatch = step(.62, fract((gl_FragCoord.x + gl_FragCoord.y) / (5. * rimPx)));
-      outgoingLight *= 1. - hatch * ${hatchK.toFixed(2)} * (1. - smoothstep(.45, .6, shade));
+    Object.assign(s.uniforms, rimLight, { skinCol: { value: skin } });
+    s.vertexShader = 'attribute float surf; varying float vSurf; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSurf = surf; vRest = position;');
+    s.fragmentShader = `uniform vec3 rimL, rimR, skinCol; uniform float rimPx; varying float vSurf; varying vec3 vRest;
+      float hsh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float vnoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(hsh(i), hsh(i + vec3(1,0,0)), f.x), mix(hsh(i + vec3(0,1,0)), hsh(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hsh(i + vec3(0,0,1)), hsh(i + vec3(1,0,1)), f.x), mix(hsh(i + vec3(0,1,1)), hsh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ` + s.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 N = normalize(normal), V = normalize(vViewPosition), alb = diffuseColor.rgb;
+      float kind = floor(vSurf + 0.5);
+      float isSkin = ${face ? '1.' : 'max(step(abs(kind - 1.), .1), step(distance(alb, skinCol), .035) * step(kind, .5))'};
+      float isHair = step(abs(kind - 2.), .1), isGloss = step(abs(kind - 3.), .1);
+      ${face ? '' : `#ifdef USE_MAP
+        vec2 cell = vMapUv * vec2(260., 260.), fw = fwidth(cell);
+        float holes = smoothstep(.3, .18, length(fract(cell) - .5)) * (1. - isSkin) * (1. - smoothstep(.25, .6, max(fw.x, fw.y)));
+        alb *= 1. - .14 * holes;
+      #endif`}
+      // Hair: strands that run down the head, in clumps.
+      float clump = vnoise(vRest * vec3(70., 9., 70.)), fine = vnoise(vRest * vec3(420., 40., 420.));
+      alb *= mix(1., 0.62 + 0.5 * fine * (0.6 + 0.6 * clump), isHair);
+      vec3 L = vec3(0., 1., 0.), Lc = vec3(0.), sky = vec3(.5), gnd = vec3(.3);
+      #if NUM_DIR_LIGHTS > 0
+        L = directionalLights[0].direction; Lc = directionalLights[0].color;
+      #endif
+      #if NUM_HEMI_LIGHTS > 0
+        sky = hemisphereLights[0].skyColor; gnd = hemisphereLights[0].groundColor; float up = dot(N, hemisphereLights[0].direction) * .5 + .5;
+      #else
+        float up = N.y * .5 + .5;
+      #endif
+      float ndl = dot(N, L), w = max(fwidth(ndl) * 1.2, .035);
+      float lit = smoothstep(-w, w, ndl - .08 + isHair * (fine - .5) * .25);
+      float form = clamp(ndl * .5 + .5, 0., 1.);
+      vec3 cool = vec3(.62, .66, .86), warm = vec3(.86, .56, .5);
+      vec3 tint = mix(cool, warm, isSkin);
+      vec3 fill = (mix(gnd, sky, up) + ambientLightColor) * tint;
+      vec3 col = alb * RECIPROCAL_PI * (fill * 1.05 + Lc * lit * (.72 + .38 * form));
+      // Skin glows a little where light turns to shadow.
+      col += alb * RECIPROCAL_PI * Lc * isSkin * vec3(.28, .07, .02) * (1. - abs(lit - .5) * 2.);
+      // Speculars: soft sheen on skin, a band across hair, a sharp hit on shoes and metal.
+      vec3 H = normalize(L + V); float nh = max(dot(N, H), 0.);
+      col += Lc * RECIPROCAL_PI * lit * (isSkin * .07 * smoothstep(.95, .985, nh) * mix(vec3(1.), alb * 2.5, .5) + isGloss * .55 * smoothstep(.93, .955, nh) + (1. - isSkin - isHair - isGloss) * .04 * smoothstep(.8, .95, nh));
+      vec3 T = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); float th = dot(T, H);
+      col += Lc * RECIPROCAL_PI * isHair * lit * .45 * smoothstep(.5, .85, pow(max(1. - th * th, 0.), 30.)) * (.4 + .9 * clump) * mix(vec3(1.), alb * 3., .4);
+      #if NUM_POINT_LIGHTS > 0
+        for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+          vec3 d = pointLights[i].position + vViewPosition; float dl = length(d);
+          col += alb * RECIPROCAL_PI * pointLights[i].color * getDistanceAttenuation(dl, pointLights[i].distance, pointLights[i].decay) * max(dot(N, d / dl), 0.) * .8;
+        }
+      #endif
+      // Coloured edge lights from the court.
+      float edge = 1. - max(dot(N, V), 0.), left = smoothstep(.15, .6, -N.x), right = smoothstep(.15, .6, N.x);
       float k = smoothstep(${from.toFixed(2)}, ${(from + 0.08).toFixed(2)}, edge);
-      outgoingLight += k * (left * rimL + right * rimR) * (.5 + diffuseColor.rgb * .9);
+      col += k * (left * rimL + right * rimR) * (.5 + alb * .9) * (1. - .5 * isHair);
+      outgoingLight = col + totalEmissiveRadiance;
       #include <opaque_fragment>`);
   };
   return mat;
