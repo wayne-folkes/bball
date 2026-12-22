@@ -1,6 +1,6 @@
 // CPU players. Each returns the same input struct a human would, so there is only one rule path.
 import {
-  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget,
+  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget, easesOff,
 } from './sim.js';
 
 // Off-ball spots, as [metres out from the hoop, z].
@@ -37,10 +37,25 @@ export function think(g, p) {
       out.shoot = b.vy < 0 && b.y > reach(p) && b.y < reach(p) + 1.3 && dist(p, b) < 1.1 && g.rand() < 0.12;
       return out;
     }
+    if (b.mode === 'shot') p.ai.jumpAt = null;
+    if (b.mode === 'shot' && b.shooter.team !== p.team) {
+      // One read on the descent. Only a defender already guarding the rim
+      // may give up rebound position, and never consult the make/miss roll.
+      const left = b.T - b.t, hx = hoopX(b.shooter.team);
+      if (rank === 0 && left <= 0.52 && left > 0.25 && b.vy < 0 && b.rimGuard == null) {
+        b.rimGuard = -1; // The read is spent even if nobody is in position.
+        const chance = (0.12 + p.def.def * 0.025) * (easesOff(g, p.team) ? 0.18 : 1);
+        if (hoopDist(p, b.shooter.team) < 1.8 && !b.tried.has(p.id) && g.rand() < chance) b.rimGuard = p.id;
+      }
+      if (b.rimGuard === p.id) {
+        go(out, p, hx - Math.sign(hx) * 0.42, 0, false);
+        out.shoot = left <= 0.25;
+        return out;
+      }
+    }
     if (rank <= 1) {
       const hx = b.mode === 'shot' ? hoopX(b.shooter.team) : clamp(b.x, -HOOP_X, HOOP_X);
       go(out, p, hx - Math.sign(hx) * (1.3 + rank * 0.9), rank ? 1.5 * Math.sign(p.z || 1) : 0, false);
-      if (b.mode === 'shot') tryBlock(g, p, out);
       return out;
     }
   }
@@ -140,19 +155,26 @@ function guard(g, p, out) {
     }
   }
   // Reacting to where the man was a beat ago is what makes defenders beatable.
-  const k = 1 - Math.exp(-DT * (4 + p.def.def * 0.6));
+  const ease = easesOff(g, p.team);
+  const k = 1 - Math.exp(-DT * (4 + p.def.def * 0.6) * (ease ? 0.8 : 1));
   ai.seenX += (man.x - ai.seenX) * k; ai.seenZ += (man.z - ai.seenZ) * k;
   const dx = own - ai.seenX, dz = -ai.seenZ, d = Math.max(Math.hypot(dx, dz), 0.1);
-  const gap = onBall ? Math.min(1.15, d * 0.6) : Math.min(3, d * 0.34);
+  // Allow a setup outside the lane, then close on a stationary dribbler.
+  // Use possession time so passing can't continually reset the cushion.
+  const backcourt = man.x * Math.sign(own) < 0 && g.frontAt == null && g.possT < 5;
+  const cushion = backcourt ? 2.65 : 1.15 + 0.55 * clamp((2.2 - (g.possT - (g.frontAt ?? 0))) / 1.1, 0, 1);
+  const gap = onBall ? Math.min(ease && d > 4 ? cushion : 1.15, d * 0.6) : Math.min(3, d * 0.34);
   const tx = ai.seenX + dx / d * gap, tz = ai.seenZ + dz / d * gap;
   go(out, p, tx, tz, Math.hypot(tx - p.x, tz - p.z) > 2);
 
-  if (onBall && g.protect <= 0) {
+  if (onBall && g.protect <= 0 && (!ease || (!backcourt && g.possT > 0.45))) {
     const near = dist(p, man);
     if (near < 1.35 && p.cool <= 0 && (man.state === 'run' || g.tricks > 1)) {
-      const rate = (g.humans.length ? 0.42 : 0.65) + Math.max(0, g.tricks - 1) * 0.6;
-      if (g.rand() < rate * DT) out.trick = true;
-      else if (p.turbo > 0.6 && g.rand() < 0.14 * DT) { out.trick = true; out.turbo = true; }
+      const repeats = Math.max(0, g.tricks - 1);
+      const rate = ease ? 0.30 + Math.min(0.5, repeats * 0.25) : (g.humans.length ? 0.42 : 0.65) + repeats * 0.6;
+      // Sprinting into range must not turn an ordinary reach into a shove.
+      if (g.rand() < rate * DT) { out.trick = true; out.turbo = false; }
+      else if (p.turbo > 0.6 && g.rand() < (ease ? 0.055 : 0.14) * DT) { out.trick = true; out.turbo = true; }
     }
   }
   tryBlock(g, p, out);
@@ -162,6 +184,10 @@ function guard(g, p, out) {
 function tryBlock(g, p, out) {
   const s = g.ball.holder, ai = p.ai;
   if (!s || s.team === p.team || (s.state !== 'shoot' && s.state !== 'dunk') || dist(p, s) > 2.3) { ai.jumpAt = null; return; }
-  if (ai.jumpAt == null) ai.jumpAt = g.rand() < 0.3 + p.def.def * 0.035 ? 0.08 + g.rand() * 0.22 : 99;
+  if (ai.jumpAt == null) {
+    const ease = easesOff(g, p.team);
+    const chance = (ease ? 0.2 : 0.3) + p.def.def * 0.035;
+    ai.jumpAt = g.rand() < chance ? (ease ? 0.14 : 0.08) + g.rand() * 0.22 : 99;
+  }
   if (s.t >= ai.jumpAt) out.shoot = true;
 }

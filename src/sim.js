@@ -79,6 +79,9 @@ export function step(g, inputs = []) {
   g.time += DT;
   g.phaseT += DT;
   g.possT += DT;
+  // Start the perimeter setup window once per possession, even after a long inbound run.
+  if (g.possT <= DT) g.frontAt = null;
+  if (g.phase === 'play' && g.frontAt == null && g.ball.holder && g.ball.holder.x * hoopX(g.offense) >= 0) g.frontAt = g.possT;
   g.protect = Math.max(0, g.protect - DT);
   for (const o of [...g.players, g.ball]) { o.px = o.x; o.py = o.y; o.pz = o.z; }
 
@@ -344,7 +347,7 @@ export function makeChance(g, p, t) {
   c *= 0.5 + 0.5 * clamp(1 - err / 0.3, 0, 1);
   if (err < 0.045) c += 0.14;
   let contest = 0;
-  for (const q of g.players) if (q.team !== p.team) {
+  for (const q of g.players) if (q.team !== p.team && q.state !== 'down' && q.state !== 'stumble') {
     const near = clamp((2.1 - dist(p, q)) / 1.4, 0, 1);
     contest = Math.max(contest, near * (q.y > 0.15 ? 0.3 : 0.18));
   }
@@ -363,7 +366,7 @@ function release(g, p) {
   const sx = p.x + Math.sin(p.face) * 0.25, sz = p.z + Math.cos(p.face) * 0.25, sy = reach(p) + 0.1;
   const T = 0.78 + d * 0.05;
   Object.assign(b, {
-    holder: null, mode: 'shot', t: 0, T, made, shooter: p, pts: d > ARC ? 2 : 1, x: sx, y: sy, z: sz,
+    holder: null, mode: 'shot', t: 0, T, made, rimGuard: null, shooter: p, pts: d > ARC ? 2 : 1, x: sx, y: sy, z: sz,
     vx: (hoopX(p.team) + Math.cos(a) * off - sx) / T, vz: (Math.sin(a) * off - sz) / T,
     vy: (RIM_Y + (made ? 0 : 0.1) - sy + 0.5 * BALL_G * T * T) / T,
   });
