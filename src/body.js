@@ -116,16 +116,24 @@ const bump = (a, at, w) => { let d = Math.abs(a - at); d = Math.min(d, TAU - d);
 // ---------------------------------------------------------------- body parts
 function torso(m, d) {
   const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.fit.top === 'tank' ? 1.03 : 1.09, waist = fem ? 0.9 : 1;
-  const pecs = (k) => (a) => 1 + k * (bump(a, 0.55, 0.5) + bump(a, -0.55, 0.5)) - 0.05 * bump(a, Math.PI, 0.35);
-  const gut = (k) => (a) => 1 + belly * k * bump(a, 0, 0.95);
+  // Profiles by angle (0 = front, ±π = back, +π/2 = the player's left). Pecs with a sternum groove between them, collarbones
+  // either side of the throat notch, traps rising behind the neck, shoulder blades and lats that flare the back into a V.
+  const B2 = (a, at, w) => bump(a, at, w) + bump(a, -at, w);
+  const clav = (k) => (a) => 1 + k * B2(a, 0.62, 0.32) - 0.05 * bump(a, 0, 0.22) + 0.05 * mu * B2(a, Math.PI - 0.55, 0.45);
+  const trap = (k) => (a) => 1 + k * mu * B2(a, Math.PI - 0.62, 0.5) + 0.03 * B2(a, 0.7, 0.3) - 0.04 * bump(a, Math.PI, 0.25);
+  const chest = (k, sc) => (a) => 1 + k * B2(a, 0.42, 0.42) - 0.3 * k * bump(a, 0, 0.1) + sc * mu * B2(a, Math.PI - 0.62, 0.42) - 0.035 * bump(a, Math.PI, 0.2);
+  const lats = (k) => (a) => 1 + k * B2(a, 0.42, 0.38) + 0.05 * mu * B2(a, Math.PI - 1.0, 0.5) + 0.02 * B2(a, Math.PI / 2, 0.4) - 0.035 * bump(a, Math.PI, 0.25);
+  const gut = (k, lb = 0) => (a) => 1 + belly * k * bump(a, 0, 0.95) - lb * bump(a, Math.PI, 0.8);
   const R = [
-    [1.672, 0.058 * dp ** 0.6, 0.06, -0.012, 2], [1.64, 0.072 * dp, 0.07, -0.014, 2], [1.622, 0.122 * w, 0.082 * dp, -0.014, 2], [1.598, 0.194 * w, 0.1 * dp, -0.01, 2.2],
-    [1.545, 0.224 * w, 0.118 * dp, -0.004, 2.5], [1.47, 0.226 * w, 0.134 * dp, 0.004, 2.5, pecs(0.07 * mu)], [1.39, 0.211 * w * waist ** 0.4, 0.133 * dp, 0.006, 2.5, pecs(0.08 * mu)],
-    [1.29, 0.178 * w * waist, 0.114 * dp, 0.004, 2.4, gut(0.2)], [1.19, 0.162 * w * waist, 0.108 * dp, 0.002, 2.3, gut(0.42)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
+    [1.672, 0.058 * dp ** 0.6, 0.06, -0.012, 2], [1.64, 0.072 * dp, 0.07, -0.014, 2], [1.622, 0.122 * w, 0.082 * dp, -0.014, 2],
+    [1.609, 0.162 * w, 0.093 * dp, -0.013, 2.1, trap(0.1)], [1.59, 0.2 * w, 0.104 * dp, -0.009, 2.3, clav(0.05)],
+    [1.545, 0.226 * w, 0.124 * dp, 0.002, 2.5, chest(0.07 * mu, 0.1)], [1.47, 0.228 * w, 0.142 * dp, 0.011, 2.5, chest(0.11 * mu, 0.08)],
+    [1.4, 0.214 * w * waist ** 0.4, 0.132 * dp, 0.01, 2.5, lats(0.08 * mu)], [1.345, 0.192 * w * waist ** 0.7, 0.12 * dp, 0.008, 2.45, gut(0.08, 0.02)],
+    [1.29, 0.176 * w * waist, 0.113 * dp, 0.006, 2.4, gut(0.2, 0.05)], [1.19, 0.161 * w * waist, 0.107 * dp, 0.004, 2.3, gut(0.42, 0.06)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
     [1.02, 0.156 * w ** 0.7, 0.108 * dp, 0, 2.3, gut(0.3)], [0.96, 0.148 * w ** 0.7, 0.1 * dp, 0, 2.3, gut(0.2)], [0.965, 0.12 * w ** 0.7, 0.08 * dp, 0, 2.3],
   ];
   m.loft(R.map(([y, rx, rz, z, p, f], i) => ({
-    y, z, p, f, rx: rx * (i > 5 && i < 10 ? loose : 1), rz: rz * (i > 5 && i < 10 ? loose : 1), c: '#ffffff',
+    y, z, p, f, rx: rx * (y < 1.42 && y > 1.05 ? loose : 1), rz: rz * (y < 1.42 && y > 1.05 ? (y > 1.38 ? (1 + loose) / 2 : loose) : 1), c: '#ffffff',
     b: y > 1.2 ? 'torso' : ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)],
   })), { seg: 40, mat: CLOTH, uv: (r, u) => [u, 0.4 + (r.y - 0.92) / (1.68 - 0.92) * 0.6] });
 }
@@ -148,7 +156,7 @@ function arm(m, d, s, crew) {
     if (sail && o > -0.2) c = i % 2 ? '#ffffff' : '#1a2f5a';
     if (cloth && o > -0.17) c = cloth;
     if (wrist && (o === -0.5)) c = wrist;
-    return { x: x + (o > 0.03 ? -s * 0.012 : 0), y: y + o, z: -0.006, rx: r * k * 0.94, rz: r * k, f, p: 2.1, c, b: o > 0.05 ? ['torso', sh, 0.55] : o > 0.02 ? ['torso', sh, 0.85] : [sh, el, bend] };
+    return { x: x + (o > 0.03 ? -s * 0.012 : 0), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > 0.05 ? ['torso', sh, 0.55] : o > 0.02 ? ['torso', sh, 0.85] : [sh, el, bend] };
   }), { seg: 24 });
   if (cloth || sail) {     // loose sleeve hem
     const c = cloth || '#ffffff', hem = cloth ? crew.trim : '#1a2f5a';
@@ -161,26 +169,40 @@ function arm(m, d, s, crew) {
   }
   // Hand: palm faces the thigh, fingers slightly spread, index on its own bone so it can point.
   const glove = gear.includes('gloves') ? '#ffffff' : d.skin, h = 1.15 * (0.86 + d.body.m * 0.14), y0 = y - J0.elbow - J0.wrist, X = (v) => x + v * h;
-  m.loft([[0.012, 0.024, 0.026], [-0.02, 0.022, 0.034], [-0.055, 0.021, 0.043], [-0.085, 0.019, 0.044], [-0.102, 0.014, 0.04], [-0.108, 0.004, 0.02]].map(([o, rx, rz]) => ({ x, y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.6, c: glove, b: wr })), { seg: 14 });
-  [[0.031, 0.082, ix], [0.0105, 0.092, fi], [-0.0105, 0.086, fi], [-0.031, 0.068, fi]].forEach(([z, len, b]) => {
-    const t = (u, bendX) => [X(-s * bendX), y0 - (0.094 + len * u) * h, 0.002 + z * h * (1 + u * 0.18)];
-    m.tube([{ p: t(-0.1, 0), r: 0.004 }, { p: t(0, 0), r: 0.0115 * h }, { p: t(0.45, 0.004), r: 0.011 * h }, { p: t(0.88, 0.014), r: 0.0095 * h }, { p: t(1, 0.017), r: 0.003 }].map((q) => ({ ...q, c: glove, b })), { seg: 8, ink: 0.0045 });
+  m.loft([[0.012, 0.024, 0.026], [-0.02, 0.022, 0.034], [-0.055, 0.02, 0.043], [-0.078, 0.0165, 0.045], [-0.091, 0.012, 0.043], [-0.1, 0.0065, 0.038], [-0.105, 0.002, 0.024]].map(([o, rx, rz]) => ({ x: x + s * (o < -0.07 ? 0.002 * h : 0), y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.6, c: glove, b: wr })), { seg: 14 });
+  // Fingers: rounded pads, knuckle swells at each joint and a gentle curl toward the palm, with a sliver of gap between them.
+  const F = [[0, 0, 0.0112], [0.22, 0.003, 0.0098], [0.45, 0.01, 0.0104], [0.6, 0.017, 0.0092], [0.76, 0.027, 0.0092], [0.89, 0.036, 0.0086], [0.965, 0.041, 0.0064], [1, 0.043, 0.0024]];
+  [[0.0315, 0.082, ix], [0.0105, 0.092, fi], [-0.0105, 0.086, fi], [-0.0315, 0.068, fi]].forEach(([z, len, b], n) => {
+    const t = (u, bendX) => [X(-s * bendX), y0 - (0.094 + len * u) * h, 0.002 + z * h * (1 + u * 0.2)], th = n === 3 ? 0.9 : 1;
+    m.tube([{ p: t(-0.32, 0), r: 0.006 * h }, { p: t(-0.1, -0.006), r: 0.0108 * h * th }, ...F.map(([u, bx, r]) => ({ p: t(u, bx), r: r * h * th }))].map((q) => ({ ...q, c: glove, b })), { seg: 8, ink: 0.0045 });
   });
-  m.tube([[0.028, 0.022, 0.006], [0.034, 0.034, 0.0135], [0.03, 0.062, 0.013], [0.024, 0.088, 0.011], [0.022, 0.098, 0.003]].map(([z, o, r], i) => ({ p: [X(-s * (0.004 + i * 0.006)), y0 - o * h, (z + 0.012 + i * 0.006) * h], r: r * h, c: glove, b: wr })), { seg: 8, ink: 0.0045 });
+  // Thumb from a fleshy pad at the heel of the palm, ending in a rounded tip.
+  m.blob(wr, X(-s * 0.009), y0 - 0.04 * h, 0.019 * h, 0.014 * h, 0.03 * h, 0.016 * h, glove, { seg: 10, rows: 6, ink: 0.003 });
+  m.tube([[0.024, 0.018, 0.009], [0.03, 0.03, 0.0135], [0.031, 0.05, 0.0128], [0.028, 0.066, 0.0118], [0.025, 0.082, 0.0112], [0.023, 0.093, 0.0085], [0.022, 0.1, 0.003]].map(([z, o, r], i) => ({ p: [X(-s * (0.002 + i * 0.0055)), y0 - o * h, (z + 0.012 + i * 0.005) * h], r: r * h, c: glove, b: wr })), { seg: 8, ink: 0.0045 });
 }
 
 function leg(m, d, s, crew) {
   const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * 0.098 * (0.75 + 0.25 * d.body.w), k = d.body.leg * 1.12, gear = d.fit.gear, dp = 0.6 + d.body.m * 0.4;
   const [hip, kn, an] = ['Hip', 'Kn', 'An'].map((b) => side + b), ky = J0.hip - J0.knee;
   const tight = gear.includes('leg' + S) ? crew.trim : null, pad = gear.includes('knee' + S) ? '#1b1b20' : null, sock = '#f7f5ef';
-  const calf = (q) => (a) => 1 + q * bump(a, Math.PI + 0.3 * s, 0.75), quad = (a) => 1 + 0.1 * k * bump(a, 0.25 * s, 0.7);
-  const ys = [[0.84, 0.093, quad], [0.74, 0.089, quad], [0.64, 0.076, quad], [0.57, 0.063], [0.53, 0.058], [0.49, 0.057], [0.45, 0.054], [0.4, 0.056, calf(0.2)], [0.35, 0.059, calf(0.26)], [0.3, 0.055, calf(0.2)], [0.25, 0.047], [0.2, 0.041], [0.14, 0.036], [0.08, 0.036]];
+  // Angles: 0 = front, π = back, -s·π/2 = the inner side. Quads and the teardrop above the knee, a kneecap with its tendon,
+  // a calf whose inner head sits lower than the outer one, a shin edge, then a slim Achilles into the ankle.
+  const IN = -s * Math.PI / 2, mu = d.body.m;
+  const calf = (q, hi) => (a) => 1 + q * (bump(a, Math.PI + 0.55 * s, 0.6) * (1 - hi) + bump(a, Math.PI - 0.6 * s, 0.6) * hi) * (0.8 + 0.25 * mu) - 0.03 * bump(a, 0.25 * s, 0.4) + 0.025 * bump(a, 0.15 * s, 0.25);
+  const quad = (a) => 1 + 0.1 * k * bump(a, 0.25 * s, 0.7);
+  const vmo = (q) => (a) => 1 + q * (0.8 + 0.3 * mu) * bump(a, IN * 0.75, 0.55) + 0.04 * bump(a, 0, 0.6);
+  const knee = (q, t) => (a) => 1 + q * bump(a, 0, 0.42) + 0.035 * bump(a, -IN, 0.55) - t * bump(a, Math.PI, 0.5);
+  const shin = (q) => (a) => 1 + q * bump(a, 0.12 * s, 0.32) - 0.02 * bump(a, -IN * 0.6, 0.4);
+  const ankle = (a) => 1 - 0.12 * bump(a, Math.PI, 0.45) + 0.05 * bump(a, IN, 0.4) + 0.04 * bump(a, -IN, 0.4);
+  const ys = [[0.84, 0.093, quad], [0.74, 0.089, quad], [0.64, 0.078, quad], [0.585, 0.066, vmo(0.08)], [0.545, 0.059, vmo(0.06)], [0.515, 0.056, knee(0.11, 0.02)],
+    [0.485, 0.055, knee(0.13, 0.04)], [0.455, 0.052, knee(0.07, 0.01)], [0.43, 0.053, calf(0.17, 0.85)], [0.395, 0.057, calf(0.24, 0.6)], [0.35, 0.059, calf(0.27, 0.35)],
+    [0.3, 0.054, calf(0.2, 0.15)], [0.25, 0.046, shin(0.06)], [0.2, 0.04, shin(0.04)], [0.17, 0.0365, ankle], [0.14, 0.036, ankle], [0.08, 0.036]];
   m.loft(ys.map(([y, r, f]) => {
     let c = tight && y > 0.22 ? tight : y <= d.fit.sock + 0.001 ? sock : d.skin;
     if (y > d.fit.short + 0.05) { r *= 0.62; f = undefined; }       // hidden under the shorts
     if (d.fit.sock > 0.3 && y === 0.35) c = crew.main;           // tall sock stripe
     return { x, y, z: y < 0.42 ? -0.006 : 0, rx: r * k * 0.96, rz: r * k, f, c, b: y > 0.12 ? [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] : [kn, an, 0.4] };
-  }), { seg: 18 });
+  }), { seg: 22 });
   if (pad) m.loft([[0.56, 0.05], [0.555, 0.066], [0.49, 0.068], [0.43, 0.062], [0.425, 0.045]].map(([y, r]) => ({ x, y, z: 0, rx: r * k, c: pad, b: [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] })), { seg: 16 });
   // Baggy shorts leg, flaring at the hem.
   const hem = d.fit.short, top = 0.95, legR = [[top, 0.074, 0.088 * dp], [0.88, 0.084, 0.092 * dp], [0.8, 0.083, 0.087], [mix(0.8, hem, 0.5), 0.08, 0.082], [hem + 0.012, hem < 0.3 ? 0.056 : 0.077, hem < 0.3 ? 0.064 : 0.08], [hem, hem < 0.3 ? 0.057 : 0.078, hem < 0.3 ? 0.065 : 0.081]];
