@@ -21,7 +21,7 @@ const trunk = ([x, y, z]) => {
 const armK = (J.elbow + J.wrist) / (J0.elbow + J0.wrist);
 const limb = ([x, y, z]) => [x, J.sh + (y - J0.sh) * armK, z];
 const lift = ([x, y, z]) => [x, y + J.neck - J0.neck, z];
-export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn', 'lSd', 'rSd', 'lFiTip', 'lIxTip', 'rFiTip', 'rIxTip'];      // Sd: the top of the shoulder, always halfway between the chest and the arm
+export const BONES = ['body', 'torso', 'head', 'hair', 'lSh', 'lEl', 'lWr', 'lFi', 'lIx', 'rSh', 'rEl', 'rWr', 'rFi', 'rIx', 'lHip', 'lKn', 'lAn', 'rHip', 'rKn', 'rAn', 'lSd', 'rSd', 'lFiTip', 'lIxTip', 'rFiTip', 'rIxTip', 'lTh', 'rTh'];      // Sd: the top of the shoulder, always halfway between the chest and the arm
 const B = Object.fromEntries(BONES.map((b, i) => [b, i]));
 const PLAIN = 0, CLOTH = 1, FACE = 2;
 const SKIN = 1, HAIR = 2, GLOSS = 3, INSIDE = 4;      // per-vertex surface, read by the shader
@@ -227,7 +227,7 @@ function arm(m, d, s, crew) {
   // The top of the shoulder stays with the torso and the outside gives way slowly, so a lifted arm rounds over instead of making a corner.
   const cap = (o) => (a) => { const over = Math.max(0, s * Math.sin(a)), t = 1 - 0.8 * smooth01((o + 0.04 + 0.07 * over) / (0.092 + 0.03 * over)); return t < 0.5 ? ['torso', side + 'Sd', t * 2] : [side + 'Sd', sh, t * 2 - 1]; };
   const inset = (o) => x - s * 0.05 * smooth01((o + 0.04) / 0.092);
-  const rings = finer([[0.052, 0.016], [0.043, 0.042], [0.024, 0.061], [-0.009, 0.074], [-0.052, 0.07], [-0.1, 0.061], [-0.15, 0.059], [-0.2, 0.055], [-0.25, 0.048], [-0.285, 0.0445], [-0.31, 0.0455], [-0.345, 0.049], [-0.39, 0.049], [-0.44, 0.0435], [-0.5, 0.0355], [-0.55, 0.0305], [-0.592, 0.0285]]);
+  const rings = finer([[0.052, 0.016], [0.043, 0.042], [0.024, 0.061], [-0.009, 0.074], [-0.052, 0.07], [-0.1, 0.061], [-0.15, 0.059], [-0.2, 0.055], [-0.25, 0.048], [-0.285, 0.0445], [-0.31, 0.0455], [-0.345, 0.049], [-0.39, 0.049], [-0.44, 0.0435], [-0.5, 0.0355], [-0.55, 0.0302], [-0.575, 0.0278], [-0.6, 0.021]]);
   m.loft(rings.map(([o, r], i) => {
     const e = -o - J0.elbow, bend = Math.max(0, Math.min(1, 0.5 + e / 0.09));
     let c = d.skin;
@@ -235,7 +235,7 @@ function arm(m, d, s, crew) {
     if (sail && o > -0.2) c = i % 2 ? crew.main : crew.trim;
     if (cloth && o > reach) c = cloth;
     if ((cloth || sail) && sl !== 'long' && o > -0.19) r *= 0.9;      // out of the way of the sleeve
-    return { x: inset(o), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f: (a) => armSwell(a * s, o, M), p: 2.1, c, b: o > -0.12 ? cap(o) : [sh, el, bend] };
+    return { x: inset(o), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f: (a) => armSwell(a * s, o, M), p: 2.1, c, b: o > -0.12 ? cap(o) : o < -0.53 ? [el, wr, o < -0.57 ? 0.6 : 0.2] : [sh, el, bend] };
   }), { seg: 36, uv: (q, u) => armUV((u - 0.5) * TAU * s, q.y - y) });
   if (sl === 'long') m.loft([[-0.47, 0.05], [-0.48, 0.056], [-0.535, 0.05], [-0.54, 0.04]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: crew.trim, b: el })), { seg: 16 });     // ribbed cuff
   else if (cloth || sail) {     // loose sleeve: cloth from the top of the shoulder down, so it has no edge where it meets the shirt
@@ -254,19 +254,23 @@ function arm(m, d, s, crew) {
   }
   // Hand: palm faces the thigh, fingers slightly spread, index on its own bone so it can point.
   const glove = gear.includes('gloves') ? '#ffffff' : d.skin, h = 1.15 * (0.86 + d.body.m * 0.14), y0 = y - J0.elbow - J0.wrist, X = (v) => x + v * h;
-  m.loft([[0.012, 0.024, 0.026], [-0.02, 0.022, 0.034], [-0.055, 0.022, 0.046], [-0.078, 0.019, 0.047], [-0.091, 0.012, 0.043], [-0.1, 0.0065, 0.038], [-0.105, 0.002, 0.024]].map(([o, rx, rz]) => ({ x: x + s * (o < -0.07 ? 0.002 * h : 0), y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.6, c: glove, b: wr })), { seg: 14 });
-  // Fingers: rounded pads, knuckle swells at each joint and a gentle curl toward the palm, with a sliver of gap between them.
-  const F = [[0, 0, 0.0112], [0.22, 0.003, 0.0098], [0.45, 0.01, 0.0104], [0.6, 0.017, 0.0092], [0.76, 0.027, 0.0092], [0.89, 0.036, 0.0086], [0.965, 0.041, 0.0064], [1, 0.043, 0.0024]];
-  [[0.0315, 0.082, ix], [0.0105, 0.092, fi], [-0.0105, 0.086, fi], [-0.0315, 0.068, fi]].forEach(([z, len, b], n) => {
-    const t = (u, bendX) => [X(-s * bendX * (0.78 + 0.14 * n)), y0 - (0.094 + len * u) * h, 0.002 + z * h * (1 + u * 0.38)], th = n === 3 ? 0.9 : 1;
+  // The heel of the hand grows out of the forearm, so a bent wrist rolls over instead of showing a step.
+  m.loft([[0.036, 0.019, 0.022, [el, wr, 0.3]], [0.022, 0.0222, 0.0275, [el, wr, 0.5]], [0.004, 0.0232, 0.0308, [el, wr, 0.8]], [-0.016, 0.0232, 0.0355], [-0.045, 0.0225, 0.0455], [-0.072, 0.021, 0.0495], [-0.088, 0.0165, 0.0485], [-0.1, 0.0095, 0.044], [-0.107, 0.002, 0.03]].map(([o, rx, rz, b]) => ({ x: x + s * (o < -0.07 ? 0.003 * h : 0), y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.5, c: glove, b: b || wr })), { seg: 16 });
+  // Fingers: thick at the knuckle and tapering to a round pad, side by side with no daylight between them until they spread.
+  // Two joints fold them flat against the palm, so a fist closes into one block.
+  const F = [[0, 0, 0.0138], [0.16, 0.001, 0.0133], [0.32, 0.004, 0.0124], [0.44, 0.008, 0.0131], [0.56, 0.013, 0.0122], [0.72, 0.02, 0.0119], [0.86, 0.027, 0.0108], [0.95, 0.031, 0.0085], [0.99, 0.0327, 0.0045], [1.005, 0.033, 0.0001]];
+  [[0.0345, 0.083, ix], [0.0118, 0.092, fi], [-0.0112, 0.086, fi], [-0.0335, 0.069, fi]].forEach(([z, len, b], n) => {
+    const t = (u, bendX) => [X(-s * bendX * (0.85 + 0.1 * n)), y0 - (0.092 + len * u - (n === 3 ? 0.006 : 0)) * h, 0.002 + z * h * (1 + u * 0.17)], th = [1, 1.03, 0.98, 0.86][n];
     const tip = b + 'Tip';
-    m.tube([{ p: t(-0.32, 0), r: 0.006 * h }, { p: t(-0.1, -0.006), r: 0.0108 * h * th }, ...F.map(([u, bx, r]) => ({ p: t(u, bx), r: r * h * th }))].map((q, i) => ({
-      ...q, c: glove, b: i < 2 ? [wr, b, i ? 0.75 : 0.15] : i < 4 ? b : i === 4 ? [b, tip, 0.5] : tip,
-    })), { seg: 8, ink: 0.0025 });
+    m.tube([{ p: t(-0.42, 0), r: 0.008 * h }, { p: t(-0.14, -0.004), r: 0.0132 * h * th }, ...F.map(([u, bx, r]) => ({ p: t(u, bx), r: r * h * th }))].map((q, i) => ({
+      ...q, c: glove, b: i < 2 ? [wr, b, i ? 0.7 : 0.1] : i < 5 ? b : i === 5 ? [b, tip, 0.5] : tip,
+    })), { seg: 10, ink: 0.0025 });
   });
-  // Thumb from a fleshy pad at the heel of the palm, ending in a rounded tip.
-  m.blob(wr, X(-s * 0.009), y0 - 0.04 * h, 0.019 * h, 0.014 * h, 0.03 * h, 0.016 * h, glove, { seg: 10, rows: 6, ink: 0.003 });
-  m.tube([[0.024, 0.018, 0.009], [0.03, 0.03, 0.0135], [0.031, 0.05, 0.0128], [0.028, 0.066, 0.0118], [0.025, 0.082, 0.0112], [0.023, 0.093, 0.0085], [0.022, 0.1, 0.003]].map(([z, o, r], i) => ({ p: [X(-s * (0.002 + i * 0.0055)), y0 - o * h, (z + 0.012 + i * 0.005) * h], r: r * h, c: glove, b: wr })), { seg: 8, ink: 0.0025 });
+  // Thumb: a fleshy pad at the heel of the palm, then two segments on a bone of their own that wraps them over a closed fist.
+  const thumb = side + 'Th';
+  m.blob([wr, thumb, 0.3], X(-s * 0.01), y0 - 0.036 * h, 0.021 * h, 0.0165 * h, 0.031 * h, 0.019 * h, glove, { seg: 12, rows: 7, ink: 0.003 });
+  m.tube([[0, 0.012], [0.012, 0.0155], [0.03, 0.0148], [0.045, 0.0132], [0.055, 0.0138], [0.07, 0.013], [0.082, 0.0104], [0.0875, 0.0062], [0.09, 0.0001]].map(([o, r], i) => ({
+    p: [X(-s * (0.006 + o * 0.3)), y0 - (0.024 + o * 0.83) * h, (0.031 + o * 0.42 - (o > 0.05 ? (o - 0.05) * 0.35 : 0)) * h], r: r * h, c: glove, b: i ? thumb : [wr, thumb, 0.4] })), { seg: 10, ink: 0.0025 });
 }
 
 function leg(m, d, s, crew) {

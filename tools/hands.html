@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#3b4a5c}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
+<script type="module">
+// Hand check: the left hand open, relaxed, on a ball, in a fist and pointing (across), from the back, the thumb side, the palm and the knuckles (down). ?only=Dock
+import * as THREE from 'three';
+import { CREWS } from '../src/teams.js';
+import { Baller } from '../src/players.js';
+import { rimLight } from '../src/body.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, name = q.get('only') || 'Dock';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement); r.setScissorTest(true);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b4a5c');
+scene.add(new THREE.HemisphereLight('#dfe8ff', '#404050', 1.6)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); scene.add(sun, sun.target);
+rimLight.rimL.value.set('#ff4fa0'); rimLight.rimR.value.set('#4fd8ff'); rimLight.rimPx.value = H / 900;
+const crew = CREWS.find((c) => c.players.some((p) => p.name.includes(name))), b = new Baller(crew.players.find((p) => p.name.includes(name)), crew);
+scene.add(b.root); b.b.lSh.rotation.z = 0.9; b.b.lSh.updateMatrix();
+const SHAPES = [[0.02, 0.02], [0.35, 0.25], [0.12, 0.08], [1, 1], [1, 0], [0.55, 0.4]], VIEWS = [[1, 0.15, 0.25], [0.1, 0, 1], [-1, -0.1, 0.2], [0.35, -0.9, 0.5]];
+const cam = new THREE.PerspectiveCamera(20, W / SHAPES.length / (H / VIEWS.length), 0.05, 10), at = new THREE.Vector3(), m = new THREE.Quaternion();
+SHAPES.forEach(([fi, ix], i) => {
+  b.b.lFi.rotation.z = -fi * 1.85; b.b.lIx.rotation.z = -ix * 1.85; b.root.updateMatrixWorld(true); b.b.lWr.getWorldQuaternion(m);
+  VIEWS.forEach((v, j) => {
+    at.set(-0.01, -0.085, 0.01); b.b.lWr.localToWorld(at); const off = new THREE.Vector3(...v).normalize().applyQuaternion(m);
+    cam.position.copy(at).addScaledVector(off, 1.05); cam.up.set(0, 1, 0).applyQuaternion(m); cam.lookAt(at);
+    sun.target.position.copy(at); sun.position.copy(cam.position).add(new THREE.Vector3(0.6, 0.9, 0.2));
+    const w = W / SHAPES.length, h = H / VIEWS.length; r.setViewport(i * w, H - (j + 1) * h, w, h); r.setScissor(i * w, H - (j + 1) * h, w, h); r.render(scene, cam);
+  });
+});
+document.title = 'ready';
+</script></body></html>

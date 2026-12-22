@@ -93,7 +93,7 @@ export function solve(baller, slot, P, ball) {
       pull(on, 0.25);
     }
     const c1 = curl + (0.12 - curl) * on, i1 = Math.min(c1, index + (0.08 - index) * on);
-    b[k + 'Fi'].rotation.z = -s * c1 * 1.7; b[k + 'Ix'].rotation.z = -s * i1 * 1.7;
+    b[k + 'Fi'].rotation.z = -s * c1 * 1.85; b[k + 'Ix'].rotation.z = -s * i1 * 1.85;
   }
   return P;
 }

@@ -59,10 +59,17 @@ export class Baller {
       for (const digit of ['Fi', 'Ix']) {
         const base = b[k + digit], tip = bone(k + digit + 'Tip', base, -s * 0.009 * h, -0.04 * h, 0);
         tip.updateMatrix = function () {
-          tip.rotation.z = base.rotation.z * Math.min(0.8, Math.abs(base.rotation.z) * 0.5);
+          tip.rotation.z = base.rotation.z * Math.min(0.94, 0.22 + Math.abs(base.rotation.z) * 0.45);
           THREE.Object3D.prototype.updateMatrix.call(this);
         };
       }
+      // The thumb rests beside the palm and swings across the front of the fingers as they close.
+      const fist = b[k + 'Fi'], open = new THREE.Vector3(-s * 0.3, -0.83, 0.42).normalize(), shut = new THREE.Vector3(-s * 0.7, -0.6, -0.34).normalize();
+      const wrap = new THREE.Quaternion().setFromUnitVectors(open, shut), rest = new THREE.Quaternion(), thumb = bone(k + 'Th', b[k + 'Wr'], -s * 0.006 * h, -0.024 * h, 0.031 * h);
+      thumb.updateMatrix = function () {
+        thumb.quaternion.copy(rest).slerp(wrap, clamp(Math.abs(fist.rotation.z) / 1.85, 0, 1) ** 1.3);
+        THREE.Object3D.prototype.updateMatrix.call(this);
+      };
       bone(k + 'Hip', b.body, s * 0.098 * (0.75 + 0.25 * def.body.w), J.hip - J.body, 0);
       bone(k + 'Kn', b[k + 'Hip'], 0, -J.knee, 0); bone(k + 'An', b[k + 'Kn'], 0, -J.ankle, 0);
     }
@@ -298,7 +305,7 @@ export class Baller {
       b[q + 'Sh'].rotation.set(P[q + 'sx'], P[q + 'tw'], P[q + 'sz']); b[q + 'El'].rotation.set(P[q + 'ex'], 0, 0);
       b[q + 'Wr'].rotation.set(P[q + 'wx'], P[q + 'wy'], P[q + 'wz']);
       const curl = P[q + 'c'], point = Math.min(curl, P[q + 'i'] || (T[q + 'i'] === undefined ? curl : 0));
-      b[q + 'Fi'].rotation.z = -s * curl * 1.7; b[q + 'Ix'].rotation.z = -s * point * 1.7;
+      b[q + 'Fi'].rotation.z = -s * curl * 1.85; b[q + 'Ix'].rotation.z = -s * point * 1.85;
       b[q + 'Hip'].rotation.set(P[q + 'hx'], 0, P[q + 'hz']); b[q + 'Kn'].rotation.set(P[q + 'kx'], 0, 0);
       b[q + 'An'].rotation.set(clamp(-(P[q + 'hx'] + P[q + 'kx'] + P.lx * 0.45) * 0.8, -0.55, 0.6), 0, -P[q + 'hz']);
     }
