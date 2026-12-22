@@ -36,7 +36,7 @@ export const TRICK_T = 0.5;
 export const TRICKS = [
   { name: 'Crossover', turbo: 0.1, cool: 0.6, burst: 1, ankles: 0.34, swipe: [0.5, 1] },                        // quick and cheap, but the ball crosses in front of them
   { name: 'Spin cycle', turbo: 0.34, cool: 1.1, burst: 1.12, ankles: 0.4, swipe: [0, 0.5], through: true },     // shoulders past a body in the way
-  { name: 'Behind the back', turbo: 0.2, cool: 0.85, burst: 1.1, ankles: 0.16, swipe: [0, 0], freeze: 0.25 },   // can't be stolen, and leaves them flat-footed
+  { name: 'Behind the back', turbo: 0.2, cool: 0.85, burst: 1.1, ankles: 0.16, swipe: [0, 0], freeze: 0.3 },    // can't be stolen, and leaves them flat-footed for this long
   { name: 'Between the legs', turbo: 0.08, cool: 0.3, burst: 0.7, ankles: 0.12, swipe: [0, 1], sets: 1.5 },     // little by itself: sets up the next one
 ];
 const SET_UP = 2.3;      // how much harder a move bites when it follows between the legs in time
@@ -73,7 +73,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
       id: players.length, team, idx: i, def,
       x: spot[0] * side, y: 0, z: spot[1] * side, px: 0, py: 0, pz: 0,
       vx: 0, vy: 0, vz: 0, face: side * Math.PI / 2,
-      state: 'run', t: 0, passT: null, cool: 0, setT: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
+      state: 'run', t: 0, passT: null, cool: 0, setT: 0, flatT: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
       inp: NO_INPUT, press: {}, ai: { think: 0, spotT: 0, seenX: 0, seenZ: 0 },
       stats: { pts: 0, dunks: 0, blocks: 0, steals: 0, fga: 0, fgm: 0, deep: 0, deepA: 0, reb: 0, ast: 0, tov: 0, long: 0 },
     });
@@ -323,6 +323,7 @@ function move(g, p) {
   if (p === g.inbounder && inPlace(g, p)) speed = 0;
   if (p.state === 'jump' || p.state === 'shoot') { speed *= 0.6; accel = 6; }
   else if (p.state === 'trick') accel = 5;
+  else if (p.state === 'run' && p.flatT > g.time) accel = 8;      // caught flat-footed
   else if (p.state === 'steal') { speed *= 0.5; accel = 16; }
   else if (p.state === 'stumble' || p.state === 'down') { speed = 0; accel = 9; }
   const dx = x * speed - p.vx, dz = z * speed - p.vz, d = Math.hypot(dx, dz), k = accel * DT;
@@ -361,6 +362,8 @@ function separate(g) {
     const give = a.team === b.team ? 0.5 : spinning(a) ? 0 : spinning(b) ? 1 : 0.5;
     a.x += nx * push * give; a.z += nz * push * give; b.x -= nx * push * (1 - give); b.z -= nz * push * (1 - give);
     bound(a); bound(b);
+    const left = give === 0.5 ? 0 : min - dist(a, b);      // nowhere for them to go: the spinner stops short instead
+    if (left > 1e-6) { const s = give ? b : a, k = give ? -left : left; s.x += nx * k; s.z += nz * k; bound(s); }
   }
 }
 
@@ -568,7 +571,7 @@ function startTrick(g, p) {
         setState(q, 'stumble');
         addStyle(g, p.team, 5);
         emit(g, 'ankles', { p, victim: q });
-      } else if (m.freeze) { q.vx *= m.freeze; q.vz *= m.freeze; }
+      } else if (m.freeze) { q.vx *= 0.25; q.vz *= 0.25; q.flatT = g.time + m.freeze; }
     }
   }
   emit(g, 'trick', { p, name: m.name, combo, live: near.length > 0 });
@@ -624,6 +627,7 @@ function setHolder(g, p) {
   if (b.mode === 'pass' || b.mode === 'lob') emit(g, 'catch', { p });
   if (g.assist && g.assist.to !== p) g.assist = null;
   if (g.offense !== p.team || b.mode === 'loose') { g.possT = 0; g.tricks = 0; }
+  p.setT = 0;                 // a set-up doesn't outlive the dribble it came from
   Object.assign(b, { holder: p, mode: 'held', partyShot: false, t: 0 });
   g.offense = p.team;
   if (g.phase === 'scored' && p === g.inbounder) { g.phase = 'inbound'; g.phaseT = 0; }

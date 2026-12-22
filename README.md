@@ -27,6 +27,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 - Hold shoot to jump. A ring closes in around the ball; let go when it meets the colored band, at the top of the jump. If the ring stops outside the band you were early, inside it you were late. Better shooters get a wider band.
 - Turbo at the rim dunks. Turbo and pass throws the lob. Turbo and steal is a shove.
 - Press Trick while moving toward the attacking hoop to go between the legs, or away to go behind the back. Move up or down, or stand still, for a crossover. Hold Turbo and press Trick to spin.
+- Crossovers are quick and cheap. A spin goes through a defender but takes a lot of turbo. Behind the back can't be stolen and makes room. Between the legs does little alone, but your next move is much more likely to drop your defender.
 - Press Pass or Shoot during the final 0.2 seconds of a trick to queue your next move. Hold Turbo with the follow-up for a lob or a dunk in range.
 - Tricks, dunks, steals and blocks fill the team meter. Press Block Party when it’s full. Your crew has 12 seconds to start a shot, dunk or alley-oop. A make adds one extra point and takes one from your opponent, down to zero. The first attempt spends the power even if it misses or gets blocked. An unused charge expires when the timer runs out.
 - For two players, gamepads are the better choice: many keyboards drop keys when several are held at once.

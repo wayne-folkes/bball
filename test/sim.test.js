@@ -373,13 +373,63 @@ test('between the legs makes the next move bite, but only if it comes soon', () 
 });
 
 test('computer handlers choose a trick to suit the moment', () => {
-  const pick = (at, roll, set) => {
+  const pick = (at, roll, set, last = roll) => {
     const { g, p } = withBall(0, 0, 0, []); for (const i of [1, 2]) g.players[i].state = 'down';      // nobody to pass to
     Object.assign(g.players[3], { x: at[0], z: at[1] }); g.possT = 2; p.turbo = 1; p.cool = 0; p.ai.think = 0; if (set) p.setT = g.time + 1;
-    let n = 0; g.rand = () => (n++, roll); const out = think(g, p); return out.trick ? out.move : null;
+    p.ai.think = 0; g.rand = () => (new Error().stack.includes('pickMove') ? last : roll); const out = think(g, p); return out.trick ? out.move : null;
   };
   assert.equal(pick([1.4, 0], 0.1), 1, 'spins through a body in the lane');
   assert.equal(pick([-1, 0], 0.1), 2, 'protects it from pressure behind');
   assert.equal(pick([-1.5, 0], 0.1), 0, 'crosses over with a little room');
   assert.equal(pick([-1, 0], 0.1, true), 0, 'cashes in a set-up');
+  assert.equal(pick([-1.5, 0], 0.1, false, 0.9), 3, 'sets one up when there is time');
 });
+
+test('a crossover and a spin come out faster than between the legs', () => {
+  const speed = (k) => { const { p } = trick(k, { at: [-6, 6], secs: DT }); return Math.hypot(p.vx, p.vz); };
+  assert.ok(speed(1) > speed(0) * 1.05 && speed(0) > speed(3) * 1.2, [0, 1, 3].map((k) => speed(k).toFixed(1)).join(' '));
+});
+
+test('behind the back leaves a defender flat-footed, and a crossover does not', () => {
+  const chase = (k) => {
+    const { g, p } = withBall(0, 0, 0), q = g.players[3]; Object.assign(q, { x: 1.2, z: 0, vx: -6, vz: 0 }); p.turbo = 1; g.rand = () => 0.99;
+    q.ai.man = p; g.humans.push({ pid: 3, team: 1, prev: { ...NO_INPUT } });
+    for (let i = 0; i < 0.3 / DT; i++) step(g, [{ ...NO_INPUT, ...MOVE[k], trick: i === 0 }, { ...NO_INPUT, x: -1 }]);
+    return 1.2 - q.x;
+  };
+  assert.ok(chase(0) > chase(2) + 0.6, `${chase(0).toFixed(2)} m against ${chase(2).toFixed(2)}`);
+});
+
+test('a set-up is spent by the next move and lost with the ball', () => {
+  const next = (between) => {
+    const { g, p } = trick(3, { at: [-6, 6], secs: TRICK_T + DT }); assert.ok(p.setT > g.time);
+    const move = () => { p.cool = 0; g.tricks = 1; p.state = 'run'; step(g, [NO_INPUT]); g.events.length = 0; step(g, [{ ...NO_INPUT, z: 1, trick: true }]); return g.events.find((e) => e.type === 'trick').combo; };
+    if (between === 'move') assert.equal(move(), true);
+    if (between === 'turnover') { Object.assign(g.ball, { mode: 'loose', holder: null, x: p.x, y: 0.5, z: p.z, vx: 0, vy: 0, vz: 0, t: 1, notFor: null }); for (let i = 0; i < 30 && g.ball.holder !== p; i++) step(g, [NO_INPUT]); assert.equal(g.ball.holder, p); }
+    return move();
+  };
+  assert.equal(next('none'), true);
+  assert.equal(next('move'), false);
+  assert.equal(next('turnover'), false);
+});
+
+test('spinning into someone pinned on the sideline does not run through them', () => {
+  const { g, p } = withBall(0, 0, 6.3), q = g.players[3]; p.turbo = 1; g.rand = () => 0.99; let gap = 9;
+  for (let i = 0; i < TRICK_T / DT; i++) { Object.assign(q, { x: p.x, z: Math.max(q.z, 7.6) }); step(g, [{ ...NO_INPUT, z: 1, turbo: true, trick: i === 0 }]); gap = Math.min(gap, Math.hypot(p.x - q.x, p.z - q.z)); }
+  assert.equal(p.kind, 1);
+  assert.ok(gap > 0.8, `${gap.toFixed(2)} m apart`);
+});
+
+test('the move a computer handler picks is the one it makes', () => {
+  const made = (at, roll, set) => {
+    const { g, p } = withBall(0, 0, 0, []); for (const i of [1, 2]) g.players[i].state = 'down'; Object.assign(g.players[3], { x: at[0], z: at[1] });
+    Object.assign(g, { possT: 2, protect: 0 }); Object.assign(p, { turbo: 1, cool: 0 }); p.ai.think = 0; if (set) p.setT = g.time + 1;
+    g.rand = () => roll; step(g, []); return p.state === 'trick' ? p.kind : null;
+  };
+  assert.equal(made([1.4, 0], 0.1), 1);
+  assert.equal(made([-1, 0], 0.1), 2);
+  assert.equal(made([-1.5, 0], 0.1), 0);
+  assert.equal(made([-1.5, 0], 0.6), null, 'no hurry without a set-up');
+  assert.equal(made([-1.5, 0], 0.6, true), 0, 'hurries to use a set-up');
+});
+
