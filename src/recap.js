@@ -7,7 +7,7 @@ import { rimLight } from './body.js';
 const pick = (list, seed) => list[Math.abs(seed) % list.length];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const up = (s) => esc(String(s).toUpperCase());
-const m = (n) => n.toFixed(2);
+const m = (n) => n.toFixed(2), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // The player of the game, drawn once into a picture with a clear background.
 export function portrait(def, crew, team) {
@@ -70,8 +70,8 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
   const mvp = by(g.mvp), others = P.filter((p) => p !== mvp);
   const most = (f, min) => { const best = [...others].sort((a, b) => f(b) - f(a))[0]; return best && f(best) >= min ? best : null; };
   const awards = [];
-  const setter = most((p) => p.stats.ast, 2); if (setter) awards.push(['TABLE SETTER', setter, `${setter.stats.ast} assists. Somebody buy them a slice.`]);
-  const thief = most((p) => p.stats.steals, 2); if (thief) awards.push(['PICKPOCKET OF THE NIGHT', thief, `${thief.stats.steals} steals. Check your pockets.`]);
+  const setter = most((p) => p.stats.ast, 2); if (setter) awards.push(['TABLE SETTER', setter, `${plural(setter.stats.ast, 'assist')}. Somebody buy them a slice.`]);
+  const thief = most((p) => p.stats.steals, 2); if (thief) awards.push(['PICKPOCKET OF THE NIGHT', thief, `${plural(thief.stats.steals, 'steal')}. Check your pockets.`]);
   const wall = most((p) => p.stats.blocks, 3); if (wall && awards.length < 2) awards.push(['DOORMAN OF THE NIGHT', wall, `${wall.stats.blocks} blocks. Not on the list.`]);
   const brick = most((p) => p.stats.fga - p.stats.fgm, 3);
   if (brick) awards.push(['BRICKLAYER OF THE NIGHT', brick, `${brick.stats.fgm} for ${brick.stats.fga}. The rim filed a complaint.`, true]);
@@ -92,9 +92,8 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
 
   return `
   <div class="paper">
-    <header class="mast"><h2>THE LATE TRAIN</h2><span class="tag">Printed between stops</span><span class="meta">No. ${issue}<br>Price: one swipe<br>${esc(court) || 'Next stop: yours'}</span></header>
-    ${stamp ? `<div class="stamp">${esc(stamp)}</div>` : ''}
-    <h3 class="head" style="--c:${W.main}">${up(W.name.replace(/^The /, ''))}</h3>
+    <header class="mast"><h2>THE LATE TRAIN</h2><span class="motto">Printed between stops</span>${stamp ? `<span class="stamp">${esc(stamp)}</span>` : ''}<span class="meta">No. ${issue}<br>Price: one swipe<br>${esc(court) || 'Next stop: yours'}</span></header>
+    <h3 class="head" style="--c:${W.main};--n:${W.name.replace(/^The /, '').length}">${up(W.name.replace(/^The /, ''))}</h3>
     <p class="sub">${sub}</p>
     <div class="score"><div class="sc"><b style="--c:${W.main}">${g.score[w]}</b><span>-</span><b class="l">${g.score[l]}</b><small>${up(L.name)}</small></div>
       <ol class="plays">${moments.map((e) => `<li><span>${e.score[w]}-${e.score[l]}</span><p>${say(e)}</p></li>`).join('')}</ol></div>
@@ -107,11 +106,11 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
           <footer><span>Due now</span><b>${m(total)}</b></footer><p>Cash only. ${esc(W.name)} will wait.</p></div>
       </div>
       <div class="numbers-wrap" hidden>${box}</div>
-      <div class="acts"><button data-act="rematch" style="--c:${W.main}">Run it back</button><button data-act="menu">Change crews</button></div>
+      <div class="acts"><button data-act="rematch" style="background:${W.main};color:#16131c">Run it back</button><button data-act="menu">Change crews</button></div>
     </div>
   </div>
   <aside class="pog" style="--c:${W.main}">
-    <div class="stat"><b>${big}</b><strong>${what.split(' ').join('<br>')}</strong><span>${s.pts} points<br>${s.reb} rebounds<br>${s.ast} assists</span></div>
+    <div class="stat"><b>${big}</b><strong>${what.split(' ').join('<br>')}</strong><span>${plural(s.pts, 'point')}</span><span>${plural(s.reb, 'rebound')}</span><span>${plural(s.ast, 'assist')}</span></div>
     <q>${esc(pick(says, seed))}</q>
     <img alt="${esc(mvp.def.name)}, player of the game">
     <div class="who"><strong>${esc(mvp.def.name)}</strong><span>${esc(mvp.def.tag || '')} <i>#${mvp.def.num}</i></span></div>
