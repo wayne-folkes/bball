@@ -488,7 +488,7 @@ export class Stage {
   // Pose everyone from a game state without drawing, so a replay starts with the rigs already in step.
   // `fresh` says the rigs are jumping to another moment, so velocity-driven springs (lean, landing dip) shouldn't kick.
   animate(g, dt, fresh = false) {
-    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), sunk: undefined, landed: undefined, ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
+    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), sunk: undefined, landed: undefined, rimW: undefined, ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
   }
 
   // Skip the glide when jumping between the menu and a game.

@@ -5,7 +5,7 @@ import { Drape, spareBones } from './fabric.js';
 import { IDLES, PARTIES, arms } from './poses.js';
 import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
-import { clamp, INTRO, SIZE, TRICK_T, SHOT_IDEAL } from './sim.js';
+import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL } from './sim.js';
 import { BONES as MOVERS, CLIPS, sample, flipSides, bounce, gait } from './moves.js';
 
 // Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
@@ -24,6 +24,7 @@ function halfway(s) {
 }
 
 const SOLE = J.hip - J.knee - J.ankle, LEGS = [['lHip', 'lKn', 'lAn'], ['rHip', 'rKn', 'rAn']], M1 = new THREE.Matrix4();      // SOLE: from the ankle bone down to the floor in a flat shoe
+const ease = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, SIDE = { 1: 'l', [-1]: 'r' }, V1 = new THREE.Vector3(), A1 = new THREE.Vector3(), A2 = new THREE.Vector3(), A3 = new THREE.Vector3(), M2 = new THREE.Matrix4(), Q2 = new THREE.Quaternion();
 export class Baller {
   constructor(def, crew, moods, own) {
     this.def = def; this.crew = crew;
@@ -310,11 +311,56 @@ export class Baller {
     if (p.y <= 0 && this.wasUp > 0.15) this.dipV = 1.9 + this.wasUp * 0.7;
     this.wasUp = p.y > 0 ? Math.max(this.wasUp || 0, p.y) : 0;
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);
+    this.reachRim(p, g, dt);
     // Loose hair trails behind the movement.
     const f = p.vx * Math.sin(p.face) + p.vz * Math.cos(p.face), r = p.vx * Math.cos(p.face) - p.vz * Math.sin(p.face), k = 1 - Math.exp(-dt * 7);
     this.sway.x += (clamp(f * 0.085 - p.vy * 0.09, -0.8, 1) + Math.sin(this.phase * 2) * 0.05 - this.sway.x) * k; this.sway.z += (clamp(-r * 0.07, -0.5, 0.5) - this.sway.z) * k;
     this.b.hair.rotation.set(this.sway.x, 0, this.sway.z);
     this.cloth?.step(dt);
+  }
+
+  // Dunks aim at the real hoop. The hand takes the ball down through the middle of the ring, then the fingers close over the
+  // front of it and the body hangs from there. The poses only have to be roughly right; this bends the arms the rest of the
+  // way and brings the body along when the arms alone can't reach.
+  reachRim(p, g, dt) {
+    const on = p.state === 'dunk' && (p.slammed || g.ball.holder === p), k = clamp((p.t - p.wait) / p.T, 0, 1), want = !on ? 0 : p.slammed ? 1 : ease((k - 0.68) / 0.28);
+    const w = this.rimW = this.rimW === undefined ? want : this.rimW + clamp(want - this.rimW, -dt * 7, dt * 14);
+    if (!(w > 0.002)) return;
+    const R = this.rim ??= { ball: new THREE.Vector3(), into: new THREE.Vector3(), left: new THREE.Vector3(), move: new THREE.Vector3(), hands: [1, -1].map((s) => ({ s, at: new THREE.Vector3(), way: new THREE.Vector3(), palm: new THREE.Vector3(), w: 0 })) };
+    const b = this.b, size = this.root.scale.y;
+    if (on) { R.x = Math.sign(this.root.position.x) * HOOP_X; R.hang = p.slammed ? ease((p.t - p.hangT) / 0.13) : 0; R.two = p.kind === 1 && !p.partyShot; R.drop = ease((k - 0.68) / 0.32); }
+    const { into, left, ball, move } = R, h = R.hang;
+    into.set(R.x - this.root.position.x, 0, -this.root.position.z).normalize(); left.set(into.z, 0, -into.x);
+    ball.set(R.x, RIM_Y + 0.38 - 0.3 * R.drop, 0).addScaledVector(into, -0.04);
+    this.root.updateMatrixWorld(true); move.set(0, 0, 0); let sum = 0;
+    for (const H of R.hands) {
+      const { s, at, way, palm } = H;
+      // Over the ring: on top of the ball, or one hand on each side of it.
+      palm.set(0, -1, 0).addScaledVector(left, R.two ? -s * 1.2 : 0).normalize(); way.copy(into).addScaledVector(palm, 0.2);
+      at.copy(ball).addScaledVector(palm, -0.19).addScaledVector(into, -0.1 * size);
+      // Hanging: palm against the outside of the ring, fingers up and over.
+      V1.copy(into).multiplyScalar(-Math.cos(0.38)).addScaledVector(left, s * Math.sin(0.38));
+      palm.lerp(P3.copy(V1).negate(), h).normalize(); way.lerp(P3.set(0, 1, 0).addScaledVector(V1, -0.2), h).addScaledVector(palm, -way.dot(palm)).normalize();
+      P3.set(R.x, RIM_Y, 0).addScaledVector(V1, 0.27 + 0.045 * size); P3.y -= 0.115 * size; at.lerp(P3, h);
+      H.w = s === -1 || R.two ? 1 : h; sum += H.w;
+      V1.setFromMatrixPosition(b[SIDE[s] + 'Sh'].matrixWorld).sub(at).negate(); const far = V1.length(), arm = (J.elbow + J.wrist) * 0.97 * size;
+      if (far > arm) move.addScaledVector(V1, (1 - arm / far) * H.w);
+    }
+    b.body.position.add(move.multiplyScalar(w / sum / size).applyQuaternion(QT.copy(this.root.quaternion).invert())); this.root.updateMatrixWorld(true);
+    for (const H of R.hands) if (H.w > 0) this.reach(H, w * H.w);
+  }
+
+  // Bend one arm so its wrist lands on H.at with the fingers along H.way and the palm facing H.palm, all in world space.
+  reach({ s, at, way, palm }, w) {
+    const b = this.b, q = SIDE[s], sh = b[q + 'Sh'], el = b[q + 'El'], wr = b[q + 'Wr'], a = J.elbow, c = J.wrist;
+    const to = b.torso.worldToLocal(V1.copy(at)).sub(sh.position), d = clamp(to.length(), 0.12, (a + c) * 0.999), bent = Math.acos(clamp((a * a + c * c - d * d) / (2 * a * c), -1, 1)) - Math.PI;
+    // The bent arm lies in a plane across the elbow's hinge: turn that whole shape so its far end points at the target.
+    to.normalize(); A1.set(1, 0, 0); A2.set(0, -a - c * Math.cos(bent), -c * Math.sin(bent)).normalize(); A3.crossVectors(A1, A2); M1.makeBasis(A1, A2, A3).transpose();
+    A1.addScaledVector(to, -to.x).normalize(); A3.crossVectors(A1, to); M2.makeBasis(A1, to, A3).multiply(M1);
+    sh.quaternion.slerp(QT.setFromRotationMatrix(M2), w); el.quaternion.slerp(QT.setFromAxisAngle(A1.set(1, 0, 0), bent), w);
+    sh.updateWorldMatrix(false, true);
+    A1.copy(palm).multiplyScalar(-s); A2.copy(way).negate(); A3.crossVectors(A1, A2); QT.setFromRotationMatrix(M1.makeBasis(A1, A2, A3));
+    wr.quaternion.slerp(QT.premultiply(el.getWorldQuaternion(Q2).invert()), w);
   }
 
   apply(T, dt) {
@@ -383,6 +429,7 @@ export class Baller {
       return d;
     }
     out.y += 0.13;
+    if (this.rimW > 0 && p.state === 'dunk') out.lerp(this.rim.ball, this.rimW);
     return 1;
   }
 
