@@ -2,10 +2,11 @@
 import { Stage } from './stage.js';
 import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
+import { recap, portrait, wire } from './recap.js';
 import { createGame, step, DT, INTRO, TIP_TIME, SHOT_IDEAL, SHOT_MAX } from './sim.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip } from './guide.js';
-import { startAudio, sfx, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
+import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
@@ -171,6 +172,7 @@ function onEvent(e) {
   stage.onEvent(e, game);
   if (screen !== 'play') return;
   if (e.type === 'score') sfx(e.pts > 1 || e.swing || e.p.state === 'dunk' ? 'roar' : 'cheer');
+  if (e.type === 'score' && screen === 'play') chime(0.55);      // stand clear: the ball's going the other way
   if (e.type === 'rim' || e.type === 'steal') sfx('ooh');
   if (e.type === 'dunk' || e.type === 'oop') say(e.p, 'dunk', 0.8);
   if (e.type === 'block') say(e.p, 'block', 0.75);
@@ -261,13 +263,16 @@ function placeCards() {
   });
 }
 
+let issue = 0;
 function showEnd() {
-  const w = game.winner, solo = game.humans.every((h) => h.team === 0);
-  $('#end h2').textContent = solo ? (w === 0 ? 'You got next' : 'They held court') : `${game.crews[w].name} held court`;
-  $('#box').innerHTML = `<tr><th>${game.score[0]} – ${game.score[1]}</th><th>Pts</th><th>Dunks</th><th>Blocks</th><th>Steals</th></tr>`
-    + game.players.map((p) => `<tr><td>${crewBullet(game.crews[p.team])}${p.def.name}</td><td>${p.stats.pts}</td><td>${p.stats.dunks}</td><td>${p.stats.blocks}</td><td>${p.stats.steals}</td></tr>`).join('');
+  const w = game.winner, solo = game.humans.every((h) => h.team === 0), c = COURTS[pick.court];
+  const stamp = solo ? (w === 0 ? 'You got next' : 'They held court') : `${game.crews[w].name} held court`;
+  const el = $('#end'); el.innerHTML = recap(game, { court: `${c.station}: ${c.name}`, issue: ++issue, stamp }); wire(el);
+  const mvp = game.players[game.mvp];
   stage.podium(game); show('end');
-  $('#end button').focus({ preventScroll: true });
+  el.querySelector('[data-act=rematch]').focus({ preventScroll: true });
+  // The portrait needs its own little renderer; draw it after the page is up so the paper never waits on it.
+  requestAnimationFrame(() => { try { el.querySelector('.pog img').src = portrait(mvp.def, game.crews[mvp.team], mvp.team); } catch { el.querySelector('.pog img').remove(); } });
 }
 
 // ---------------------------------------------------------------- loop
@@ -310,6 +315,10 @@ async function boot() {
   attract(); drawMenu(); show('menu');
   $('#load').hidden = true;
   window.gotNext = { get game() { return game; }, stage };     // handy in the console
+  if (location.hash === '#recap') {      // layout check: play a whole computer-vs-computer game in an instant and print the paper
+    newGame([]); for (let i = 0; i < 60 * 900 && game.phase !== 'over'; i++) { step(game, []); game.events.length = 0; }
+    if (game.phase === 'over') { game.mvp = game.players.filter((p) => p.team === game.winner).sort((a, b) => b.stats.pts - a.stats.pts)[0].id; showEnd(); }
+  }
   requestAnimationFrame(frame);
 }
 boot();

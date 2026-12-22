@@ -97,6 +97,72 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 @media (max-width: 640px) { .stop b { font-size: 12px; } .stop .rt { display: none; } .side .nm { display: none; } .side, .side.b { grid-template-columns: 1fr; } }
 @media (max-height: 800px) and (min-width: 901px) { .card em { display: none; } #cards { bottom: 170px; } #menu h1 { font-size: 9vh; } .pickrow[data-row=crew] { top: 18.5vh; } .pickrow[data-row=rival] { top: 23vh; } .who strong { font-size: 5vh; }  }
 @media (prefers-reduced-motion: reduce) { #call.on, #count.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full, #burst.on { animation: none; } }
+
+/* The recap: tomorrow's paper on the left, the player of the game on a slab of the winners' colour on the right. */
+.recap { --paper: #ece4d2; --ink2: #16131c; --grey: #a39a86; --news: Impact, "Haettenschweiler", "Arial Narrow Bold", "Helvetica Neue", sans-serif;
+  position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); background: var(--paper); color: var(--ink2); overflow: hidden; animation: recapIn .5s ease-out both; }
+@keyframes recapIn { from { opacity: 0; transform: translateY(14px); } }
+.recap .paper { position: relative; padding: clamp(14px, 3.4vh, 40px) clamp(16px, 3vw, 48px) clamp(12px, 2.4vh, 28px); display: flex; flex-direction: column; min-height: 0; overflow: auto;
+  background: radial-gradient(ellipse at 30% 20%, rgba(255,255,255,.35), transparent 60%), repeating-linear-gradient(0deg, rgba(0,0,0,.012) 0 2px, transparent 2px 4px), var(--paper); }
+.recap .mast { display: flex; align-items: flex-end; gap: 16px; border-bottom: 4px solid var(--ink2); padding-bottom: 6px; }
+.recap .mast h2 { font: 900 clamp(26px, 5vh, 54px)/.9 var(--sign); letter-spacing: -.02em; font-stretch: condensed; transform: scaleY(1.08); }
+.recap .mast .tag { font-size: 13px; color: #5a5446; padding-bottom: 3px; }
+.recap .mast .meta { margin-left: auto; text-align: right; font-size: 12px; line-height: 1.25; color: #5a5446; }
+.recap .stamp { position: absolute; right: clamp(16px, 3vw, 48px); top: clamp(70px, 12vh, 120px); transform: rotate(8deg); border: 3px solid #d8232a; color: #d8232a; padding: 4px 10px 2px;
+  font: 400 clamp(14px, 2.2vh, 20px)/1 var(--big); text-transform: uppercase; opacity: .85; mix-blend-mode: multiply; }
+.recap .head { font: 400 clamp(54px, 15vh, 168px)/.86 var(--news); letter-spacing: -.01em; margin-top: clamp(8px, 1.6vh, 18px); text-shadow: .045em .045em 0 var(--c); white-space: nowrap; }
+.recap .sub { font: 400 clamp(17px, 3vh, 30px)/1.05 var(--news); margin: clamp(6px, 1.4vh, 14px) 0 clamp(8px, 1.6vh, 18px); letter-spacing: .01em; }
+.recap .score { display: grid; grid-template-columns: auto 1fr; gap: clamp(14px, 2vw, 34px); align-items: start; }
+.recap .sc { display: grid; grid-template-columns: auto auto auto; align-items: center; font: 400 clamp(60px, 15vh, 150px)/.9 var(--news); }
+.recap .sc b { font-weight: 400; color: var(--c); -webkit-text-stroke: .025em var(--ink2); paint-order: stroke fill; text-shadow: .04em .04em 0 var(--ink2); }
+.recap .sc b.l { color: var(--grey); -webkit-text-stroke: 0; text-shadow: none; } .recap .sc span { padding: 0 .12em; font-size: .6em; }
+.recap .sc small { grid-column: 3; font: 400 clamp(12px, 1.8vh, 17px)/1 var(--news); text-align: right; color: #5a5446; letter-spacing: .03em; }
+.recap .plays { list-style: none; padding: 0; border-top: 2px solid var(--ink2); }
+.recap .plays li { display: grid; grid-template-columns: 4.2em 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(22,19,28,.25); font-size: clamp(13px, 1.9vh, 18px); line-height: 1.25; }
+.recap .plays li > span { color: #6b6455; font-variant-numeric: tabular-nums; font-weight: 700; } .recap .plays b { font: 400 1.05em/1 var(--news); letter-spacing: .02em; }
+.recap .fold { margin-top: auto; padding-top: clamp(10px, 2vh, 22px); border-top: 1px solid rgba(22,19,28,.15); box-shadow: 0 -10px 18px -16px rgba(0,0,0,.3); }
+.recap .tabs { display: flex; align-items: center; gap: 4px; border-bottom: 3px solid var(--ink2); margin-bottom: 12px; flex-wrap: wrap; }
+.recap .tabs button { font: 400 clamp(14px, 2vh, 19px)/1 var(--news); padding: 8px 14px 6px; color: #6b6455; letter-spacing: .02em; } .recap .tabs button.on { background: var(--ink2); color: var(--paper); }
+.recap .tabs .next { font-size: 13px; margin-left: 12px; } .recap .tabs .next b { font: 400 18px/1 var(--news); color: #d8232a; margin-right: 6px; }
+.recap .front { display: grid; grid-template-columns: 1fr minmax(220px, .8fr); gap: clamp(14px, 2vw, 28px); align-items: start; }
+.recap .awards > div { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid rgba(22,19,28,.2); } .recap .awards > div:last-child { border: 0; }
+.recap .awards em { justify-self: start; font: 700 11px/1 var(--sign); letter-spacing: .06em; background: var(--c); color: var(--ink2); padding: 4px 6px 3px; font-style: normal; }
+.recap .awards em.bad { background: #d8232a; color: #fff; }
+.recap .awards strong { font: 400 clamp(22px, 3.6vh, 36px)/1 var(--news); letter-spacing: .01em; } .recap .awards span { font-size: clamp(13px, 1.8vh, 16px); }
+.recap .tab { background: #fbf8f0; padding: 12px 14px 18px; transform: rotate(1.6deg); box-shadow: 0 6px 14px rgba(0,0,0,.18); font-size: 13px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 95% 98%, 90% 100%, 85% 98%, 80% 100%, 75% 98%, 70% 100%, 65% 98%, 60% 100%, 55% 98%, 50% 100%, 45% 98%, 40% 100%, 35% 98%, 30% 100%, 25% 98%, 20% 100%, 15% 98%, 10% 100%, 5% 98%, 0 100%); }
+.recap .tab header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px dashed #9a927f; padding-bottom: 6px; margin-bottom: 6px; }
+.recap .tab h4 { font: 400 30px/1 "Sedgwick Ave Display", var(--big); color: #d8232a; } .recap .tab header span { text-align: right; font-size: 11px; color: #6b6455; line-height: 1.1; } .recap .tab header b { color: var(--ink2); font-size: 14px; }
+.recap .tab ul { list-style: none; padding: 0; } .recap .tab li { display: grid; grid-template-columns: 2em 1fr auto; gap: 6px; padding: 2px 0; font-family: ui-monospace, Menlo, monospace; }
+.recap .tab li i { font-style: normal; text-align: right; }
+.recap .tab footer { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--ink2); margin-top: 6px; padding-top: 6px; font: 400 20px/1 var(--news); } .recap .tab footer b { font-weight: 400; font-size: 30px; }
+.recap .tab p { margin-top: 6px; font-size: 12px; }
+.recap .numbers { width: 100%; border-collapse: collapse; font-size: clamp(12px, 1.8vh, 15px); font-variant-numeric: tabular-nums; }
+.recap .numbers th { font: 400 13px/1 var(--news); color: #6b6455; text-align: right; padding: 4px 6px; letter-spacing: .03em; } .recap .numbers td { text-align: right; padding: 5px 6px; border-bottom: 1px solid rgba(22,19,28,.15); }
+.recap .numbers td:first-child { text-align: left; font: 400 1.1em/1 var(--news); letter-spacing: .02em; } .recap .numbers tr.w td { background: rgba(255,255,255,.45); }
+.recap .numbers i { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: 8px; vertical-align: .05em; }
+.recap .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(12px, 2vh, 22px); }
+.recap .acts button { font: 400 clamp(18px, 2.8vh, 26px)/1 var(--news); letter-spacing: .03em; padding: 14px 26px 12px; background: var(--ink2); color: #fff; transform: skewX(-8deg); box-shadow: 4px 4px 0 rgba(0,0,0,.2); }
+.recap .acts button:first-child { background: var(--c); color: var(--ink2); }
+.recap .acts button:hover, .recap .acts button:focus-visible { transform: skewX(-8deg) translateY(-2px); outline-color: var(--ink2); }
+.recap .pog { position: relative; background: var(--c); clip-path: polygon(9% 0, 100% 0, 100% 100%, 0 100%); margin-left: -6%; overflow: hidden; color: var(--ink2);
+  background-image: radial-gradient(rgba(0,0,0,.12) 1.4px, transparent 1.6px), linear-gradient(160deg, rgba(255,255,255,.18), rgba(0,0,0,.18)); background-size: 14px 14px, 100% 100%; }
+.recap .pog .stat { position: absolute; left: 16%; top: clamp(18px, 5vh, 56px); display: grid; z-index: 1; animation: popIn .6s .25s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes popIn { from { opacity: 0; transform: scale(.6) rotate(-6deg); } }
+.recap .pog .stat b { font: 400 clamp(110px, 28vh, 300px)/.8 var(--news); color: var(--ink2); text-shadow: .03em .03em 0 rgba(255,255,255,.35); }
+.recap .pog .stat strong { font: 400 clamp(34px, 8vh, 84px)/.88 var(--news); margin-top: .1em; } .recap .pog .stat span { font: 400 clamp(15px, 2.6vh, 26px)/1.25 var(--news); margin-top: .5em; letter-spacing: .02em; }
+.recap .pog q { position: absolute; right: 5%; top: clamp(18px, 5vh, 50px); width: 44%; text-align: right; font: 400 clamp(22px, 4.4vh, 46px)/1 "Sedgwick Ave Display", var(--big); color: #fff;
+  paint-order: stroke fill; -webkit-text-stroke: .14em var(--ink2); transform: rotate(-5deg); quotes: none; z-index: 1; }
+.recap .pog img { position: absolute; right: -6%; bottom: 0; height: 74%; max-width: 110%; object-fit: contain; object-position: bottom right; filter: drop-shadow(0 0 0 var(--ink2)) drop-shadow(10px 10px 0 rgba(0,0,0,.25)); animation: slideUp .7s .1s ease-out both; }
+@keyframes slideUp { from { opacity: 0; transform: translateY(40px); } }
+.recap .pog .who { position: absolute; right: 4%; bottom: clamp(14px, 4vh, 40px); text-align: right; display: grid; justify-items: end; gap: 6px; transform: rotate(-6deg); z-index: 1; }
+.recap .pog .who strong { font: 400 clamp(40px, 8vh, 92px)/.9 "Sedgwick Ave Display", var(--big); color: #fff; paint-order: stroke fill; -webkit-text-stroke: .12em var(--ink2); }
+.recap .pog .who span { background: var(--ink2); color: #fff; padding: 6px 12px 5px; font: 700 clamp(12px, 1.8vh, 17px)/1 var(--sign); } .recap .pog .who i { color: var(--c); font-style: normal; margin-left: 6px; }
+@media (max-width: 900px) {
+  .recap { grid-template-columns: 1fr; grid-template-rows: 42vh 1fr; overflow: auto; } .recap .pog { grid-row: 1; margin: 0; clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%); }
+  .recap .paper { grid-row: 2; overflow: visible; } .recap .front { grid-template-columns: 1fr; } .recap .head { font-size: 15vw; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .recap, .recap * { animation: none !important; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -138,11 +204,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
   <div class="acts"><button data-act="resume">Keep playing</button><button data-act="rematch">Start over</button><button data-act="menu">Change court</button></div>
   <div class="plate guide"></div>
 </section>
-<section id="end" class="over" hidden>
-  <h2 class="block"></h2>
-  <div class="plate"><table id="box"></table></div>
-  <div class="acts"><button data-act="rematch">Run it back</button><button data-act="menu">Change court</button></div>
-</section>
+<section id="end" class="recap" hidden></section>
 <button id="howto" data-act="how">Controls</button>
 <button id="mute" aria-pressed="false">Sound on</button>
 <div id="load">Lacing up…</div>

@@ -52,3 +52,19 @@ export function sfx(name) {
   s.buffer = b; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * wob; g.gain.value = vol * (0.9 + Math.random() * 0.2); s.connect(g).connect(master); s.start();
   if (name === 'slam' || name === 'roar' || name === 'block') { duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(0.45, t, 0.03); duck.gain.setTargetAtTime(1, t + 0.7, 0.5); }      // the music steps back for the big ones
 }
+
+// Doors closing: the subway's two-note chime, a falling major third, synthesised so no recording is needed.
+// Bell-like partials with a quick strike and a ringing tail.
+export function chime(delay = 0) {
+  if (!ac || muted) return;
+  const t0 = ac.currentTime + delay, out = ac.createGain(); out.gain.value = 0.22; out.connect(master);
+  [[784, 0], [622.3, 0.42]].forEach(([f, at]) => {
+    const t = t0 + at, g = ac.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.012); g.gain.exponentialRampToValueAtTime(0.25, t + 0.35); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    g.connect(out);
+    for (const [k, v] of [[1, 1], [2, 0.32], [3, 0.12], [4.2, 0.05]]) {
+      const o = ac.createOscillator(), a = ac.createGain(); o.type = 'sine'; o.frequency.value = f * k; a.gain.value = v;
+      o.connect(a).connect(g); o.start(t); o.stop(t + 1.25);
+    }
+  });
+}
