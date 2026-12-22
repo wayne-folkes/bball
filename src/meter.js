@@ -1,5 +1,6 @@
 // The timing meter: a slim arc that fills beside the player, never over the ball or the defender. Let go while its head is
-// inside the coloured zone. The zone is drawn exactly as long as the perfect window, so what you see is what the rules judge.
+// inside the coloured zone. The zone is drawn exactly as long as the perfect window, so what you see is what the rules judge: it
+// shrinks as a defender closes in, and is gone behind the backboard.
 // Shots put it on the far side of the shooter from the hoop; a held pass puts it beside whoever is about to catch it.
 // After the release the head stays where it was, below the zone for early and above it for late, and a word says the same.
 import { DT, PASS, SHOT_IDEAL, clamp, judgePass, judgeRelease, passTarget, perfectWindow } from './sim.js';
@@ -8,7 +9,7 @@ export const HOLD = 0.9;                         // seconds the verdict stays up
 export const SPAN = { shot: 0.54, pass: 0.46 };  // seconds from the bottom of the arc to the top
 export const fillAt = (kind, t) => clamp(t / SPAN[kind], 0, 1);
 export const zone = (kind, g, p) => { const [mid, half] = kind === 'shot' ? [SHOT_IDEAL, perfectWindow(g, p)] : [PASS.ideal, PASS.window]; return [(mid - half) / SPAN[kind], (mid + half) / SPAN[kind]]; };
-export const verdict = ({ grade, close }) => (grade === 'perfect' ? 'Perfect' : close ? `Bit ${grade}` : `Too ${grade}`);
+export const verdict = ({ grade, close, glass }) => (glass ? 'No angle' : grade === 'perfect' ? 'Perfect' : close ? `Bit ${grade}` : `Too ${grade}`);
 const PASS_WORD = { perfect: 'On the money', early: 'Bit early', late: 'Telegraphed' };
 
 const ARC = 'M9,92Q-23,0 9,-92', TALL = 200;      // in a 200 unit tall drawing, bowing away from the player

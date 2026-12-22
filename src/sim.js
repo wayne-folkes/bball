@@ -5,6 +5,7 @@ import { think } from './ai.js';
 export const DT = 1 / 60;
 export const HL = 13, HW = 7;             // half length / half width of the painted court
 export const HOOP_X = 11.7, RIM_Y = 3.05;
+export const BOARD = { x: 12.14, half: 0.95, y: 3.5 };      // the backboard: how far out, half its width, and the height of its middle
 export const INTRO = 2.6, TIP_TIME = INTRO + 2.4;       // crews get introduced, 3-2-1, then the ball goes up
 export const TIP_OPEN = TIP_TIME + 0.12, TIP_CLOSE = TIP_TIME + 0.48;
 export const SIZE = 1.16;                    // players are drawn this much larger than life
@@ -17,9 +18,11 @@ export const SHOT_IDEAL = 0.36;           // seconds after take-off that is a pe
 export const SHOT_MAX = 0.66;
 // How far off SHOT_IDEAL a release can be, in seconds either way. Inside `perfect` it earns the bonus; `skill` widens that for each
 // point of shooting. Past `close` it is badly off, and by `worst` the timing has halved the chance. People get more room than the CPU.
+// A perfect release makes up `lift` of whatever chance was missing (less from way out), and never adds less than `bonus`. `guarded` is how much
+// of the window a hand right in the shooter's face takes away.
 export const TIMING = {
-  human: { perfect: 0.05, skill: 0.003, close: 0.14, worst: 0.3, flat: true },      // flat: anywhere in the perfect window is as good as the middle
-  cpu: { perfect: 0.045, skill: 0, close: 0.12, worst: 0.3, flat: false },
+  human: { perfect: 0.05, skill: 0.003, close: 0.14, worst: 0.3, flat: true, lift: 0.6, bonus: 0.18, guarded: 0.5 },      // flat: anywhere in the perfect window is as good as the middle
+  cpu: { perfect: 0.045, skill: 0, close: 0.12, worst: 0.3, flat: false, lift: 0, bonus: 0.14, guarded: 0 },
 };
 // Passing: a tap is thrown at once. Hold for longer and it is timed: let go inside the window for a hard, accurate ball that is
 // tough to pick off. Hold too long and everyone sees it coming. A held pass goes by itself at `max`.
@@ -336,6 +339,7 @@ function move(g, p) {
     else face(p, g.ball.x, g.ball.z);
   }
   p.x += p.vx * DT; p.z += p.vz * DT;
+  if (p.state === 'shoot' && p.fair && noAngle(p)) { p.x = Math.sign(p.x) * BOARD.x; p.vx = 0; }      // a drive can't float a shooter round behind the board
   if (p.y > 0 || p.vy > 0) {
     p.y += p.vy * DT; p.vy -= GRAV * DT;
     if (p.y <= 0) { p.y = 0; p.vy = 0; emit(g, 'land', { p }); }
@@ -386,7 +390,7 @@ function takeParty(g, p) {
 
 function startShot(g, p, input = p.inp) {
   if (canDunk(p, input.turbo && p.turbo > 0.05)) return startDunk(g, p, false);
-  setState(p, 'shoot', { partyShot: takeParty(g, p), relT: SHOT_IDEAL + (g.rand() + g.rand() - 1) * (0.2 - p.def.sht * 0.012) });
+  setState(p, 'shoot', { fair: !noAngle(p), partyShot: takeParty(g, p), relT: SHOT_IDEAL + (g.rand() + g.rand() - 1) * (0.2 - p.def.sht * 0.012) });
   p.vy = 5.4;
   emit(g, 'jump', { p });
 }
@@ -458,7 +462,19 @@ function updateDunk(g, p) {
 export const easesOff = (g, team) => g.humans.length > 0 && !g.humans.some((h) => h.team === team);
 
 const timing = (g, p) => (humanOf(g, p) ? TIMING.human : TIMING.cpu);
-export const perfectWindow = (g, p) => { const w = timing(g, p); return w.perfect + w.skill * p.def.sht; };
+// How well the shooter is guarded: 0 is wide open, 1 is a defender in the air right on top of them, 0.6 one standing there.
+export function pressure(g, p) {
+  let most = 0;
+  for (const q of g.players) if (q.team !== p.team && q.state !== 'down' && q.state !== 'stumble') {
+    most = Math.max(most, clamp((2.1 - dist(p, q)) / 1.4, 0, 1) * (q.y > 0.15 ? 1 : 0.6));
+  }
+  return most;
+}
+// Behind the backboard, with the board between them and the rim. Nothing goes in from there. Off to the side of it is fair.
+const pastBoard = (p) => { const out = Math.abs(p.x) - HOOP_X; return p.z * (BOARD.x - HOOP_X) / Math.max(out, 0.01); };      // where the line to the rim meets the board
+export const noAngle = (p) => p.x * Math.sign(hoopX(p.team)) > BOARD.x + 0.05 && Math.abs(pastBoard(p)) < BOARD.half + 0.12;
+// Half the length of the perfect window, in seconds. No angle, no window.
+export const perfectWindow = (g, p) => { const w = timing(g, p); return noAngle(p) ? 0 : (w.perfect + w.skill * p.def.sht) * (1 - w.guarded * pressure(g, p)); };
 // What a release at time t gets called.
 export function judgeRelease(g, p, t) {
   const err = t - SHOT_IDEAL, off = Math.abs(err);
@@ -466,18 +482,14 @@ export function judgeRelease(g, p, t) {
 }
 
 export function makeChance(g, p, t) {
+  if (noAngle(p)) return 0;
   const d = hoopDist(p), err = Math.abs(t - SHOT_IDEAL), w = timing(g, p), perfect = perfectWindow(g, p), free = w.flat ? perfect : 0;
   let c = d < 2.4 ? 0.86
     : d <= ARC ? 0.72 - 0.035 * (d - 2.4) + (p.def.sht - 5) * 0.025
       : 0.52 - 0.06 * (d - ARC) + (p.def.sht - 5) * 0.035;
   c *= 0.5 + 0.5 * clamp(1 - (err - free) / (w.worst - free), 0, 1);
-  if (err < perfect) c += 0.14;
-  let contest = 0;
-  for (const q of g.players) if (q.team !== p.team && q.state !== 'down' && q.state !== 'stumble') {
-    const near = clamp((2.1 - dist(p, q)) / 1.4, 0, 1);
-    contest = Math.max(contest, near * (q.y > 0.15 ? 0.3 : 0.18));
-  }
-  c -= contest;
+  if (err < perfect) c += Math.max(w.bonus, w.lift * clamp(1 - (d - ARC - 1.5) / 8, 0, 1) * (1 - c));
+  c -= pressure(g, p) * 0.3;
   if (p.fire) c += 0.18;
   if (p.partyShot) c += 0.12;
   if (easesOff(g, p.team)) c -= 0.07;
@@ -495,9 +507,13 @@ function release(g, p) {
     vx: (hoopX(p.team) + Math.cos(a) * off - sx) / T, vz: (Math.sin(a) * off - sz) / T,
     vy: (RIM_Y + (made ? 0 : 0.1) - sy + 0.5 * BALL_G * T * T) / T,
   });
-  b.tried.clear(); b.dist = d;
+  b.tried.clear(); b.dist = d; b.glass = noAngle(p);
+  if (b.glass) {      // straight into the back of the board
+    const T = b.T = 0.5, dir = Math.sign(hoopX(p.team));
+    b.vx = (dir * (BOARD.x + 0.16) - sx) / T; b.vz = (clamp(pastBoard(p), -BOARD.half, BOARD.half) - sz) / T; b.vy = (BOARD.y - sy + 0.5 * BALL_G * T * T) / T;
+  }
   p.stats.fga++; if (b.pts === 2) p.stats.deepA++;
-  emit(g, 'release', { p, t: p.t, ...judgeRelease(g, p, p.t), pts: b.pts });
+  emit(g, 'release', { p, t: p.t, ...judgeRelease(g, p, p.t), glass: b.glass, pts: b.pts });
 }
 
 export function openness(g, p) {
@@ -742,7 +758,8 @@ function rimOut(g, p) {
   p.streak = 0;
   if (p.fire) { p.fire = false; emit(g, 'fireOut', { p }); }
   const a = g.rand() * Math.PI * 1.3 - Math.PI * 0.65, v = 1.2 + g.rand() * 2.8;
-  loose(g, b.x, RIM_Y + 0.15, b.z, -Math.sign(hx) * Math.cos(a) * v, 2.4 + g.rand() * 2.4, Math.sin(a) * v);
+  if (b.glass && b.mode === 'shot') loose(g, b.x, b.y, b.z, Math.sign(hx) * (1 + v * 0.4), 0.5, Math.sin(a) * v * 0.5);      // back the way it came
+  else loose(g, b.x, RIM_Y + 0.15, b.z, -Math.sign(hx) * Math.cos(a) * v, 2.4 + g.rand() * 2.4, Math.sin(a) * v);
   b.rebound = true;
   emit(g, 'rim', { p });
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, PASS, judgePass, makeChance, judgeRelease, perfectWindow, NO_INPUT, HOOP_X, DT, SHOT_IDEAL, SHOT_MAX, TIMING } from '../src/sim.js';
+import { createGame, step, PASS, judgePass, makeChance, judgeRelease, perfectWindow, NO_INPUT, HOOP_X, DT, SHOT_IDEAL, SHOT_MAX, TIMING, noAngle } from '../src/sim.js';
 import { Meter, fillAt, zone, verdict, HOLD } from '../src/meter.js';
 import { CREWS } from '../src/teams.js';
 
@@ -199,3 +199,52 @@ test('a pass on the money is picked off far less than a telegraphed one', () => 
   const clean = stolen(18), tap = stolen(1), slow = stolen(26);
   assert.ok(clean < tap * 0.7 && tap < slow, `${clean} on time, ${tap} tapped, ${slow} telegraphed, of 400`);
 });
+
+test('a perfect release is worth far more than a near miss, from anywhere and guarded or not', () => {
+  for (const [d, gain] of [[2, 0.1], [4.5, 0.2], [6.5, 0.25], [9, 0.25]]) for (const guard of [false, true]) {
+    const { g, p } = open(1, [0]); p.def = { ...p.def, sht: 5 }; Object.assign(p, { x: HOOP_X - d, z: 0 });
+    if (guard) Object.assign(g.players[3], { x: p.x + 0.9, z: 0 });
+    const w = perfectWindow(g, p), best = makeChance(g, p, SHOT_IDEAL), near = makeChance(g, p, SHOT_IDEAL + w + 0.002);
+    assert.ok(best - near >= gain, `${d} m, guarded ${guard}: ${best.toFixed(2)} against ${near.toFixed(2)}`);
+  }
+});
+
+test('a defender shrinks a person\'s perfect window, more with a hand up, and leaves the CPU\'s alone', () => {
+  const at = (humans, gap, y = 0) => { const { g, p } = open(1, humans); Object.assign(g.players[3], { x: p.x + gap, z: p.z, y }); return perfectWindow(g, p); };
+  const free = at([0], 5);
+  assert.equal(at([0], 2.2), free, 'out of reach changes nothing');
+  assert.ok(at([0], 1.4) < free && at([0], 0.8) < at([0], 1.4), 'closer is tighter');
+  assert.ok(at([0], 0.7) > free * 0.65 && at([0], 0.7) < free * 0.75, 'standing there takes 30%');
+  assert.ok(Math.abs(at([0], 0.7, 0.5) - free / 2) < 1e-9, 'in the air takes half');
+  assert.equal(at([], 0.7, 0.5), at([], 5));
+  // The same release is perfect when open and not when smothered.
+  const { g, p } = open(1, [0]), t = SHOT_IDEAL + free * 0.8;
+  assert.equal(judgeRelease(g, p, t).grade, 'perfect');
+  Object.assign(g.players[3], { x: p.x + 0.7, z: p.z, y: 0.5 });
+  assert.equal(judgeRelease(g, p, t).grade, 'late');
+});
+
+test('nothing goes in from behind the backboard, at either end, however good the release', () => {
+  for (const [id, dir] of [[1, 1], [4, -1]]) {
+    const { g, p } = open(id, [id < 3 ? 0 : 1]);
+    Object.assign(p, { x: dir * 13, z: 0.6, vx: 0, vz: 0, fire: true, partyShot: true }); g.rand = () => 0;
+    assert.ok(noAngle(p)); assert.equal(makeChance(g, p, SHOT_IDEAL), 0); assert.equal(perfectWindow(g, p), 0);
+    const e = shoot(g, 0, 21); assert.equal(verdict(e), 'No angle');
+    let most = 0; const before = [...g.score];
+    for (let i = 0; i < 120 && g.ball.mode !== 'held'; i++) { step(g, [NO_INPUT]); most = Math.max(most, 13 - g.ball.x * dir); }
+    assert.ok(most < 13 - 12.14, `the ball stays behind the board: ${most.toFixed(2)}`);
+    assert.deepEqual(g.score, before);
+    // From the corner, or under the rim, the board isn't in the way.
+    Object.assign(p, { x: dir * 12.6, z: 5 }); assert.ok(!noAngle(p)); assert.ok(makeChance(g, p, SHOT_IDEAL) > 0.5);
+    Object.assign(p, { x: dir * 12, z: 0 }); assert.ok(!noAngle(p));
+    // The same spot at the other end is only a long way out.
+    Object.assign(p, { x: -dir * 13, z: 0 }); assert.ok(!noAngle(p));
+  }
+});
+
+test('a fast drive under the rim does not float the shooter behind the board', () => {
+  const { g, p } = open(1, [0]); p.def = { ...p.def, dnk: 1 };
+  Object.assign(p, { x: HOOP_X - 0.3, z: 0.4, vx: 9, vz: 0 });
+  shoot(g, 0, 21); assert.ok(!noAngle(p) && p.x > HOOP_X, `${p.x}`); assert.ok(!g.ball.glass);
+});
+

@@ -15,6 +15,7 @@ const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
 const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go'];
 const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
 let meters = [];
+const PACE = 0.9;      // how fast a match runs against the clock on the wall. Everything slows together, so the rules and the balance don't change
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
 let dark = false;        // the graphics card has been taken away, and everything waits for it
 
@@ -394,10 +395,11 @@ function frame(now) {
   if (!away) stage.tune(real);
   padNav(nav);
   if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } drawControls(); }
+  const pace = screen === 'play' ? PACE : 1;
   if (!paused && cine) runReplay(dt);
   else if (!paused && screen !== 'menu') {
     slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
-    acc += dt * slow;
+    acc += dt * slow * pace;
     let ran = false;
     if (screen === 'end') { game.phaseT += dt; acc = 0; }      // everyone's posing, the rules can rest
     while (acc >= DT) {
@@ -415,7 +417,7 @@ function frame(now) {
     }
   }
   if (cine) stage.update(cine.v, paused ? 0 : cine.dt, cine.alpha, 'replay', null);
-  else stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
+  else stage.update(game, paused ? 0 : dt * slow * pace, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
   $('#strip').classList.toggle('on', screen === 'play' && !paused && game.time < TIP_TIME + 3 && (game.phase !== 'tip' || game.phaseT < INTRO));
   if (screen === 'play' && !cine) { drawHud(); drawBubble(); chatter(dt); }
   setHype(paused || screen === 'menu' ? 0.1 : stage.hype);

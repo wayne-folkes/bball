@@ -1,6 +1,6 @@
 // CPU players. Each returns the same input struct a human would, so there is only one rule path.
 import {
-  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget, easesOff, setUp,
+  NO_INPUT, DT, HOOP_X, ARC, hoopX, dist, hoopDist, canDunk, openness, oopReady, clamp, reach, inPlace, passTarget, easesOff, setUp, noAngle,
 } from './sim.js';
 
 // Off-ball spots, as [metres out from the hoop, z].
@@ -92,8 +92,8 @@ function handler(g, p, out) {
     const late = g.possT > 7, r = g.rand;
     if (g.style[p.team] >= 100 && d < 9) out.special = true;
     if (canDunk(p, true) && p.turbo > 0.05 && (!wall || r() < 0.4)) { out.turbo = true; out.shoot = true; }
-    else if (d < 2.3 && r() < 0.6) out.shoot = true;
-    else if (d < ARC + (p.def.sht - 3) * 0.3 && open > 1.5 && r() < 0.06 + p.def.sht * (d > ARC ? 0.045 : 0.028) + (late ? 0.4 : 0)) out.shoot = true;
+    else if (d < 2.3 && !noAngle(p) && r() < 0.6) out.shoot = true;
+    else if (d < ARC + (p.def.sht - 3) * 0.3 && !noAngle(p) && open > 1.5 && r() < 0.06 + p.def.sht * (d > ARC ? 0.045 : 0.028) + (late ? 0.4 : 0)) out.shoot = true;
     else if (g.possT > 1.2) {
       const others = mates(g, p.team).filter((q) => q !== p);
       const cutter = others.find((q) => oopReady(q) && hoopDist(q) < 4.6 && openness(g, q) > 1.3);
