@@ -392,7 +392,7 @@ function trouser(d, s, { x, ky, hip, kn, an, seat, dp, width, follow }) {
   // Height, half width, half depth: full over the thigh, easing past the knee, then breaking over the shoe.
   const cut = [[seat.y, 0.108, 0.128 * dp], [0.8, 0.107, 0.122 * mix(dp, 1, 0.3)], [0.7, 0.102, 0.114 * mix(dp, 1, 0.7)], [0.58, 0.094, 0.104], [ky, 0.088, 0.097], [0.38, 0.086, 0.096], [0.27, 0.082, 0.09], [0.2, 0.077, 0.084], [hem, 0.07, 0.078]];
   const at = (y) => { let i = 1; while (i < cut.length - 1 && y < cut[i][0]) i++; const [a, b] = [cut[i - 1], cut[i]], t = smooth01((a[0] - y) / (a[0] - b[0])) * 0.4 + (a[0] - y) / (a[0] - b[0]) * 0.6; return [mix(a[1], b[1], t), mix(a[2], b[2], t)]; };
-  const N = 32, rings = [];
+  const N = 44, rings = [];
   for (let i = 1; i <= N; i++) {
     const y = mix(seat.y, hem, i / N), [rx, rz] = at(y), knee = smooth01(0.5 + (ky - y) / 0.2), start = smooth01((seat.y - y) / 0.16);
     const stack = smooth01((hem + 0.15 - y) / 0.11), behind = Math.exp(-(((y - ky) / 0.07) ** 2)), low = smooth01((ky - y) / 0.15);
@@ -401,9 +401,11 @@ function trouser(d, s, { x, ky, hip, kn, an, seat, dp, width, follow }) {
       f: (a) => {
         const out = Math.max(0, s * Math.sin(a)), back = Math.max(0, -Math.cos(a));
         return 1 + 0.05 * bump(a, 0, 0.7) * Math.exp(-(((y - ky - 0.01) / 0.08) ** 2))                      // the knee pushes the cloth out
-          + start * (0.022 * Math.sin(3 * a + s * y * 9) + 0.014 * Math.sin(5 * a - s * y * 13))             // slow diagonal folds
-          + behind * back * 0.045 * Math.sin((y - ky) * 105 + a * s)                                         // creases behind the knee
-          + stack * (0.075 * Math.sin((y - hem) * 118 + 1.1 * Math.sin(a + s) + 0.5 * Math.sin(2 * a)) + 0.03 * out);      // bunched over the shoe
+          + start * (0.032 * Math.sin(3 * a + s * y * 9) + 0.024 * Math.sin(5 * a - s * y * 13))             // slow diagonal folds
+          + 0.05 * start * (1 - low) * bump(a, s * 0.35, 0.22 + 0.5 * start) * Math.sin((y - ky) * 34 - s * a * 2.2)      // pulled from the hip down across the thigh
+          + 0.055 * low * Math.max(0, Math.cos(a - s * 0.5)) * Math.sin((y - hem) * 46 + s * a * 1.6) * (1 - stack)       // slack over the shin
+          + behind * back * 0.085 * Math.sin((y - ky) * 105 + a * s)                                         // creases behind the knee
+          + stack * (0.115 * Math.sin((y - hem) * 104 + 1.1 * Math.sin(a + s) + 0.5 * Math.sin(2 * a)) + 0.03 * out);      // bunched over the shoe
       },
       b: y < hem + 0.12 ? [kn, an, 0.5 * smooth01((hem + 0.12 - y) / 0.1)] : y < ky + 0.12 ? [hip, kn, knee] : follow(y),
     });

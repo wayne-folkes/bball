@@ -333,6 +333,15 @@ export function paintKit(c, cw, ch, d, crew) {
     if (bp === 'track') { c.fillStyle = ST; for (const o of [-16, 8]) c.fillRect(cw * 0.25 + o - 4, ch * 0.62, 12, ch * 0.38); }
     c.strokeStyle = sseam; c.lineWidth = 4; for (const u of bp === 'track' ? [0.75] : [0.25, 0.75]) {        // side seams only: a line down the front reads as a panel
       c.beginPath(); c.moveTo(cw * u, ch * 0.66); c.lineTo(cw * u, ch); c.stroke(); }
+    // Folds, laid out like the shorts' (u = 0.5 front, 0.25 outer seam, 0.75 inseam, 0 and 1 back): pulled from the crotch and
+    // hip, pinched at the front and back of the knee, slack down the shin, and stacked over the shoe.
+    const lo = Math.min(0.5, d.fit.short - 0.01), PV = (y) => ch - (y - lo) / (1.08 - lo) * 0.38 * ch, PU = (u) => cw * u, hem = d.fit.short;
+    const crease = (list) => { for (const [u0, y0, u1, y1, w, k = 0.8, bow = 0.012] of list) fold([[PU(u0), PV(y0)], [PU((u0 + u1) / 2 + bow), PV((y0 + y1) / 2 - 0.012)], [PU(u1), PV(y1)]], w, k); };
+    crease([[0.74, 0.85, 0.56, 0.74, 13], [0.78, 0.82, 0.6, 0.67, 12], [0.76, 0.84, 0.93, 0.74, 13], [0.3, 0.86, 0.42, 0.7, 11, 0.7], [0.22, 0.84, 0.1, 0.69, 11, 0.7],
+      [0.36, 0.56, 0.52, 0.525, 11], [0.66, 0.55, 0.5, 0.505, 10], [0.38, 0.47, 0.54, 0.44, 9, 0.7],
+      [-0.1, 0.54, 0.09, 0.515, 12], [0.9, 0.54, 1.09, 0.515, 12], [-0.08, 0.485, 0.07, 0.5, 11], [0.92, 0.485, 1.07, 0.5, 11],
+      [0.4, 0.4, 0.55, 0.3, 10, 0.7], [0.64, 0.36, 0.52, 0.26, 10, 0.7], [0.16, 0.38, 0.04, 0.27, 10, 0.7]]);
+    for (let i = 0; i < 9; i++) { const u = i / 9 + 0.05 * hash(i + 60), y = hem + 0.035 + 0.075 * hash(i * 2.9 + 60); crease([[u - 0.07, y - 0.008, u + 0.07, y + 0.01, 9, 0.85, 0]]); }
     c.fillStyle = tone(SM, 0.8); c.fillRect(0, ch * 0.62 + ch * 0.38 * 0.0, cw, ch * 0.03);
     return;
   }
