@@ -273,7 +273,7 @@ function windPass(g, p) {
     return true;
   }
   p.passT += DT;
-  if (!p.inp.pass || p.passT >= PASS.max - 1e-9) { const t = p.passT; p.passT = null; startPass(g, p, p.inp, t); }
+  if (!p.inp.pass || p.passT >= PASS.max - 1e-9) { const t = p.passT; p.passT = null; startPass(g, p, { ...p.inp, turbo: false }, t); }      // a wound-up pass stays a pass, to whoever the meter was on
   return true;
 }
 
@@ -676,7 +676,7 @@ function updateBall(g) {
     if (g.phase === 'scored' && g.phaseT > 0.75) {   // the inbounder scoops it up, or it gets rolled to them
       const q = g.inbounder;
       if (q.state === 'run' && dist(q, b) < 1.2) setHolder(g, q);
-      else if (g.phaseT > 2.2 && q.state !== 'down') { Object.assign(b, { mode: 'pass', t: 0, target: q }); b.tried.clear(); }
+      else if (g.phaseT > 2.2 && q.state !== 'down') { Object.assign(b, { mode: 'pass', t: 0, target: q, speed: PASS.quick.speed, risk: 1 }); b.tried.clear(); }
     }
   }
 }

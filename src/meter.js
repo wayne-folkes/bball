@@ -52,7 +52,8 @@ export class Meter {
     if (!kind) ({ p: who, side } = this.said);
     const { foot, head } = stage.span(who), tall = clamp((foot[1] - head[1]) * 0.95, 84, 150);
     const x = (foot[0] + head[0]) / 2 + side * (tall * 0.36 + 16), y = (foot[1] + head[1]) / 2;
-    this.el.dataset.side = side < 0 ? 'left' : 'right';
+    // The word hangs on the outside of the arc, or the inside when there is no room for it.
+    this.el.dataset.side = side < 0 ? 'left' : 'right'; this.el.classList.toggle('inward', side < 0 ? x < 190 : x > innerWidth - 190);
     this.el.style.transform = `translate(${clamp(x, 24, innerWidth - 24).toFixed(1)}px, ${clamp(y, tall / 2 + 70, innerHeight - tall / 2 - 10).toFixed(1)}px) translate(-50%, -50%) scale(${(tall / TALL).toFixed(3)})`;
     return true;
   }

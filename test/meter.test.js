@@ -142,7 +142,32 @@ test('a tapped pass goes at once, and a held one is judged by when it is let go'
   assert.equal(pass(g, 18).e.grade, 'perfect', 'inbound passes are timed too');
 });
 
+test('sprinting while a pass is wound up does not turn it into a lob', () => {
+  const { g, p } = open(1, [0]); Object.assign(g.players[2], { x: HOOP_X - 3, z: 1 }); g.players[2].def = { ...g.players[2].def, dnk: 9 };
+  let e; for (let i = 0; i < 40 && !e; i++) { step(g, [{ ...NO_INPUT, turbo: i > 5, pass: i < 18 }]); e = g.events.splice(0).find((v) => v.type === 'pass' || v.type === 'lob'); }
+  assert.equal(e.type, 'pass'); assert.equal(e.grade, 'perfect'); assert.equal(p.passT, null);
+});
+
+test('a computer pass goes on the step it is pressed, and a held button does nothing for the catcher', () => {
+  const cpu = open(1, []), q = cpu.p; q.press = {}; cpu.g.rand = () => 0.99;
+  Object.assign(cpu.g, { phase: 'inbound', phaseT: 2.5, inbounder: q, inSpot: { x: q.x, z: q.z }, offense: 0 });
+  step(cpu.g); assert.equal(cpu.g.ball.mode, 'pass'); assert.equal(q.passT, null);
+  const { g } = open(1, [0]); let thrown = 0;
+  for (let i = 0; i < 120; i++) { step(g, [{ ...NO_INPUT, pass: true }]); thrown += g.events.splice(0).filter((v) => v.type === 'pass').length; }
+  assert.equal(thrown, 1);
+});
+
+test('nobody pressing anything still gets the ball inbounded', () => {
+  const { g, p } = open(1, [0]); Object.assign(g, { phase: 'inbound', phaseT: 0, inbounder: p, inSpot: { x: p.x, z: p.z } });
+  let at = 0; for (let i = 0; i < 300 && !at; i++) { step(g, [NO_INPUT]); if (g.events.splice(0).some((v) => v.type === 'pass')) at = g.phaseT; }
+  assert.ok(at > 3.4 && at < 3.7, String(at));
+});
+
 test('losing the ball or going up for a shot drops a pass being wound up', () => {
+  const lost = open(1, [0]);
+  for (let i = 0; i < 12; i++) step(lost.g, [{ ...NO_INPUT, pass: true }]);
+  assert.ok(lost.p.passT > 0); lost.g.ball.holder = lost.g.players[4]; lost.g.offense = 1; step(lost.g, [{ ...NO_INPUT, pass: true }]);
+  assert.equal(lost.p.passT, null);
   const { g, p } = open(1, [0]);
   for (let i = 0; i < 12; i++) step(g, [{ ...NO_INPUT, pass: true }]);
   assert.ok(p.passT > 0); step(g, [{ ...NO_INPUT, pass: true, shoot: true }]);

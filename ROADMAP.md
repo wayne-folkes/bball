@@ -2,11 +2,18 @@
 
 Run `npm test` and `npm start`. Compare the same viewport and pose before and after each model change. Use [RIMLIGHT](https://claude.ai/artifact/3xUWGCyoGdUb1vcoyVJ4Qv) for the silhouette, expression and lighting comparison.
 
-## Checkpoint for Claude
+## Checkpoint · 22 December 2026, evening
 
-Start with the P0 character items below. The shared mesh and garment weights live in `src/body.js`. The selector uses `src/routine.js` for body motion, `src/players.js` for the rig and `src/fabric.js` for damped movement. The fabric solver runs on the featured player only. The shorts geometry and new finger joints are shared. Preserve the matching hip weights at the waistband. Compare the same instants before editing, then inspect the live selector. Use `/#replay-hold`, `/#replay-shot-hold` and `/#recap` for the other views. The portrait gallery uses the same renderer as the recap.
+Everything below is on `main`. `npm test` covers it. Start with the open P0 items.
 
-All 78 tests passed with `npm test`. Browser checks covered the 15 portraits, a temporary 21–16 Tugboat recap fixture, Sixth Ave’s crouch and a solo jump ball. No input lost the tip. Tapping J on JUMP won it and transferred control to Chain Link. The window runs from 120 to 480 ms after the toss. See `test/tip.test.js` for CPU, co-op, versus and tie cases. Rebaseline venue measurements after the new tip changed seeded possessions. Safari endurance and human multiplayer remain unverified.
+- **Clothing** is a small particle cloth (`src/fabric.js`, class `Drape`): shirt, two short legs and two sleeves per player, 12 points round by 4 down, stepped at about 120 Hz from `Baller.update()`, so it runs in matches, replays, celebrations and team select. Offsets travel in 60 spare bones at the end of the skeleton. Six players cost about 0.9 ms a frame in Node. Long trousers (Toll Booth, Riptide, Doorman) are not simulated and still look smooth.
+- **Muscle** is sculpted by `armSwell` and `legSwell` in `src/anatomy.js` and inked by one shared texture, `inkMap()`.
+- **Hands** have thick tapering fingers, a two-joint fold and a thumb bone (`lTh`, `rTh`) that follows the fist by itself. Check them at `/tools/hands.html?only=Dock`.
+- **Stances**: `CARRY` in `src/routine.js` gives each player their own idle on team select. Keep every palm on the ball; `test/showcase.test.js` checks it.
+- **Shot meter**: the ring is gone. A slim arc fills beside the shooter, on the side away from the hoop. `src/meter.js`.
+- **Timed passes** (new): tap for an ordinary pass, or hold and let go at 0.3 s for a faster one that is hard to steal. Late passes are slower and riskier. Numbers are in `PASS` in `src/sim.js`. CPU passes are unchanged. Not yet playtested by people.
+- **Inbounds**: after scoring on a human crew the CPU gets back over half court (`getBack` in `src/ai.js`). Over 60 scripted games, inbound passes stolen in the air fell from 16.5% to 1.4%.
+- **Lost graphics context** no longer reloads the page. After 10 seconds without it, a Reload button appears. Browsing courts builds the next one behind the old one.
 
 ## Current priorities · 22 December 2026
 
@@ -18,7 +25,10 @@ All 78 tests passed with `npm test`. Browser checks covered the 15 portraits, a 
 - [x] Vary fit and folds across jerseys, hoodies, mesh shorts, board shorts and cargo cuffs.
 - [x] Shift weight onto the outside leg and rotate shoulders against the hips in the team selector.
 - [x] Add delayed jersey, sleeve and shorts movement on team select. Narrow the openings and tilt short hems toward gravity when a knee lifts. Check Sixth Ave at `/tools/lineup.html?crew=3&only=0&show=2,2.2,2.4`.
-- [ ] Review the remaining 14 players in motion through deep crouches, especially shorts lining, waistband seams and sleeves. Extend the fabric response to matches and replays after checking fast spins and landings.
+- [x] Extend the fabric response to matches and replays. Shorts hang from a raised thigh instead of flaring, and cloth recovers from spins and cuts.
+- [x] Rebuild the hands: thicker fingers, a fist that closes and a thumb that wraps.
+- [ ] Give long trousers folds, a break at the shoe and some movement.
+- [ ] Look at every player's shorts and shirt hems on narrow stances, where two legs' hems can overlap.
 - [x] Improve contrast under the Manhattan Bridge. Average outline loss fell from about 17.4% to 9.9% across eight default frames at `/tools/venues.html?court=bridge`, using rounded frame captions. This sample differs from the earlier venue comparison below.
 - [ ] Compare each build in motion at gameplay distance and in replay. Push differences in proportions, stance and follow-through where silhouettes still look alike. Check darker kits against bridge shadows.
 - [ ] Give each player distinctive celebrations and reactions to getting crossed, blocked or scored on. Check hands, gaze and body language in the postgame crop.
@@ -30,9 +40,11 @@ All 78 tests passed with `npm test`. Browser checks covered the 15 portraits, a 
 
 - [x] Explain Block Party scoring in the recap. Preserve individual points and show team deductions in the box score. `test/recap.test.js` covers the 19–20 to 21–19 finish, deductions on both sides and the zero floor.
 - [ ] Confirm Safari survives a long idle on team select and repeated crew and court changes at large window sizes. The earlier memory results were measured in Chromium.
-- [ ] Reduce the 0.1–0.3 second court-switch hitch. Time shader compilation separately from loading each venue.
-- [ ] Recover from WebGL context loss without reloading the page and losing the match. Rebuild discarded texture sources and verify the score, possession and replay state.
-- [ ] Play full solo and co-op games with new and experienced players. Record crews, scores, steals, blocks and shot timing under pressure. Check early pull-ups, crowded drives, five seconds of backcourt space, ring readability and Block Party use before retuning.
+- [x] Reduce the court-switch hitch. The old court stays up while the next is built, uploaded and compiled. The longest single task is now 18–62 ms, down from a 55–152 ms freeze, measured by driving frames by hand in Chromium. Peak memory while switching rose from 424 to 555 MB.
+- [ ] Split court painting and geometry in `src/courts/*.js` over several frames to remove what is left of the hitch and lower that peak.
+- [x] Recover from WebGL context loss without losing the match. Checked in Chromium with `WEBGL_lose_context` on team select, mid-match, in replays and on the recap.
+- [ ] Check that recovery in Safari and Firefox, and after a real graphics driver reset.
+- [ ] Play full solo and co-op games with new and experienced players. Record crews, scores, steals, blocks and shot timing under pressure. Check early pull-ups, crowded drives, five seconds of backcourt space, meter readability, timed passes and Block Party use before retuning.
 
 ### P1 · Saved tour
 
@@ -119,7 +131,7 @@ Memory is the total `/tools/perf.html` counts, not what the browser reports. If 
 
 ## Earlier handoffs · Presentation and control
 
-- [x] Build a clearer shot meter that makes timing easier. A ring closes on a band around the ball; let go when they meet. The band is drawn as wide as the real perfect window. The ring freezes outside the band for early and inside for late, with a word beside it, and it shrinks for far-side shooters. The perfect window went from 45 ms either way for everyone to 50 ms plus 3 ms per shooting point for people (59 to 77 ms across the roster), and anywhere inside it now counts the same. The best possible make chance is unchanged. `TIMING` in `src/sim.js` holds the numbers. The CPU keeps the old ones, and 18 seeded games played out identically. `test/meter.test.js` guards it.
+- [x] (Replaced on 22 December by the slim arc described at the top.) Build a clearer shot meter that makes timing easier. A ring closes on a band around the ball; let go when they meet. The band is drawn as wide as the real perfect window. The ring freezes outside the band for early and inside for late, with a word beside it, and it shrinks for far-side shooters. The perfect window went from 45 ms either way for everyone to 50 ms plus 3 ms per shooting point for people (59 to 77 ms across the roster), and anywhere inside it now counts the same. The best possible make chance is unchanged. `TIMING` in `src/sim.js` holds the numbers. The CPU keeps the old ones, and 18 seeded games played out identically. `test/meter.test.js` guards it.
 - [x] Pull the match camera back so player positions read. It sits 8.6 m up and 17 m back, leans toward your own player and keeps all six in view about 80% of the time on a wide window, up from 33%. `VIEW` in `src/stage.js` holds the numbers and `test/camera.test.js` guards them. Players are drawn smaller, so size labels and meters for that.
 - [x] Hang real chain nets on every court, with the chain sound on every make, so Chain Link's “Hear that? Chains.” is true anywhere. `chainNet()` in `src/kit.js` builds the links. `assets/sfx/swish.mp3` is no longer used.
 - [x] Focus crew selection. RIMLIGHT separates portraits, a huge nickname and stats around one lit player against halftone and a glowing arc. Our six players compete with bright windows, ads and opaque stat boxes. Keep the subway selector, dim the scenery, frame the selected player head to toe and move stats clear of legs.

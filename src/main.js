@@ -386,7 +386,7 @@ let touched = 0, skip = false;        // when somebody last did something
 const awake = () => { touched = performance.now(); };
 function frame(now) {
   requestAnimationFrame(frame);
-  if (dark) { last = now; setHype(0.1); return; }      // no sim and no drawing: the match is right where it was
+  if (dark) { last = now; setHype(0.1); padNav((k) => { if (k === 'ok' && !$('#relight').hidden) location.reload(); }); return; }      // no sim and no drawing: the match is right where it was
   // Nobody has touched a menu for a minute: half the frames will do, and the machine can cool down.
   const away = (screen !== 'play' || paused) && !cine && now - touched > 60000;
   if (away && (skip = !skip)) return;
@@ -428,7 +428,7 @@ function loadStep(n) {
 }
 // A browser can take the graphics card away (too many tabs, a driver reset) and hand it back later.
 function watchCard(canvas) {
-  let late; const stuck = () => { $('#blackout p').textContent = 'The lights are still out'; $('#relight').hidden = false; $('#relight').focus(); };
+  let late; const stuck = () => { $('#blackout p').textContent = 'The lights are still out'; $('#relight').hidden = false; };      // not focused: Space is also Shoot, and someone may still be mashing it
   $('#relight').onclick = () => location.reload();
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault(); dark = true; $('#blackout').hidden = false; clearTimeout(late); late = setTimeout(stuck, 10000);
