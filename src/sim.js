@@ -374,6 +374,9 @@ function startShot(g, p, input = p.inp) {
   emit(g, 'jump', { p });
 }
 
+// A dunk is the surest shot in the game. block: a defender in the air at the rim, evenly matched, and what each point of
+// difference is worth. clank: each body standing under the rim.
+const DUNK = { block: 0.15, skill: 0.025, clank: 0.065 };
 function startDunk(g, p, oop) {
   const hx = hoopX(p.team), d = Math.max(hoopDist(p), 0.01);
   const T = 0.44 + d * 0.066;
@@ -402,7 +405,7 @@ function updateDunk(g, p) {
     if (has && s > 0.3 && s < 0.92) for (const q of g.players) {
       if (q.team === p.team || q.y < 0.25 || p.tried.has(q.id) || dist(p, q) > 1.25) continue;
       p.tried.add(q.id);
-      if (g.rand() < clamp(0.34 + (q.def.def - p.def.dnk) * 0.045 - (p.fire ? 0.15 : 0), 0.08, 0.7)) {
+      if (g.rand() < clamp(DUNK.block + (q.def.def - p.def.dnk) * DUNK.skill - (p.fire ? 0.1 : 0), 0.03, 0.4)) {
         block(g, q, p);
         setState(p, 'down');
         p.vy = 0;
@@ -413,7 +416,7 @@ function updateDunk(g, p) {
       if (!has) { setState(p, 'jump'); p.vy = 0; return; }   // the lob never arrived
       // A body at the rim can make even a dunk go wrong.
       const crowd = g.players.filter((q) => q.team !== p.team && q.state !== 'down' && q.state !== 'stumble' && dist(p, q) < 1.5).length;
-      if (g.rand() < crowd * clamp(0.3 - p.def.dnk * 0.015 - (p.fire ? 0.15 : 0), 0, 1)) {
+      if (!p.fire && g.rand() < crowd * (DUNK.clank - p.def.dnk * 0.004)) {
         setState(p, 'jump'); p.vy = 0; p.stats.fga++;
         return rimOut(g, p);
       }
