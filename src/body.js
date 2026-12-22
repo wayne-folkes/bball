@@ -290,13 +290,14 @@ function leg(m, d, s, crew) {
   const ys = finer([[0.84, 0.093], [0.74, 0.088], [0.64, 0.076], [0.585, 0.065], [0.545, 0.058], [0.515, 0.0545], [0.485, 0.053], [0.455, 0.05], [0.43, 0.0495], [0.395, 0.052], [0.35, 0.0515],
     [0.3, 0.0475], [0.25, 0.042], [0.2, 0.0365], [0.17, 0.034], [0.14, 0.034], [0.08, 0.036]]);
   const pants = d.fit.short < 0.3, st = pants ? d.fit.sock : Math.max(d.fit.sock, 0.27);        // crew socks at least clear the shoe collar
-  // Thigh far up inside the cloth is never seen, and could only poke through it, so it ends right at the lining.
-  const top = pants ? 0.585 : d.fit.short + 0.055;
+  // The thigh carries on well up inside the shorts, because a big jump floats the cloth up the leg. It stays slimmer there
+  // than the shape the cloth simulation wraps round (see clear() in fabric.js), so it can't poke through.
+  const top = pants ? 0.585 : Math.max(d.fit.short + 0.055, Math.min(0.76, d.fit.short + 0.2)), under = (y) => mix(0.066, 0.052, smooth01((y - d.fit.short) / 0.07));
   m.loft(ys.filter((_, i) => i === ys.length - 1 || ys[i + 1][0] < top - 0.004).map(([y0, r]) => {
     const y = Math.min(y0, top); let f = (a) => legSwell(a * s, y, M);
     let c = tight && y > 0.22 ? tight : y <= st + 0.001 ? sock : d.skin;
-    if (y > d.fit.short + 0.05) { r *= 0.62; f = undefined; }       // hidden under the shorts
-    else if (y > d.fit.short - 0.01) { r = Math.min(r, 0.066); f = undefined; }      // keep the thigh from poking through the shorts hem
+    if (pants ? y > d.fit.short + 0.05 : y > top - 0.004) { r *= 0.62; f = undefined; }       // closes off inside the cloth
+    else if (y > d.fit.short - 0.01) { r = Math.min(r, under(y)); f = undefined; }      // keep the thigh from poking through the shorts hem
     return { x, y, z: y < 0.42 ? -0.006 : 0, rx: r * k * 0.96, rz: r * k, f, c, b: y > 0.12 ? [hip, kn, Math.max(0, Math.min(1, 0.5 + (ky - y) / 0.1))] : [kn, an, 0.4] };
   }), { seg: 36, uv: (q, u) => legUV((u - 0.5) * TAU * s, q.y) });
   // Ribbed sock cuff: a raised band with a rolled top edge, striped on tall socks.

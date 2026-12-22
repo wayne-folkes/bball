@@ -429,7 +429,7 @@ export class Baller {
       return d;
     }
     out.y += 0.13;
-    if (this.rimW > 0 && p.state === 'dunk') out.lerp(this.rim.ball, this.rimW);
+    if (this.rim && this.rimW > 0.002 && p.state === 'dunk') out.lerp(this.rim.ball, this.rimW);
     return 1;
   }
 

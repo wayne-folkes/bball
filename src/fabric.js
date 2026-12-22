@@ -130,6 +130,14 @@ export class Drape {
       }
       // However hard the player whips round, cloth only strays so far from where the body holds it.
       for (let i = COLS; i < p.n; i++) { const a = i * 3, far = (i >= p.n - COLS && p.shirt && c.band || 1) * 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
+      // Air under a jump lifts the shorts, but they don't slide up the leg like a sleeve.
+      if (p.leg) {
+        const [P, Q] = C, ux = P[0] - Q[0], uy = P[1] - Q[1], uz = P[2] - Q[2], len = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
+        for (let i = COLS; i < p.n; i++) {
+          const a = i * 3, up = ((x[a] - was[a] - (to[a] - was[a]) * k) * ux + (x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k) * uy + (x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k) * uz) / len, over = up - 0.07 * s * (i / COLS | 0) / (ROWS - 1);
+          if (over > 0) { const q = over / len; x[a] -= ux * q; x[a + 1] -= uy * q; x[a + 2] -= uz * q; }
+        }
+      }
       for (let a = COLS * 3; a < p.n * 3; a++) { v[a] = (x[a] - v[a]) / h; if (v[a] > 14) v[a] = 14; else if (v[a] < -14) v[a] = -14; }
     }
   }

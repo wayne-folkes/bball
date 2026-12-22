@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#3b4a5c}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
+<script type="module">
+// Dunk check: a whole dunk played by the real rules at a real hoop, from takeoff to the hang (across), one row per style:
+// one hand, two hands, gallop, spin, flip, and the Block Party windmill. ?only=Tugboat  ?rows=0,5  ?from=2.6,1.2 (metres out, metres wide)
+import * as THREE from 'three';
+import { CREWS } from '../src/teams.js';
+import { Baller } from '../src/players.js';
+import { rimLight } from '../src/body.js';
+import { Kit } from '../src/kit.js';
+import { createGame, step, NO_INPUT, DT, HOOP_X, RIM_Y } from '../src/sim.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, name = q.get('only') || 'Dock', [out, wide] = (q.get('from') || '2.4,1').split(',').map(Number);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement); r.setScissorTest(true);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b4a5c');
+scene.add(new THREE.HemisphereLight('#dfe8ff', '#404050', 1.6)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); scene.add(sun, sun.target); sun.position.set(6, 9, 8); sun.target.position.set(HOOP_X, 2, 0);
+rimLight.rimL.value.set('#ff4fa0'); rimLight.rimR.value.set('#4fd8ff'); rimLight.rimPx.value = H / 900;
+const kit = new Kit(1); kit.hoops({ pole: '#47728b' }); scene.add(kit.group);
+const ci = CREWS.findIndex((c) => c.players.some((p) => p.name.includes(name))), slot = CREWS[ci].players.findIndex((p) => p.name.includes(name));
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), new THREE.MeshStandardMaterial({ color: '#e8742a' })); scene.add(ball);
+const rows = (q.get('rows') || '0,1,2,3,4,5').split(',').map(Number), STAGES = [0.6, 0.78, 0.9, 0.99, 1.03, 1.15, 1.3];      // under 1: how far through the flight. Over 1: seconds hanging, plus one
+const w = W / STAGES.length, h = H / rows.length, cam = new THREE.PerspectiveCamera(30, w / h, 0.05, 60), V = new THREE.Vector3();
+rows.forEach((kind, j) => {
+  const g = createGame(CREWS[ci], CREWS[(ci + 1) % CREWS.length], [0], 5), p = g.players[slot], b = new Baller(p.def, g.crews[0]); scene.add(b.root);
+  g.phase = 'play'; g.offense = 0; g.humans[0].pid = p.id; for (const o of g.players) if (o !== p) Object.assign(o, { x: -10, z: o.id - 2.5 });
+  Object.assign(p, { x: HOOP_X - out, z: wide, turbo: 1 }); Object.assign(g.ball, { mode: 'held', holder: p, x: p.x, z: p.z }); if (kind === 5) g.party[0] = 5;
+  g.rand = () => 0.9; const reach = Math.hypot(out, wide); Object.assign(p, { x: HOOP_X - out * 2, z: wide * 2 }); let next = 0, t = 0;
+  for (let i = 0; i < 400 && next < STAGES.length; i++) {
+    p.px = p.x; p.py = p.y; p.pz = p.z; const dx = HOOP_X - p.x, far = Math.hypot(dx, p.z) || 1; step(g, [{ ...NO_INPUT, x: dx / far, z: -p.z / far, turbo: true, shoot: p.state === 'run' && far < reach }]); g.events.length = 0;
+    if (p.state === 'dunk' && kind < 5) p.kind = kind;
+    b.update(p, g, DT, t += DT, 1);
+    if (g.ball.holder === p) b.ballAt(p, DT, ball.position); else ball.position.set(g.ball.x, g.ball.y, g.ball.z);
+    if (p.state !== 'dunk') continue;
+    if ((p.slammed ? 1 + p.t - p.hangT : (p.t - p.wait) / p.T) < STAGES[next]) continue;
+    b.root.updateMatrixWorld(true); V.set(HOOP_X - 0.35, RIM_Y - 0.75, 0); cam.position.set(HOOP_X - 2.2, RIM_Y - 0.1, 5.6); cam.lookAt(V);
+    r.setViewport(next * w, H - (j + 1) * h, w, h); r.setScissor(next * w, H - (j + 1) * h, w, h); r.render(scene, cam); next++;
+  }
+  scene.remove(b.root);
+});
+document.title = 'ready';
+</script></body></html>
