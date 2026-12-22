@@ -10,7 +10,9 @@ const SKIN = ['#6b4430', '#e0a883', '#8a5638', '#c98a5e', '#efbf9c', '#64402c', 
 const TOPS = ['#e8463a', '#f4c20d', '#2f7dd1', '#f3eee2', '#2a9d74', '#ff8a3c', '#30344a', '#8fd0dc', '#d65f9a', '#6c4bb0', '#b5482f', '#dfe3e6', '#1f5a4a', '#f0a6b8', '#4a5a78', '#c9a23a'];
 const PANTS = ['#2b3a58', '#3a3a42', '#7a674c', '#1f2026', '#5b6f8e', '#8d8a80'];
 const BEARD = [0, 'goatee', 'chin', 'full', 0, 'stubble', 0, 'stache'];
-const COLS = 16, POSES = 6, CW = 160, CH = 288;      // sheet layout: one person per column, one pose per row
+// The last bucket: when, who scored, how loud, and which end. Fans of the other crew take it badly.
+export const cheer = { at: -99, team: 0, big: false, x: 0 };
+const COLS = 16, POSES = 7, CW = 160, CH = 288;      // sheet layout: one person per column, one pose per row
 
 const relax = { lhx: -0.08, rhx: -0.08, lkx: 0.12, rkx: 0.12, lhz: 0.08, rhz: -0.08, lc: 0.4, rc: 0.4 };
 const poses = (i, idle) => {
@@ -22,6 +24,7 @@ const poses = (i, idle) => {
     [{ ...relax, ...arms([-2.4, 0.6, 0, -0.7], [-2.6, 0.45, 0, -0.5]), hx: -0.1, hz: 0.12, lkx: 0.5, rkx: 0.4, lhx: -0.3, lc: 0.1, rc: 0.1 }, 'hype'],
     [{ ...seat, ...arms([-0.45, 0.15, 0.2, -0.6]), lc: 0.5, rc: 0.5, hy: (i % 3 - 1) * 0.4 }, 'cool'],
     [{ ...seat, ...arms([-2.7, 0.3, 0, -0.3]), lc: 0.2, rc: 0.2, hx: -0.15 }, 'hype'],
+    [{ ...relax, ...arms([-2.5, 0.75, 0.6, -2.1]), hx: 0.22, lx: 0.14, lc: 0.2, rc: 0.2 }, 'shock'],
   ];
 };
 
@@ -42,7 +45,7 @@ function photograph() {
       street: { pants: PANTS[i % PANTS.length], art: i % 4 }, fit: { top: i % 4 === 3 ? 'hoodie' : 'tee', short: i % 3 ? 0.13 : 0.6, sock: 0.16, shoe: ['#ffffff', '#2b2b30', '#e8463a', '#c9863f'][i % 4], gear: [[], ['shades'], ['chain'], []][(i * 7) % 4] },
       swag: { bounce: 1, lean: 0, arms: 1, idle, party: 'up' } };
     const crew = { name: '', main: TOPS[i % TOPS.length], trim: TOPS[(i * 5 + 3) % TOPS.length], text: '#ffffff' };
-    const b = new Baller(def, crew, ['cool', 'hype']); scene.add(b.root);
+    const b = new Baller(def, crew, ['cool', 'hype', 'shock']); scene.add(b.root);
     poses(i, idle).forEach(([pose, mood], j) => {
       b.pose = Object.fromEntries(Object.keys(b.pose).map((k) => [k, 0]));
       b.apply({ ...blank, ...Object.fromEntries(Object.keys(b.pose).map((k) => [k, 0])), ...pose }, 99); b.setMood(mood); b.root.rotation.y = ((i * 5) % 7 - 3) * 0.09;
@@ -81,15 +84,18 @@ export function makeCrowd(kit, spots, { tint: [low, high] = ['#888888', '#ffffff
   const o = new THREE.Object3D(), shade = new THREE.Color();
   spots.forEach((s, i) => {
     s.who = s.sit ? Math.floor(kit.rand() * 6) * 3 : Math.floor(kit.rand() * COLS);        // only the ones in shorts sit well
-    m.setColorAt(i, shade.setScalar(kit.r(0.72, 1.08))); s.o = kit.r(0, 6.28); s.e = kit.r(0.35, 1); s.k = kit.r(0.84, 0.99);
+    m.setColorAt(i, shade.setScalar(kit.r(0.72, 1.08))); s.o = kit.r(0, 6.28); s.e = kit.r(0.35, 1); s.k = kit.r(0.84, 0.99); s.fan = kit.rand() < 0.5 ? 0 : 1;
     o.position.set(s.x, (s.y || 0) + 0.02, s.z - 0.05); o.scale.set(1, 1, s.sit ? 0.01 : 0.55); o.updateMatrix(); blob.setMatrixAt(i, o.matrix);
   });
   kit.group.add(blob, m);
   kit.tick((t, dt, hype) => {
     spots.forEach((s, i) => {
-      const loud = hype * 1.4 > 1.15 - s.e, beat = Math.floor(t * (loud ? 3.4 : 0.5) + s.o) % 2;
-      cell.setXY(i, s.who, POSES - 1 - (s.sit ? (loud && beat ? 5 : 4) : loud ? 2 + beat : beat));
-      o.position.set(s.x, (s.y || 0) - (s.sit ? 0.5 * s.k : 0) + (loud && !s.sit ? Math.abs(Math.sin(t * 7 + s.o)) * 0.3 * s.e : 0), s.z + (s.sit ? 0.45 : 0));
+      // The roar rolls out from the basket, and nobody stops at quite the same moment.
+      const since = t - cheer.at - Math.abs(s.x - cheer.x) * 0.018 - s.e * 0.12, hot = since > 0 && since < (cheer.big ? 2.9 : 1.9) + s.e * 0.9, sad = hot && !cheer.big && s.fan !== cheer.team && s.e < 0.8;
+      const wild = hot && !sad, loud = wild || (!sad && hype * 1.4 > 1.15 - s.e), beat = Math.floor(t * (wild ? 5 : loud ? 3.4 : 0.5) + s.o) % 2, hop = wild ? (cheer.big ? 0.62 : 0.42) * Math.min(1, since * 6) : 0.26;
+      cell.setXY(i, s.who, POSES - 1 - (s.sit ? (loud && beat ? 5 : 4) : sad ? 6 : loud ? 2 + beat : beat));
+      o.position.set(s.x, (s.y || 0) - (s.sit ? 0.5 * s.k : 0) + (loud ? Math.abs(Math.sin(t * (wild ? 8.5 : 7) + s.o)) * hop * s.e * (s.sit ? 0.35 : 1) : 0), s.z + (s.sit ? 0.45 : 0));
+      o.rotation.z = wild ? Math.sin(t * 8.5 + s.o * 2) * 0.13 : 0;
       o.scale.set((i % 2 ? 1 : -1) * s.k, s.k * (1 + Math.sin(t * 2.4 + s.o) * 0.007), 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
     });
     cell.needsUpdate = m.instanceMatrix.needsUpdate = true;

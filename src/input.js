@@ -7,11 +7,17 @@ const DUO = [
   { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], shoot: ['KeyF'], pass: ['KeyG'], trick: ['KeyH'], special: ['KeyT'], turbo: ['ShiftLeft'] },
   { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], shoot: ['Comma'], pass: ['Period'], trick: ['Slash'], special: ['KeyM'], turbo: ['ShiftRight'] },
 ];
-export const HELP = {
-  solo: [['Move', 'WASD'], ['Shoot, dunk / Jump', 'J'], ['Pass / Switch', 'K'], ['Trick / Steal', 'L'], ['Turbo', 'Shift'], ['Block Party', 'I']],
-  duo: [['Move', 'WASD', 'Arrows'], ['Shoot, dunk / Jump', 'F', ','], ['Pass / Switch', 'G', '.'], ['Trick / Steal', 'H', '/'], ['Turbo', 'L Shift', 'R Shift'], ['Block Party', 'T', 'M']],
-};
-
+// What each button does with the ball and without it. The page draws this as a pad, a key table and a strip.
+export const MOVES = [
+  { id: 'move', on: 'Move', pad: 'L' },
+  { id: 'shoot', on: 'Shoot, dunk', off: 'Jump, block', pad: 'X', keys: ['J', 'F', ','] },
+  { id: 'pass', on: 'Pass', off: 'Switch player', pad: 'A', keys: ['K', 'G', '.'] },
+  { id: 'trick', on: 'Trick move', off: 'Steal', pad: 'B', keys: ['L', 'H', '/'] },
+  { id: 'special', on: 'Block Party', off: 'Block Party', pad: 'Y', keys: ['I', 'T', 'M'] },
+  { id: 'turbo', on: 'Turbo', off: 'Turbo', pad: 'RT', keys: ['Shift', 'L Shift', 'R Shift'] },
+];
+MOVES[0].off = 'Move'; MOVES[0].keys = ['WASD', 'WASD', 'Arrows'];
+export const COMBOS = [['turbo', 'shoot', 'Dunk near the rim'], ['turbo', 'pass', 'Alley-oop lob'], ['turbo', 'trick', 'Shove']];
 const held = new Set(), tapped = new Set();   // tapped keeps quick presses alive until a sim step has seen them
 export function watchKeys(onKey) {
   addEventListener('keydown', (e) => {
@@ -28,6 +34,8 @@ function pads() {
   try { return [...navigator.getGamepads()].filter((p) => p && p.connected); } catch { return []; }   // some embeds forbid gamepads
 }
 export const padCount = () => pads().length;
+// PlayStation pads carry shapes, everything else gets letters.
+export const padFaces = () => (/054c|dualsense|dualshock|playstation/i.test(pads()[0]?.id || '') ? { X: '□', A: '✕', B: '○', Y: '△', RT: 'R2', LT: 'L2', LB: 'L1', RB: 'R1' } : {});
 
 function readPad(p) {
   const b = (i) => !!p.buttons[i]?.pressed, ax = (i) => (Math.abs(p.axes[i] || 0) > 0.25 ? p.axes[i] : 0);

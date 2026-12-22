@@ -3,22 +3,38 @@ export const MOODS = ['cool', 'grit', 'hype', 'shock'];
 const W = 0.082, H = 0.125, D = 0.1, TAU = Math.PI * 2;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-const widthAt = (ny, F) => 1 - (1 - 0.86 * F.jaw) * smooth(0.05, -0.75, ny) - 0.05 * smooth(0.35, 0.9, ny);
+// Full at the cheekbones, a corner at the jaw, then in to the chin.
+const widthAt = (ny, F) => 1 - 0.05 * smooth(0.35, 0.9, ny) - 0.06 * smooth(0.1, -0.4, ny) - Math.max(0, 0.94 - 0.82 * F.jaw) * smooth(-0.42, -0.8, ny);
 const radiusAt = (t) => { const s = Math.sin(t * Math.PI); return t < 0.5 ? s ** 0.92 : s ** 0.72; };
 
 // Surface of the head. a: angle around (0 = face), t: 0 crown to 1 chin. F: face settings; F.flat skips the features.
 export function headPoint(a, t, F) {
   const ny = Math.cos(t * Math.PI), r = radiusAt(t), front = Math.max(0, Math.cos(a));
   const x = Math.sin(a) * r * W * widthAt(ny, F), y = ny * H;
-  let z = Math.cos(a) * r * D * (Math.cos(a) < 0 ? 1.1 - 0.42 * smooth(0, -0.8, ny) : 1 - 0.05 * smooth(-0.1, -0.7, ny));
+  const ca = Math.cos(a), cf = ca > 0 ? ca ** 0.78 : ca;      // a flatter face plane, turning harder at the sides
+  let z = cf * r * D * (ca < 0 ? 1.1 - 0.42 * smooth(0, -0.8, ny) : 1 - 0.05 * smooth(-0.1, -0.7, ny));
   if (F.flat || front <= 0) return [x, y, z];
   const g = (x0, y0, sx, sy) => Math.exp(-(((x - x0) / sx) ** 2) - ((y - y0) / sy) ** 2), two = (x0, ...q) => g(x0, ...q) + g(-x0, ...q);
-  let k = 0.007 * F.brow * two(0.03, 0.034, 0.024, 0.01) - 0.012 * two(0.033, 0.012, 0.017, 0.013) + 0.006 * two(0.05, -0.014, 0.018, 0.014);
-  k += F.nose * (0.015 * g(0, 0.006, 0.0095, 0.022) + 0.027 * g(0, -0.021, 0.0115 * F.nw, 0.0135)) + 0.012 * F.nose * two(0.014 * F.nw, -0.027, 0.0085 * F.nw, 0.0085);
+  let k = 0.011 * F.brow * two(0.03, 0.033, 0.026, 0.01) + 0.004 * g(0, 0.03, 0.012, 0.012) - 0.016 * two(0.033, 0.012, 0.017, 0.013) + 0.009 * two(0.054, -0.013, 0.02, 0.014);
+  k -= 0.004 * two(0.072, 0.04, 0.012, 0.022) + 0.003 * two(0.06, -0.06, 0.014, 0.02);        // temples, under the cheekbones
+  k += F.nose * (0.019 * g(0, 0.004, 0.009, 0.022) + 0.03 * g(0, -0.021, 0.0115 * F.nw, 0.0135)) + 0.013 * F.nose * two(0.014 * F.nw, -0.027, 0.0085 * F.nw, 0.0085);
   k += 0.007 * g(0, -0.056, 0.032, 0.02) + F.lip * (0.006 * g(0, -0.0495, 0.021, 0.0052) + 0.0068 * g(0, -0.063, 0.018, 0.0056)) - 0.004 * g(0, -0.0565, 0.022, 0.0028);
-  k += 0.011 * F.chin * g(0, -0.098, 0.022, 0.015) - 0.004 * g(0, -0.079, 0.022, 0.006);
+  k += 0.013 * F.chin * g(0, -0.098, 0.024, 0.015) - 0.005 * g(0, -0.079, 0.022, 0.006);
   z += k * Math.min(1, front * 1.6);
   return [x, y, z];
+}
+
+// How much beard grows at face point (x, y), 0 to 1. Beards are built as a shell in body.js.
+export function beardAt(B, x, y) {
+  const ax = Math.abs(x), mouth = Math.max(0, 1 - ((x / 0.03) ** 2 + ((y + 0.058) / 0.0115) ** 2)) ** 0.5;
+  const stache = smooth(0.034, 0.024, ax) * smooth(-0.033, -0.038, y) * smooth(-0.054, -0.047, y);
+  let m = 0;
+  const cheek = -0.046 + Math.max(0, Math.min(1, (ax - 0.03) / 0.05)) * 0.062;        // sideburn down to the mouth corner
+  if (B === 'full' || B === 'big') m = smooth(cheek + 0.005, cheek - 0.007, y) * smooth(0.098, 0.088, ax);
+  if (B === 'goatee') m = smooth(0.036, 0.028, ax) * smooth(-0.052, -0.06, y);
+  if (B === 'chin') m = smooth(0.024, 0.017, ax) * smooth(-0.07, -0.078, y);
+  if (B === 'stache' || B === 'full' || B === 'big' || B === 'goatee') m = Math.max(m, stache);
+  return Math.max(0, m * (1 - smooth(0.2, 0.6, mouth)));
 }
 
 // Texture u for a point on the face at horizontal position x and height y.
@@ -70,8 +86,8 @@ export function paintFace(c, cw, ch, d, crew, mood) {
   for (const s of [-1, 1]) {
     const cock = mood === 'cool' && s > 0 ? 0.0045 : 0, t = 0.0068 * F.brow, [b0, b1] = brow;
     fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : hc);
-    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, 1.4), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
-    c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#fffdf7'; c.fill(); c.clip();
+    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, 1.18), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
+    c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#efe6da'; c.fill(); c.clip(); c.fillStyle = 'rgba(60,30,20,0.28)'; c.fillRect(0, Y(0.0125 + up * 0.5), cw, ch * 0.02);
     const ex = s * 0.0345 + (mood === 'cool' ? 0.0018 : 0), ey = 0.0128, er = (mood === 'shock' ? 0.0062 : 0.0092) * px;
     c.fillStyle = '#3a2013'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * 1.25, er, 0, 0, TAU); c.fill();
     c.fillStyle = '#0c0708'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * 0.7, er * 0.56, 0, 0, TAU); c.fill();
@@ -108,32 +124,81 @@ export function paintFace(c, cw, ch, d, crew, mood) {
 }
 
 // ---------------------------------------------------------------- jersey (top 60%) and shorts (bottom 40%)
+export const TANK = { front: 1.49, back: 1.58 };        // how low the tank's neckline dips, front and back
+export const RIB_V = 0.39;        // texture v of the knit-rib strip (canvas rows 60-62%, which no panel maps to) used by the neck and arm binding
+const bez = (p0, p1, p2, p3, n) => Array.from({ length: n }, (_, i) => { const t = (i + 1) / n, u = 1 - t; return [0, 1].map((k) => u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k]); });
+// Top edge of a tank panel centred on angle o, as [angle, height]: up one armhole, round the neck, down the other.
+export function tankLine(o, neck, n = 9) {
+  const P = (a, y) => [o + a, y];
+  return [P(-1.6, 1.37), ...bez(P(-1.6, 1.37), P(-1.3, 1.4), P(-1.18, 1.5), P(-1.36, 1.625), n), P(-0.92, 1.638),
+    ...bez(P(-0.92, 1.638), P(-0.62, neck), P(0.62, neck), P(0.92, 1.638), n + 4), P(1.36, 1.625), ...bez(P(1.36, 1.625), P(1.18, 1.5), P(1.3, 1.4), P(1.6, 1.37), n)];
+}
+
 export function paintKit(c, cw, ch, d, crew) {
   const split = ch * 0.6, X = (a) => (a / TAU + 0.5) * cw, Y = (y) => (1 - (y - 0.92) / (1.68 - 0.92)) * split, top = d.fit.top;
-  const main = crew.main, trim = crew.trim, dark = tone(main, 0.78);
+  const main = crew.main, trim = crew.trim, dark = tone(main, 0.78), seam = tone(main, 0.58), lite = tone(main, 1.25, 18);
+  const soft = (px) => { c.filter = px ? `blur(${px}px)` : 'none'; };
+  // A row of stitches along a polyline of canvas points, shifted sideways by off pixels (positive = to the right of travel).
+  const stitch = (q, off, color = seam, w = 2.2) => {
+    const p = q.map((pt, i) => { const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)], tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1; return [pt[0] - ty / l * off, pt[1] + tx / l * off]; });
+    c.save(); c.setLineDash([7, 5]); c.lineWidth = w; c.strokeStyle = color; c.lineCap = 'butt'; c.beginPath(); p.forEach((pt, i) => (i ? c.lineTo(...pt) : c.moveTo(...pt))); c.stroke(); c.restore();
+  };
+  const hline = (y, x0 = 0, x1 = cw) => [[x0, y], [x1, y]];
+  // Soft fold: a blurred shadow stroke with a highlight just beside it.
+  const fold = (pts, w, k = 1) => {
+    const path = (dx, dy) => { c.beginPath(); c.moveTo(pts[0][0] + dx, pts[0][1] + dy); if (pts.length === 3) c.quadraticCurveTo(pts[1][0] + dx, pts[1][1] + dy, pts[2][0] + dx, pts[2][1] + dy); else c.lineTo(pts[1][0] + dx, pts[1][1] + dy); };
+    c.lineCap = 'round'; soft(w * 0.45);
+    c.globalAlpha = 0.45 * k; c.strokeStyle = tone(main, 0.5); c.lineWidth = w; path(0, 0); c.stroke();
+    c.globalAlpha = 0.3 * k; c.strokeStyle = lite; c.lineWidth = w * 0.7; path(w * 0.75, -w * 0.2); c.stroke();
+    c.globalAlpha = 1; soft(0);
+  };
+
   c.fillStyle = d.skin; c.fillRect(0, 0, cw, split);
   c.save(); c.beginPath(); c.rect(0, 0, cw, split); c.clip();
+  const panels = [[0, TANK.front], [Math.PI, TANK.back], [-Math.PI, TANK.back]];
   if (top === 'sailor') { c.fillStyle = '#ffffff'; c.fillRect(0, 0, cw, split); c.fillStyle = '#1a2f5a'; for (let y = Y(1.64); y < split; y += 26) c.fillRect(0, y, cw, 12); }
-  if (top === 'tee' || top === 'hoodie') { c.fillStyle = main; c.fillRect(0, Y(1.63), cw, split); c.fillStyle = trim; c.fillRect(0, Y(1.645), cw, 9); }
-  else {
-    // Tank: wrap hem, then scoop out neck and armholes. Drawn once for the front and once for the back seam.
-    const shape = (o, neck) => {
-      c.beginPath(); c.moveTo(X(o - 1.6), split + 9); c.lineTo(X(o - 1.6), Y(1.37));
-      c.bezierCurveTo(X(o - 1.3), Y(1.4), X(o - 1.18), Y(1.5), X(o - 1.36), Y(1.625)); c.lineTo(X(o - 0.92), Y(1.638));
-      c.bezierCurveTo(X(o - 0.62), Y(neck), X(o + 0.62), Y(neck), X(o + 0.92), Y(1.638)); c.lineTo(X(o + 1.36), Y(1.625));
-      c.bezierCurveTo(X(o + 1.18), Y(1.5), X(o + 1.3), Y(1.4), X(o + 1.6), Y(1.37)); c.lineTo(X(o + 1.6), split + 9); c.closePath();
-    };
-    for (const [o, neck] of [[0, 1.49], [Math.PI, 1.58], [-Math.PI, 1.58]]) { shape(o, neck); c.fillStyle = main; c.fill(); c.strokeStyle = trim; c.lineWidth = 15; c.stroke(); }
-    c.fillStyle = main; for (const [o, neck] of [[0, 1.49], [Math.PI, 1.58], [-Math.PI, 1.58]]) { c.save(); shape(o, neck); c.clip(); c.fillRect(X(o - 1.62), Y(1.35), X(o + 1.62) - X(o - 1.62), split); c.restore(); }
+  if (top === 'tee' || top === 'hoodie') {
+    c.fillStyle = main; c.fillRect(0, Y(1.63), cw, split); c.fillStyle = trim; c.fillRect(0, Y(1.645), cw, 9);
+    if (top === 'tee') { stitch(hline(Y(1.645) + 16), 0); stitch(hline(Y(1.645) + 21), 0); }
+  } else {
+    // Tank: wrap hem, then scoop out neck and armholes. Drawn once for the front and twice for the back, across the seam.
+    const shape = (o, neck) => { const L = tankLine(o, neck); c.beginPath(); c.moveTo(X(L[0][0]), split + 9); L.forEach(([a, y]) => c.lineTo(X(a), Y(y))); c.lineTo(X(L[L.length - 1][0]), split + 9); c.closePath(); };
+    for (const [o, neck] of panels) { shape(o, neck); c.fillStyle = main; c.fill(); c.strokeStyle = trim; c.lineWidth = 15; c.lineJoin = 'round'; c.stroke(); }
+    c.fillStyle = main; for (const [o, neck] of panels) { c.save(); shape(o, neck); c.clip(); c.fillRect(X(o - 1.62), Y(1.35), X(o + 1.62) - X(o - 1.62), split); c.restore(); }
+    // Twin-needle stitching just inside the binding.
+    for (const [o, neck] of panels) { c.save(); shape(o, neck); c.clip(); const q = tankLine(o, neck).map(([a, y]) => [X(a), Y(y)]); stitch(q, 13); stitch(q, 18); c.restore(); }
   }
-  // Side panels, fold shadows, hem.
-  if (top !== 'sailor' && !d.street) for (const a of [-Math.PI / 2, Math.PI / 2]) { c.fillStyle = trim; c.beginPath(); c.moveTo(X(a) - 13, Y(1.35)); c.lineTo(X(a) + 13, Y(1.35)); c.lineTo(X(a) + 40, split); c.lineTo(X(a) - 40, split); c.fill(); }
-  c.strokeStyle = dark; c.lineCap = 'round';
-  for (const [a, y1, y2, b] of [[-0.9, 1.33, 1.05, 0.3], [0.95, 1.3, 1.02, -0.35], [2.4, 1.35, 1.05, 0.25], [-2.3, 1.3, 1, -0.3], [0.35, 1.08, 0.96, 0.2], [-0.4, 1.06, 0.95, -0.15]]) { c.lineWidth = 7; c.beginPath(); c.moveTo(X(a), Y(y1)); c.quadraticCurveTo(X(a + b * 0.2), Y((y1 + y2) / 2), X(a + b), Y(y2)); c.stroke(); }
+  // Side panels, soft folds (under the arms, and where the jersey bunches above the waistband), hem.
+  if (top !== 'sailor' && !d.street) for (const a of [-Math.PI / 2, Math.PI / 2]) {
+    c.fillStyle = trim; c.beginPath(); c.moveTo(X(a) - 13, Y(1.35)); c.lineTo(X(a) + 13, Y(1.35)); c.lineTo(X(a) + 40, split); c.lineTo(X(a) - 40, split); c.fill();
+    for (const s of [-1, 1]) stitch([[X(a) + s * 13, Y(1.35)], [X(a) + s * 40, split]], s * 5, tone(main, 0.62), 1.8);
+  }
+  if (top !== 'sailor') {
+    for (const s of [-1, 1]) for (const [da, y2, bend] of [[0.12, 1.18, 0.1], [0.3, 1.24, 0.12], [0.5, 1.3, 0.1]]) for (const side of [-1, 1]) {
+      const a0 = s * Math.PI / 2 + side * 0.06;     // fan out from the armpit, to the front and to the back
+      fold([[X(a0), Y(1.38)], [X(a0 + side * (da * 0.6 + bend)), Y((1.38 + y2) / 2)], [X(a0 + side * da * 1.6), Y(y2)]], 12, 0.9);
+    }
+    c.save(); soft(14); const g = c.createLinearGradient(0, Y(1.1), 0, split); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.7, 'rgba(20,10,30,0.16)'); g.addColorStop(1, 'rgba(20,10,30,0.3)'); c.fillStyle = g; c.fillRect(0, Y(1.1), cw, split - Y(1.1)); c.restore();
+    for (let i = 0; i < 14; i++) { const a = -Math.PI + (i + 0.5) / 14 * TAU + Math.sin(i * 2.3) * 0.12, h = 0.06 + 0.04 * hash(i + 40); fold([[X(a), split - 4], [X(a + 0.04 * Math.sin(i)), Y(0.96 + h * 0.6)], [X(a + 0.07 * Math.sin(i * 1.7)), Y(0.96 + h + 0.04)]], 14, 0.8); }
+  }
   c.fillStyle = trim; c.fillRect(0, split - 20, cw, 9);
-  // Number and wordmark.
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-  const word = (t, a, y, size, wmax) => { c.font = `900 ${size}px "Arial Narrow", "Helvetica Neue", Helvetica, Arial, sans-serif`; c.lineWidth = size * 0.15; c.strokeStyle = trim === '#ffffff' || trim === '#f5f1e6' ? '#0d1226' : trim; c.strokeText(t, X(a), Y(y), wmax); c.fillStyle = crew.text; c.fillText(t, X(a), Y(y), wmax); };
+  // Number and wordmark: tackle twill, with an outline, a stitched edge and a soft drop shadow so they read at a glance.
+  const edge = trim === '#ffffff' || trim === '#f5f1e6' ? '#0d1226' : trim, font = (size) => `900 ${size}px "Arial Narrow", "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  const glyphs = (t, cx, cy, size, wmax, R) => {       // place characters along an arc of radius R (0 = straight), squeezed to fit wmax
+    c.font = font(size); const gap = size > 60 ? size * 0.01 : size * 0.06, ws = [...t].map((g) => c.measureText(g).width + gap), tot = ws.reduce((a, b) => a + b, 0) - gap, k = Math.min(1, wmax / tot);
+    let at = -tot * k / 2; return [...t].map((g, i) => { const w = ws[i] * k, mid = at + (w - gap * k) / 2; at += w; const th = R ? mid / R : 0; return { g, k, x: R ? cx + Math.sin(th) * R : cx + mid, y: R ? cy + R - Math.cos(th) * R : cy, th }; });
+  };
+  const word = (t, a, y, size, wmax, R = 0) => {
+    const list = glyphs(t, X(a), Y(y), size, wmax, R);
+    const each = (fn) => list.forEach((q) => { c.save(); c.translate(q.x, q.y); c.rotate(q.th); c.scale(q.k, 1); fn(q.g); c.restore(); });
+    c.font = font(size); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.miterLimit = 2;
+    const big = size > 60, out = size * (big ? 0.22 : 0.26);
+    c.save(); c.shadowColor = 'rgba(10,6,20,0.3)'; c.shadowBlur = size * 0.025; c.shadowOffsetY = size * 0.025; c.lineWidth = out + (big ? size * 0.05 : 0); c.strokeStyle = edge; each((g) => c.strokeText(g, 0, 0)); c.restore();
+    // Stitches round the outer edge: a dashed stroke a little wider than the outline, mostly painted over by it.
+    if (big) { c.save(); c.setLineDash([size * 0.035, size * 0.025]); c.lineWidth = out + size * 0.05; c.strokeStyle = tone(main, 1.25, 30); each((g) => c.strokeText(g, 0, 0)); c.restore(); }
+    c.lineWidth = out; c.strokeStyle = edge; each((g) => c.strokeText(g, 0, 0));
+    c.fillStyle = crew.text; each((g) => c.fillText(g, 0, 0));
+  };
   const plate = top === 'sailor';
   if (plate) { c.fillStyle = main; for (const a of [0, Math.PI, -Math.PI]) { c.beginPath(); c.roundRect(X(a) - 118, Y(1.49), 236, split, 26); c.fill(); } }
   if (d.street) {
@@ -143,22 +208,42 @@ export function paintKit(c, cw, ch, d, crew) {
     if (art === 0) { c.beginPath(); c.moveTo(X(0) - 70, Y(1.28)); c.lineTo(X(0), Y(1.44)); c.lineTo(X(0) + 70, Y(1.28)); c.fill(); }
     c.restore(); c.save();
   } else {
-  word(crew.name.toUpperCase().replace('THE ', ''), 0, 1.425, 34, 205);
-  for (const a of [0, Math.PI, -Math.PI]) word(String(d.num), a, a ? 1.33 : 1.27, a ? 190 : 150, 210);
-  for (const a of [Math.PI, -Math.PI]) word(d.name.toUpperCase(), a, 1.485, 32, 230);
+    word(crew.name.toUpperCase().replace('THE ', ''), 0, 1.43, 36, 215, 330);
+    for (const a of [0, Math.PI, -Math.PI]) word(String(d.num), a, a ? 1.33 : 1.27, a ? 190 : 150, 210);
+    for (const a of [Math.PI, -Math.PI]) word(d.name.toUpperCase(), a, 1.49, 34, 235, 420);
   }
   c.restore();
 
+  // Knit-rib strip for the binding tubes: alternating light and dark wales.
+  c.fillStyle = trim; c.fillRect(0, split, cw, ch * 0.02); c.fillStyle = tone(trim, 0.7); for (let x = 0; x < cw; x += 4) c.fillRect(x, split, 2, ch * 0.02);
+
   if (d.street) {       // civilians: plain trousers
-    c.fillStyle = d.street.pants; c.fillRect(0, split, cw, ch - split); c.strokeStyle = tone(d.street.pants, 0.72); c.lineWidth = 8;
-    for (const u of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(cw * u, split); c.lineTo(cw * u, ch); c.stroke(); }
+    c.fillStyle = d.street.pants; c.fillRect(0, ch * 0.62, cw, ch * 0.38); c.strokeStyle = tone(d.street.pants, 0.72); c.lineWidth = 8;
+    for (const u of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(cw * u, ch * 0.62); c.lineTo(cw * u, ch); c.stroke(); }
     return;
   }
-  // Shorts. u = 0.25 and 0.75 are the outer seams.
-  c.fillStyle = main; c.fillRect(0, split, cw, ch - split);
-  c.fillStyle = trim;
-  for (const u of [0.25]) { c.beginPath(); c.moveTo(cw * u - 20, split); c.lineTo(cw * u + 20, split); c.lineTo(cw * u + 62, ch); c.lineTo(cw * u - 62, ch); c.fill(); }
-  const hemY = ch - (d.fit.short - 0.5) / (1.02 - 0.5) * 0.38 * ch; c.fillRect(0, hemY - 26, cw, 13);
-  const beltY = ch - (0.99 - 0.5) / 0.52 * 0.38 * ch; c.fillRect(0, beltY, cw, 8);
-  c.strokeStyle = dark; c.lineWidth = 7; for (const u of [0.42, 0.56, 0.08, 0.93]) { c.beginPath(); c.moveTo(cw * u, split + 90); c.quadraticCurveTo(cw * (u + 0.02), ch - 200, cw * (u - 0.015), hemY - 34); c.stroke(); }
+  // Shorts. On the legs u = 0.5 is the front, 0.25 the outer seam, 0.75 the inseam, 0 and 1 the back; on the hips u runs 0 (back) to 0.5 (front).
+  const V = (y) => ch - (y - 0.5) / (1.08 - 0.5) * 0.38 * ch, hemY = V(d.fit.short), U = (u) => cw * u;
+  c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip();
+  c.fillStyle = main; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
+  // Folds first, so stripes and stitching sit on top. Crotch: diagonals from the inseam; knees: soft creases above the hem; long drapes between.
+  for (const [u0, y0, u1, y1] of [[0.74, 0.9, 0.62, 0.8], [0.79, 0.9, 0.68, 0.83], [0.76, 0.89, 0.9, 0.81]]) fold([[U(u0), V(y0)], [U((u0 + u1) / 2 + 0.01), V((y0 + y1) / 2)], [U(u1), V(y1)]], 13);
+  for (const [u, dy, w] of [[0.5, 46, 0.1], [0.46, 72, 0.07], [0.0, 52, 0.08], [1.0, 52, 0.08], [0.03, 84, 0.05], [0.97, 84, 0.05]]) fold([[U(u - w), hemY - dy + 6], [U(u), hemY - dy - 6], [U(u + w), hemY - dy + 4]], 10, 0.9);
+  for (const u of [0.42, 0.56, 0.08, 0.93]) fold([[U(u), V(0.84)], [U(u + 0.02), (V(0.84) + hemY) / 2], [U(u - 0.015), hemY - 40]], 11, 0.75);
+  // Side stripe with piping stitches.
+  c.fillStyle = trim; c.beginPath(); c.moveTo(U(0.25) - 20, ch * 0.62); c.lineTo(U(0.25) + 20, ch * 0.62); c.lineTo(U(0.25) + 62, ch); c.lineTo(U(0.25) - 62, ch); c.fill();
+  for (const s of [-1, 1]) stitch([[U(0.25) + s * 20, V(1.03)], [U(0.25) + s * 62, ch]], -s * 5, seam, 1.8);
+  // Hem: a turned-up double layer with a trim stripe and twin-needle stitching.
+  c.fillStyle = tone(main, 0.9); c.fillRect(0, hemY - 30, cw, 30);
+  c.fillStyle = trim; c.fillRect(0, hemY - 22, cw, 11);
+  stitch(hline(hemY - 30), 0); stitch(hline(hemY - 35), 0);
+  c.fillStyle = tone(main, 0.62); c.fillRect(0, hemY - 3, cw, 3);
+  // Waistband: a darker elastic band with a trim line, stitched below; a drawcord at the front.
+  const beltY = V(1.068); c.fillStyle = dark; c.fillRect(0, beltY, cw, V(1.03) - beltY);
+  c.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = beltY + 4; y < V(1.03); y += 7) c.fillRect(0, y, cw, 2);
+  c.fillStyle = trim; c.fillRect(0, V(1.035), cw, 6);
+  stitch(hline(V(1.03) + 5), 0); stitch(hline(V(1.03) + 10), 0);
+  c.strokeStyle = trim; c.lineWidth = 5; c.lineCap = 'round';
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(U(0.5 + s * 0.012), V(1.048)); c.quadraticCurveTo(U(0.5 + s * 0.02), V(1.02), U(0.5 + s * 0.016), V(0.99)); c.stroke(); c.fillStyle = edge; c.fillRect(U(0.5 + s * 0.016) - 4, V(0.99), 8, 12); }
+  c.restore();
 }

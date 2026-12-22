@@ -1,9 +1,12 @@
 // Brings a character to life: a bone rig posed from game state every frame.
 import * as THREE from 'three';
-import { makeParts, BONES, J } from './body.js';
+import { makeParts, BONES, J, LEG } from './body.js';
 import { IDLES, PARTIES, arms } from './poses.js';
-import { clamp } from './sim.js';
+import { clamp, INTRO, SIZE, TRICK_T } from './sim.js';
+import { BONES as MOVERS, CLIPS, sample, bounce, gait } from './moves.js';
 
+// Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
+const GROUP = { body: 'core', torso: 'core', head: 'head', lSh: 'arms', lEl: 'arms', rSh: 'arms', rEl: 'arms' }, Q = MOVERS.map(() => new THREE.Quaternion()), ID = new THREE.Quaternion(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3();
 const inkMat = new THREE.MeshBasicMaterial({ color: '#120d16', side: THREE.BackSide });
 const JOINTS = ['by', 'lx', 'lz', 'spin', 'flip', 'tx', 'ty', 'hx', 'hy', 'hz', 'lsx', 'lsz', 'ltw', 'lex', 'rsx', 'rsz', 'rtw', 'rex',
   'lhx', 'lhz', 'lkx', 'rhx', 'rhz', 'rkx', 'lwx', 'lwy', 'lwz', 'rwx', 'rwy', 'rwz', 'lc', 'rc', 'li', 'ri'];
@@ -18,7 +21,7 @@ export class Baller {
     bone('body', this.root, 0, J.body, 0); bone('torso', b.body, 0, J.torso - J.body, 0);
     bone('head', b.torso, 0, J.neck - J.torso, 0); bone('hair', b.head, 0, 0.2, -0.08);
     for (const [k, s] of [['l', 1], ['r', -1]]) {
-      const h = 1.12 * (0.86 + def.body.m * 0.14);
+      const h = 1.1 * (0.86 + def.body.m * 0.14);
       bone(k + 'Sh', b.torso, s * (0.2 * def.body.w + 0.012), J.sh - J.torso, -0.006).rotation.order = 'XZY';
       bone(k + 'El', b[k + 'Sh'], 0, -J.elbow, 0); bone(k + 'Wr', b[k + 'El'], 0, -J.wrist, 0.006).rotation.order = 'YXZ';
       bone(k + 'Fi', b[k + 'Wr'], 0, -0.1 * h, 0); bone(k + 'Ix', b[k + 'Wr'], 0, -0.1 * h, 0);
@@ -32,7 +35,9 @@ export class Baller {
       m.frustumCulled = false; m.castShadow = main; m.receiveShadow = false;
       this.root.add(m); m.bind(this.skeleton, new THREE.Matrix4());
     }
-    this.root.scale.setScalar(def.h / 1.98);
+    this.root.scale.setScalar(def.h / 1.98 * (def.street ? 1 : SIZE));
+    this.last = MOVERS.map(() => new THREE.Quaternion()); this.gap = MOVERS.map(() => new THREE.Quaternion());
+    Object.assign(this, { key: '', clip: null, u: 0, ease: 1, easeT: 0.2, hipAt: new THREE.Vector3(), hipGap: new THREE.Vector3(), tilt: { x: 0, z: 0, vx: 0, vz: 0 }, dip: 0, dipV: 0, side: 0, look: 0, ballUp: 1 });
     this.sway = { x: 0, z: 0 }; this.grip = new THREE.Vector3();
     this.setMood('cool');
   }
@@ -40,55 +45,31 @@ export class Baller {
   setMood(m) { if (this.mood !== m) { this.mood = m; this.parts.mats[2].map = this.parts.moods[m]; } }
   react(mood, secs) { this.moodT = secs; this.setMood(mood); }
 
+  // Hand-posed layer: attitude, celebrations and the moves nobody has recorded. The recordings carry everything else.
   target(p, g, time) {
-    const speed = Math.hypot(p.vx, p.vz), a = clamp(speed / 7, 0, 1), s = Math.sin(this.phase), c = Math.cos(this.phase), W = this.def.swag;
-    const has = g.ball.holder === p, T = {}, t = time + this.def.num * 1.7, breathe = Math.sin(t * 2.4) * 0.012;
+    const W = this.def.swag, T = {}, t = time + this.def.num * 1.7, u = p.t, has = g.ball.holder === p, speed = Math.hypot(p.vx, p.vz);
     for (const j of JOINTS) T[j] = 0;
-    // Base layer: a loose stance blended into a run. Swag scales the bounce, the lean and the arm swing.
-    const A = a * W.arms, drive = 0.95 + 0.1 * W.bounce;
-    Object.assign(T, {
-      by: -0.045 + breathe - 0.03 * a + Math.abs(c) * 0.075 * a * W.bounce, lx: W.lean + 0.06 + 0.24 * a, lz: s * 0.05 * a * W.bounce, tx: 0.03, ty: -s * 0.3 * A, hx: -W.lean * 0.6 - 0.16 * a, hy: s * 0.2 * A,
-      lhx: -0.24 - s * 1.05 * a * drive, lkx: 0.34 + a * (0.3 + 1.2 * Math.max(0, c)), lhz: 0.1 * (1 - a * 0.7), rhx: -0.24 + s * 1.05 * a * drive, rkx: 0.34 + a * (0.3 + 1.2 * Math.max(0, -c)), rhz: -0.1 * (1 - a * 0.7),
-      lsx: -0.1 + s * 1.05 * A, lsz: 0.2, ltw: -0.25, lex: -0.35 - a * 1.15 - s * 0.25 * a, rsx: -0.1 - s * 1.05 * A, rsz: -0.2, rtw: 0.25, rex: -0.35 - a * 1.15 + s * 0.25 * a, lc: 0.45, rc: 0.45,
-    });
-    const u = p.t, still = 1 - clamp(speed / 1.5, 0, 1);
+    Object.assign(T, { by: -0.045, lx: W.lean, lhx: -0.24, rhx: -0.24, lkx: 0.34, rkx: 0.34, lhz: 0.1, rhz: -0.1, lsx: -0.1, rsx: -0.1, lsz: 0.2, rsz: -0.2, lex: -0.35, rex: -0.35, lc: 0.4, rc: 0.4 });
     if (g.lineup || (g.phase === 'tip' && !(Math.abs(p.x) < 2))) Object.assign(T, IDLES[W.idle](t));
-    else if (!has && g.phase === 'play' && g.offense !== p.team && p.state === 'run') {
-      Object.assign(T, { by: T.by - 0.13, lx: 0.34, hx: -0.3, lhz: 0.32, rhz: -0.32, lkx: T.lkx + 0.34, rkx: T.rkx + 0.34, lhx: T.lhx - 0.18, rhx: T.rhx - 0.18, lc: 0.12, rc: 0.12, li: 0.05, ri: 0.05,
-        ...arms([-0.75 + Math.sin(t * 5) * 0.12, 0.95, 0, -0.6], [-0.75 - Math.sin(t * 5) * 0.12, 0.95, 0, -0.6]), lwx: -0.5, rwx: -0.5 });
-    }
     switch (p.state) {
       case 'run':
-        if (has) {
-          const d = this.dribble(time, speed);
-          Object.assign(T, { by: T.by - 0.1, lx: T.lx + 0.1, hx: -0.28, rsx: -0.5 - d * 0.3, rsz: -0.26, rtw: 0, rex: -0.75 - d * 0.42, rwy: 1.4, rwx: -0.35 + d * 0.5, rc: 0.1, ri: 0.1, lsx: -0.55, lsz: 0.6, ltw: -0.5, lex: -1.25, lhz: 0.2, rhz: -0.2 });
-          if (still > 0.5) { T.lhx -= 0.25; T.rhx += 0.12; T.hy = Math.sin(t * 1.6) * 0.3; }      // sizing you up
-        } else if (g.phase === 'scored' || g.phase === 'over') {
-          if (g.scorer === p || (g.phase === 'over' && g.winner === p.team)) Object.assign(T, a > 0.5 ? { ...arms([T.lsx, 0.2, 0.25, T.lex], PARTIES[W.party](t, g.phaseT).rsx < -1.4 ? [-2.7, 0.2, 0, -0.3] : [T.rsx, 0.2, 0.25, T.rex]), rc: 1, ri: 0 } : { ...PARTIES[W.party](t, g.phase === 'over' ? g.phaseT % 2 : g.phaseT) });
+        if (this.inb) Object.assign(T, { ...arms([-1.05, 0.32, 0.55, -1.25]), lwy: -0.5, rwy: 0.5, lc: 0.25, rc: 0.25 });      // two hands on it, looking for a cutter
+        else if (has) { const d = this.ballUp; Object.assign(T, { rwy: 1.4, rwx: -0.35 + d * 0.5, rc: 0.1, ri: 0.1 }); }
+        else if (g.phase === 'scored' || g.phase === 'over') {
+          const won = g.phase === 'over' ? g.winner === p.team : g.scorer?.team === p.team;
+          if (g.scorer === p || (g.phase === 'over' && won)) Object.assign(T, speed > 3.5 ? { ...arms([-0.5, 0.2, 0.25, -1], PARTIES[W.party](t, g.phaseT).rsx < -1.4 ? [-2.7, 0.2, 0, -0.3] : [-0.6, 0.2, 0.25, -1]), rc: 1, ri: 0 } : PARTIES[W.party](t, g.phase === 'over' ? g.phaseT % 2 : g.phaseT));
           else if (g.phase === 'over') Object.assign(T, { ...arms([-2.5, 0.75, 0.6, -2.1]), hx: 0.3, lx: 0.1 });     // hands on head
-          else if (g.scorer?.team === p.team) Object.assign(T, { rsx: -2.5 + Math.sin(t * 9) * 0.3, rsz: -0.25, rex: -0.5, rc: 1 });
-        }
+          else if (won) Object.assign(T, { ...arms([-0.4, 0.2, 0.2, -0.9], [-2.5 + Math.sin(t * 9) * 0.3, 0.25, 0, -0.5]), rc: 1 });
+        } else if (g.phase === 'play' && g.offense !== p.team) Object.assign(T, { lc: 0.05, rc: 0.05, li: 0.05, ri: 0.05, lwx: -0.5, rwx: -0.5 });
         break;
-      case 'shoot': {
-        const up = clamp(u / 0.2, 0, 1), gone = !has;
-        Object.assign(T, { lx: -0.06, ty: 0.12, by: 0, lhx: -0.12, rhx: -0.3, lkx: 0.25, rkx: 0.55, hx: -0.22, rsx: -1.3 - 1.25 * up, rsz: 0.02, rtw: 0, rex: gone ? -0.12 : -1.5 + up * 0.35, rwx: gone ? 1.2 : -0.95, rwy: 1.4, rc: 0.1, ri: 0.1,
-          lsx: -1.3 - 0.95 * up, lsz: 0.16, ltw: -0.35, lex: gone ? -0.8 : -1.3, lc: 0.05, li: 0.05 });
-        break;
-      }
-      case 'jump': Object.assign(T, { by: 0.02, lx: -0.03, hx: -0.3, ...arms([-2.95, 0.14, 0, -0.1], [-3.05, 0.1, 0, -0.05]), lc: 0, rc: 0, lhx: 0.12, rhx: -0.5, lkx: 0.75, rkx: 1.0, ty: 0.1 }); break;
+      case 'shoot': Object.assign(T, { rwx: has ? -0.95 : 1.2, rwy: 1.4, rc: 0.1, ri: 0.1, lc: 0.05, li: 0.05 }); break;
+      case 'trick': Object.assign(T, { rwy: 1.4, lwy: -1.4, lc: 0.1, rc: 0.1 }); break;
+      case 'jump': Object.assign(T, { hx: -0.3, ...arms([-2.95, 0.14, 0, -0.1], [-3.05, 0.1, 0, -0.05]), lc: 0, rc: 0 }); break;
       case 'steal': {
         const f = Math.sin(clamp(u / 0.42, 0, 1) * Math.PI);
         Object.assign(T, p.shove
           ? { lx: 0.2 + 0.25 * f, ...arms([-1.5, 0.08, 0, -1.4 + 1.4 * f]), lwx: -1.1, rwx: -1.1, lc: 0, rc: 0, lhx: -0.8, rhx: 0.5, lkx: 0.8 }
           : { lx: 0.35 + 0.35 * f, ty: 0.65 * f, rsx: -1.4, rsz: 0.2, rex: -0.12, rc: 0, lsx: 0.35, lsz: 0.7, lhx: 0.55, rhx: -1.05, rkx: 1.0, lkx: 0.4, by: -0.2, hx: -0.4 });
-        break;
-      }
-      case 'trick': {
-        const k = clamp(u / 0.42, 0, 1), w = Math.sin(k * Math.PI), z = Math.sin(k * Math.PI * 2);
-        Object.assign(T, { by: -0.25 * w, lhz: 0.42, rhz: -0.42, lhx: -0.6, rhx: -0.6, lkx: 1.0, rkx: 1.0, lx: 0.34, rsx: -0.7, rex: -0.6, lsx: -0.7, lex: -0.6, rwy: 1.4, lwy: -1.4, lc: 0.1, rc: 0.1, hx: -0.35 });
-        if (p.kind === 1) T.spin = k * Math.PI * 2;
-        else if (p.kind === 2) Object.assign(T, { rsx: 0.8 * w, lsx: 0.8 * w, ty: 0.8 * w });
-        else Object.assign(T, { lz: z * 0.42, ty: z * 0.9, hy: -z * 0.7, lhx: -0.5 - z * 0.5, rhx: -0.5 + z * 0.5 });
         break;
       }
       case 'stumble': {
@@ -109,7 +90,13 @@ export class Baller {
         if (p.kind === 2) Object.assign(T, { lhx: -0.8, rhx: 0.75, lkx: 0.5, rkx: 0.9, rsx: -3.7 + k * 0.5, lx: 0.2 });      // full gallop
         if (p.kind === 3) T.spin = k * Math.PI * 2;
         if (p.kind === 4) T.flip = -k * Math.PI * 2;
+        if (!p.slammed) {              // gather, stretch, then whip the arm through
+          const load = Math.sin(clamp(k / 0.55, 0, 1) * Math.PI / 2), hang = Math.sin(k * Math.PI);
+          T.rsx += (1 - load) * 1.9 - hang * 0.25; T.rex -= (1 - load) * 1.1 + hang * 0.35; T.lx += 0.22 - k * 0.42; T.ty += (k - 0.5) * 0.7 * (p.kind === 1 ? 0.3 : 1);
+          T.lhx -= hang * 0.35; T.lkx += hang * 0.35; T.rhx += (k - 0.4) * 0.5; T.rkx += hang * 0.3; T.lsx -= hang * 0.5; T.lsz += hang * 0.35; if (p.kind === 1) T.lsx = T.rsx;
+        }
         if (k > 0.86 || p.slammed) Object.assign(T, { rsx: -2.7, rex: -0.05, rwx: 0.9, lx: 0.2 });
+        if (p.slammed) { const s = Math.sin((u - p.hangT) * 11) * 0.4; T.lhx = -0.5 + s; T.rhx = -0.3 + s; T.lkx = 0.9 - s; T.rkx = 1 - s * 0.6; T.lx = -0.1 - s * 0.3; }      // swing on the rim
         if (p.slammed) Object.assign(T, { ...arms([-2.8, 0.1, 0, -0.08]), lc: 1, rc: 1, li: 1, ri: 1, lhx: -0.9, rhx: -0.55, lkx: 1.3, rkx: 1.2, by: Math.sin(time * 13) * 0.04, spin: 0, flip: 0, ty: 0 });
         break;
       }
@@ -117,7 +104,66 @@ export class Baller {
     return T;
   }
 
-  dribble(time, speed) { return Math.abs(Math.sin(time * (6.6 + speed * 0.45))); }
+  // Pick the recording for this moment and move its playhead. Returns how much of each body part it drives.
+  choose(p, g, dt) {
+    const has = g.ball.holder === p, sp = Math.hypot(p.vx, p.vz), full = { core: 1, legs: 1, arms: 1, head: has ? 0.3 : 0.7 }, still = sp < 0.6;
+    const play = (name, u) => { this.name = name; this.u = clamp(u, 0, 1); };
+    if (p.state === 'shoot') { play('shoot', (0.1 + p.t * 1.02) / CLIPS.shoot.t); return full; }
+    if (p.state === 'trick') {
+      if (this.trick !== p.trickN) { this.trick = p.trickN; const c = Math.cos(p.face), s = Math.sin(p.face), left = p.vx * c - p.vz * s > 0; this.move = p.kind === 1 ? (left ? 'spinL' : 'spinR') : p.kind === 3 ? 'fake' : left ? 'crossL' : 'crossR'; }
+      play(this.move, p.t / TRICK_T); return full;
+    }
+    if (p.state === 'jump') { play('hop', (0.3 + p.t * 0.62) / CLIPS.hop.t); return { core: 0.8, legs: 1, arms: 0, head: 0.3 }; }
+    if (p.state === 'dunk') {
+      const k = clamp((p.t - p.wait) / p.T, 0, 1); play('layup', (0.2 + k * 0.5) / CLIPS.layup.t);
+      return p.slammed || p.kind > 1 ? null : { core: 1 - k * 0.6, legs: 1 - k * 0.35, arms: 0.45 * (1 - k), head: 0 };
+    }
+    if (p.state === 'down' || p.state === 'stumble') return null;
+    if (this.inb) { const name = gait(p, false, false, this.name), c = CLIPS[name]; if (name !== this.name) this.u = 0; this.name = name; this.u = (this.u + dt / c.t) % 1; return { core: 0.6, legs: 1, arms: 0, head: 0.3 }; }
+    const set = g.phase === 'tip' && g.phaseT > INTRO, guarding = set || !has && g.phase === 'play' && g.offense !== p.team, name = gait(p, has, guarding || p.state === 'steal', this.name), c = CLIPS[name];
+    const moving = c.v > 0.8, from = CLIPS[this.name];
+    if (name !== this.name && !(moving && from?.loop && from.v > 0.8)) this.u = Math.random() * 0.2;      // otherwise keep the stride
+    this.name = name;
+    this.u = (((this.u + (name === 'back' ? -1 : 1) * dt / c.t * (moving ? clamp(sp / c.v, 0.75, 1.85) : 1)) % 1) + 1) % 1;
+    if (g.lineup || g.podium && !still || (g.phase === 'tip' && !set)) return { core: 0.4, legs: 0.35, arms: 0, head: 0.4 };
+    if (p.state === 'steal') return { core: 0.35, legs: 0.6, arms: 0, head: 0 };
+    if (!has && (g.phase === 'over' || (g.phase === 'scored' && g.scorer?.team === p.team))) return { core: still ? 0.15 : 0.8, legs: still ? 0 : 1, arms: 0, head: 0 };
+    return full;
+  }
+
+  // Lay the recording over the hand-made pose, then carry over whatever motion was already there.
+  blend(p, g, dt) {
+    const w = this.choose(p, g, dt), b = this.b, c = CLIPS[this.name], key = p.state + (w ? this.name : '') + (p.slammed ? 1 : 0) + (g.phase === 'scored' && g.scorer?.team === p.team ? 's' : '') + (p.state === 'trick' ? p.trickN : '');
+    const hip = P3.set(0, b.body.position.y - J.body, 0);
+    if (w) { const m = sample(c, this.u, Q).multiplyScalar(LEG / 0.85); hip.set(m.x * w.legs, hip.y + (m.y - hip.y) * w.legs, m.z * w.legs); MOVERS.forEach((n, i) => b[n].quaternion.slerp(Q[i], w[GROUP[n] || 'legs'])); }
+    if (key !== this.key) {                    // new move: remember how far we are from it, and let that fade
+      this.easeT = { shoot: 0.14, trick: 0.12, dunk: 0.16, steal: 0.1, jump: 0.12, down: 0.1, stumble: 0.12 }[p.state] || (this.key ? 0.24 : 0.001); this.ease = 0; this.key = key;
+      MOVERS.forEach((n, i) => this.gap[i].copy(this.last[i]).multiply(QT.copy(b[n].quaternion).invert())); this.hipGap.copy(this.hipAt).sub(hip);
+    }
+    this.ease = Math.min(1, this.ease + dt / this.easeT);
+    const left = (1 - this.ease) ** 2 * (1 + 2 * this.ease);
+    MOVERS.forEach((n, i) => { const q = b[n].quaternion; if (left > 0) q.premultiply(QT.copy(ID).slerp(this.gap[i], left)); this.last[i].copy(q); });
+    hip.addScaledVector(this.hipGap, left); this.hipAt.copy(hip);
+
+    // Knees soak up landings and hard stops.
+    this.dipV += (-this.dip * 240 - this.dipV * 19) * dt; this.dip = clamp(this.dip + this.dipV * dt, -0.05, 0.26);
+    if (this.dip > 0.004 && w && p.y <= 0) { const a = Math.acos(1 - this.dip / LEG); for (const q of ['l', 'r']) { b[q + 'Hip'].rotateX(-a); b[q + 'Kn'].rotateX(2 * a); b[q + 'An'].rotateX(-a); } hip.y -= this.dip; }
+    b.body.position.set(hip.x, J.body + hip.y, hip.z);
+
+    // Eyes on the ball.
+    const o = g.ball.holder === p ? { x: Math.sign(p.team ? -1 : 1) * 11.7, z: 0 } : g.ball, a = Math.atan2(o.x - p.x, o.z - p.z) - p.face, want = g.lineup || g.podium || !w || p.state === 'trick' ? 0 : clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1, 1) * 0.55;
+    this.look += (want - this.look) * (1 - Math.exp(-dt * 9)); b.head.quaternion.premultiply(QT.setFromAxisAngle(UP, this.look));
+    this.ballUp = w && c.hits ? bounce(c, this.u) : 1;
+  }
+
+  // Weight: the whole body tips into a sprint and against a hard stop, on a spring so it overshoots a little.
+  lean(p, dt) {
+    const s = Math.sin(p.face), c = Math.cos(p.face), ax = clamp((p.vx - (this.pvx ?? 0)) / Math.max(dt, 0.004), -40, 40), az = clamp((p.vz - (this.pvz ?? 0)) / Math.max(dt, 0.004), -40, 40), on = p.y <= 0 && p.state !== 'dunk' ? 1 : 0, l = this.tilt;
+    if (dt > 0) { this.pvx = p.vx; this.pvz = p.vz; }
+    const f = (ax * s + az * c) * 0.011 * on, r = -(ax * c - az * s) * 0.011 * on;
+    l.vx += ((f - l.x) * 130 - l.vx * 15) * dt; l.vz += ((r - l.z) * 130 - l.vz * 15) * dt; l.x = clamp(l.x + l.vx * dt, -0.32, 0.32); l.z = clamp(l.z + l.vz * dt, -0.32, 0.32);
+    this.root.rotation.set(l.x, p.face, l.z, 'YXZ');
+  }
 
   // Faces follow the game unless something just happened to them.
   think(p, g, dt) {
@@ -133,10 +179,12 @@ export class Baller {
   update(p, g, dt, time, alpha) {
     const speed = Math.hypot(p.vx, p.vz);
     this.phase += dt * (3 + speed * 1.7);
+    this.inb = g.phase === 'inbound' && g.ball.holder === p;
     this.think(p, g, dt);
-    this.apply(this.target(p, g, time), dt);
+    this.apply(this.target(p, g, time), dt); this.blend(p, g, dt); this.lean(p, dt);
+    if (p.y <= 0 && this.wasUp > 0.15) this.dipV = 1.9 + this.wasUp * 0.7;
+    this.wasUp = p.y > 0 ? Math.max(this.wasUp || 0, p.y) : 0;
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);
-    this.root.rotation.y = p.face;
     // Loose hair trails behind the movement.
     const f = p.vx * Math.sin(p.face) + p.vz * Math.cos(p.face), r = p.vx * Math.cos(p.face) - p.vz * Math.sin(p.face), k = 1 - Math.exp(-dt * 7);
     this.sway.x += (clamp(f * 0.085 - p.vy * 0.09, -0.8, 1) + Math.sin(this.phase * 2) * 0.05 - this.sway.x) * k; this.sway.z += (clamp(-r * 0.07, -0.5, 0.5) - this.sway.z) * k;
@@ -146,28 +194,32 @@ export class Baller {
   apply(T, dt) {
     const k = 1 - Math.exp(-dt * 19), P = this.pose, b = this.b;
     for (const j of JOINTS) P[j] = j === 'spin' || j === 'flip' ? T[j] : P[j] + (T[j] - P[j]) * k;
-    b.body.position.y = J.body + P.by;
+    b.body.position.set(0, J.body + P.by, 0);
     b.body.rotation.set(P.lx * 0.45 + P.flip, P.spin, P.lz, 'YXZ');
     b.torso.rotation.set(P.tx + P.lx * 0.55, P.ty, 0);
     b.head.rotation.set(P.hx, P.hy - P.ty * 0.7, P.hz);
     for (const [q, s] of [['l', 1], ['r', -1]]) {
-      b[q + 'Sh'].rotation.set(P[q + 'sx'], P[q + 'tw'], P[q + 'sz']); b[q + 'El'].rotation.x = P[q + 'ex'];
+      b[q + 'Sh'].rotation.set(P[q + 'sx'], P[q + 'tw'], P[q + 'sz']); b[q + 'El'].rotation.set(P[q + 'ex'], 0, 0);
       b[q + 'Wr'].rotation.set(P[q + 'wx'], P[q + 'wy'], P[q + 'wz']);
       const curl = P[q + 'c'], point = Math.min(curl, P[q + 'i'] || (T[q + 'i'] === undefined ? curl : 0));
       b[q + 'Fi'].rotation.z = -s * curl * 1.7; b[q + 'Ix'].rotation.z = -s * point * 1.7;
-      b[q + 'Hip'].rotation.set(P[q + 'hx'], 0, P[q + 'hz']); b[q + 'Kn'].rotation.x = P[q + 'kx'];
+      b[q + 'Hip'].rotation.set(P[q + 'hx'], 0, P[q + 'hz']); b[q + 'Kn'].rotation.set(P[q + 'kx'], 0, 0);
       b[q + 'An'].rotation.set(clamp(-(P[q + 'hx'] + P[q + 'kx'] + P.lx * 0.45) * 0.8, -0.55, 0.6), 0, -P[q + 'hz']);
     }
   }
 
   // Where the held ball should be drawn, in world space. Returns the dribble height, 0 at the floor.
-  ballAt(p, time, out) {
+  ballAt(p, dt, out) {
     this.root.updateMatrixWorld(true);
-    out.set(0, -0.12, 0); this.b.rWr.localToWorld(out);
+    // A crossover changes hands on the bounce, and the ball comes home during the next dribble.
+    const swap = p.state === 'trick' && this.u > CLIPS[this.name].hits[0] && !this.name.startsWith('spin') ? 1 : 0;
+    this.side += (swap - this.side) * (1 - Math.exp(-dt * (swap ? 22 : 9)));
+    this.b.rWr.localToWorld(out.set(0, -0.12, 0)); if (this.side > 0.01) out.lerp(this.b.lWr.localToWorld(P3.set(0, -0.12, 0)), this.side);
     const fx = Math.sin(p.face), fz = Math.cos(p.face);
+    if (this.inb) { out.lerp(this.b.lWr.localToWorld(P3.set(0, -0.12, 0)), 0.5); out.x += fx * 0.12; out.z += fz * 0.12; return 1; }
     if (p.state === 'run' || p.state === 'trick') {
-      const d = this.dribble(time, Math.hypot(p.vx, p.vz));
-      out.x += fx * 0.06; out.z += fz * 0.06;
+      const d = this.ballUp;
+      out.x += fx * 0.08; out.z += fz * 0.08;
       out.y = 0.155 + Math.max(0.2, out.y - 0.32) * d;
       return d;
     }

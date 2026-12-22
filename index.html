@@ -49,7 +49,7 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 .stop b { font-size: 16px; line-height: 1.1; } .stop:hover > i { transform: scale(1.15); } .stop[aria-pressed=true] { color: #fff; } .stop[aria-pressed=true] > i { background: #e3262e; border-color: var(--go); transform: scale(1.45); }
 .stop .rt { display: flex; gap: 2px; justify-content: center; font-size: 12px; }
 #line.sel #stops { outline: 3px solid var(--go); outline-offset: 2px; }
-#keys { grid-column: 1 / -1; font-size: 14px; color: var(--dim); display: flex; gap: 2px 26px; flex-wrap: wrap; align-self: end; } #keys div { display: flex; flex-wrap: wrap; gap: 2px 16px; } #keys span { white-space: nowrap; } #keys b { color: var(--go); } kbd { font: 700 13px var(--sign); color: #111; background: #fff; border-radius: 3px; padding: 1px 6px; margin-right: 6px; }
+#keys { grid-column: 1 / -1; font-size: 14px; color: var(--dim); display: flex; gap: 2px 26px; flex-wrap: wrap; align-self: end; } #keys div { display: flex; flex-wrap: wrap; gap: 2px 16px; } #keys span { white-space: nowrap; } #keys b { color: var(--go); } #keys span { display: inline-flex; align-items: center; gap: 6px; }
 .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .modes button { height: 34px; color: var(--dim); font-weight: 700; font-size: 14px; background: #23232f; } .modes button[aria-pressed=true] { background: #fff; color: #111; } .modes.sel { outline: 3px solid var(--go); outline-offset: 2px; }
 #go { width: 100%; height: 62px; margin-top: 6px; background: var(--go); color: #111; font: 400 32px/1 var(--big); padding-top: 4px; clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); } #go:hover, #go.sel { background: #fff; }
 
@@ -78,14 +78,25 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 .over { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; padding: clamp(16px, 5vw, 70px); gap: 12px; }
 .over h2 { --d: #e3262e; font-size: clamp(40px, 7vw, 104px); color: var(--go); transform: rotate(-4deg); transform-origin: left; padding: .1em; }
 .over .acts { display: flex; flex-wrap: wrap; gap: 8px; } .over .acts button { min-height: 50px; padding: 0 20px; border-radius: 5px; font: 400 20px/1 var(--big); padding-top: 4px; background: var(--plate); } .over .acts button:first-child { background: var(--go); color: #111; } .over .acts button:hover { box-shadow: 0 0 0 3px #fff; }
-#pause { background: rgba(10, 10, 14, .55); }
+#pause, #how { background: rgba(10, 10, 14, .72); overflow: auto; } #how { z-index: 2; background: rgba(10, 10, 14, .93); } #pause h2, #how h2 { font-size: clamp(34px, 6vh, 72px); }
+/* Controls */
+.pb { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; border-radius: 1em; background: var(--b, #3a3a4a); color: #0d0d14; font: 800 1em/1 var(--sign); font-style: normal; border: 2px solid #fff; } .pb.wide { color: #fff; padding: 0 .5em; border-radius: .5em; }
+kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75em; font: 800 1em/1 var(--sign); color: #111; background: #fff; border-radius: 5px; padding: 0 .5em; border-bottom: 4px solid #a9a9b8; }
+.guide { width: min(1240px, 100%); font-size: 17px; } .guide h3 { font: 400 20px/1 var(--big); color: var(--go); padding: 6px 0 8px; } .guide .cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px 36px; } .guide p { color: var(--dim); padding-top: 10px; }
+.guide svg { width: 100%; max-height: 40vh; display: block; } .guide .wire { fill: none; stroke: #fff; stroke-width: 2.5; } .guide text { font-family: var(--sign); font-weight: 800; } .guide .k { font-size: 20px; fill: #0d0d14; text-anchor: middle; } .guide .t { font-size: 17px; fill: #fff; text-anchor: middle; } .guide .on { font-size: 21px; fill: #fff; } .guide .off { font-size: 15px; font-weight: 600; fill: #c3c2d0; }
+.ctl { border-collapse: collapse; width: 100%; } .ctl th { text-align: left; color: var(--dim); font-size: 14px; padding-bottom: 4px; } .ctl td { padding: 5px 14px 5px 0; border-top: 1px solid #33333f; font-weight: 600; }
+.combo { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-top: 10px; font-size: 15px; font-weight: 600; } .combo span { display: inline-flex; align-items: center; gap: 6px; } .combo em { font-style: normal; color: var(--dim); }
+@media (max-width: 900px) { .guide .cols { grid-template-columns: minmax(0, 1fr); } }
+#strip { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 17px 20px 11px; font-size: 19px; font-weight: 700; display: grid; gap: 8px; opacity: 0; transition: opacity .3s; } #strip.on { opacity: 1; } #strip div { display: flex; gap: 22px; justify-content: center; } #strip span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; } #strip b { color: var(--go); }
+@media (max-width: 1100px) { #strip { font-size: 14px; } #strip div { gap: 10px; } }
+#count { --d: #e3262e; position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(120px, 34vh, 380px); color: var(--go); opacity: 0; } #count.on { animation: count .78s both; } @keyframes count { 0% { opacity: 0; transform: scale(2.6) rotate(-9deg); } 18% { opacity: 1; transform: scale(.92) rotate(-4deg); } 28% { transform: scale(1) rotate(-4deg); } 78% { opacity: 1; transform: scale(1.02) rotate(-4deg); } 100% { opacity: 0; transform: scale(.8) rotate(-4deg); } }
 #box { font-size: 16px; } #box td + td, #box th + th { text-align: right; padding-left: 20px; font-variant-numeric: tabular-nums; } #box th { color: var(--dim); font-size: 14px; } #box td:first-child { display: flex; gap: 8px; align-items: center; } #box .bullet { font-size: 13px; }
-#mute { position: fixed; right: 12px; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
+#howto { right: 124px; } #mute { right: 12px; } #mute, #howto { position: fixed; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
 #load { position: fixed; inset: 0; display: grid; place-content: center; background: #111214; font-size: 22px; font-weight: 700; padding: 20px; text-align: center; }
 @media (max-width: 900px) { #cards, #keys { display: none; } .pickrow[data-row=crew], .pickrow[data-row=rival] { width: auto; left: 10px; right: 10px; text-align: left; } .pickrow[data-row=rival] { top: 45vh; } [data-row=rival] .who { justify-content: flex-start; } #base { grid-template-columns: minmax(0, 1fr); height: auto; gap: 10px; } .side .nm { font-size: 14px; } }
 @media (max-width: 640px) { .stop b { font-size: 12px; } .stop .rt { display: none; } .side .nm { display: none; } .side, .side.b { grid-template-columns: 1fr; } }
 @media (max-height: 800px) and (min-width: 901px) { .card em { display: none; } #cards { bottom: 170px; } #menu h1 { font-size: 9vh; } .pickrow[data-row=crew] { top: 18.5vh; } .pickrow[data-row=rival] { top: 23vh; } .who strong { font-size: 5vh; }  }
-@media (prefers-reduced-motion: reduce) { #call.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full, #burst.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #call.on, #count.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full, #burst.on { animation: none; } }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -110,21 +121,29 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
     <div class="side a"></div><div id="to">First<br>to 21</div><div class="side b"></div>
   </div>
   <div id="call" class="block" role="status"></div>
+  <div id="count" class="block" role="status"></div>
+  <div id="strip" class="plate"></div>
   <div id="sub" class="plate"></div>
   <div id="tags"></div>
   <div id="say"></div>
 </div>
 
+<section id="how" class="over" hidden>
+  <h2 class="block">Controls</h2>
+  <div class="plate guide"></div>
+  <div class="acts"><button data-act="back">Got it</button></div>
+</section>
 <section id="pause" class="over" hidden>
   <h2 class="block">Hold up</h2>
   <div class="acts"><button data-act="resume">Keep playing</button><button data-act="rematch">Start over</button><button data-act="menu">Change court</button></div>
-  <div class="plate" id="phelp"></div>
+  <div class="plate guide"></div>
 </section>
 <section id="end" class="over" hidden>
   <h2 class="block"></h2>
   <div class="plate"><table id="box"></table></div>
   <div class="acts"><button data-act="rematch">Run it back</button><button data-act="menu">Change court</button></div>
 </section>
+<button id="howto" data-act="how">Controls</button>
 <button id="mute" aria-pressed="false">Sound on</button>
 <div id="load">Lacing up…</div>
 <script type="module" src="src/main.js"></script>

@@ -6,7 +6,8 @@ import { rimLight } from './body.js';
 import { Post } from './post.js';
 import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
-import { HOOP_X, RIM_Y, clamp } from './sim.js';
+import { cheer } from './crowd.js';
+import { HOOP_X, INTRO, RIM_Y, SIZE, clamp } from './sim.js';
 
 const V = new THREE.Vector3();
 const MARK = ['#ffe23d', '#3df0ff'];
@@ -19,7 +20,7 @@ export class Stage {
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;
     this.post = new Post(this.renderer); this.mirror = new Mirror(this.renderer);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 500);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.3, 500);
     this.camPos = new THREE.Vector3(0, 9, 22); this.camLook = new THREE.Vector3(0, 2, 0);
     this.sun = new THREE.DirectionalLight('#fff', 2);
     this.sun.castShadow = true;
@@ -49,7 +50,7 @@ export class Stage {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = clamp(42 * Math.sqrt(1.78 / Math.max(w / h, 0.6)), 38, 62);   // widen on narrow windows
+    this.camera.fov = clamp(38 * Math.sqrt(1.78 / Math.max(w / h, 0.6)), 34, 58) * (this.zoom ?? 1);   // widen on narrow windows
     this.camera.updateProjectionMatrix();
     const { width, height } = this.renderer.domElement; this.post.size(width, height); this.mirror.size(width, height); rimLight.rimPx.value = Math.max(0.8, height / 900);
   }
@@ -105,7 +106,7 @@ export class Stage {
       for (const x of [0, 128, 256]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 128); c.stroke(); }
       for (const x of [64, 192]) { c.beginPath(); c.ellipse(x, 64, 34, 58, 0, 0, 7); c.stroke(); }
     });
-    this.ball = inked(new THREE.SphereGeometry(0.155, 20, 16), toon('#ffffff', { map }), 0.014);
+    this.ball = inked(new THREE.SphereGeometry(0.17, 20, 16), toon('#ffffff', { map }), 0.014);
     this.scene.add(this.ball);
   }
 
@@ -162,6 +163,12 @@ export class Stage {
     else if (e.type === 'ankles') { feel(p, 'cool'); feel(e.victim, 'shock'); this.hype = Math.max(this.hype, 0.7); this.puff(e.victim.x, 0.1, e.victim.z, 16, dust); }
     else if (e.type === 'shove') { this.shake = 0.15; this.puff(e.victim.x, 0.8, e.victim.z, 14, dust); }
     else if (e.type === 'steal') { feel(p, 'hype'); if (e.victim) feel(e.victim, 'shock'); }
+    else if (e.type === 'score') {              // the stands belong to both crews: whoever scored, their half goes off
+      const big = e.pts > 1 || e.swing || g.players.some((q) => q.state === 'dunk' && q.slammed);
+      Object.assign(cheer, { at: this.time, team: e.team, big, x: Math.sign(g.ball.x) * HOOP_X });
+      this.hype = Math.max(this.hype, big ? 1 : 0.8); this.flash = big ? 1.5 : 0.7;
+      if (big) for (let i = 0; i < 90; i++) this.puff((Math.random() - 0.5) * 30, 3.4 + Math.random() * 2, -9.4 - Math.random() * 2, 1, { colors: [g.crews[e.team].main, g.crews[e.team].trim, '#ffffff'], speed: 1.8, up: 5, size: 0.24, life: 2.6, grav: 5 });
+    }
     else if (e.type === 'land') this.puff(p.x, 0.05, p.z, 5, dust);
     else if (e.type === 'fire') { this.hype = 1; this.puff(p.x, 1, p.z, 60, { colors: hot, speed: 3, up: 4, size: 0.3, life: 0.8, grav: -2 }); }
     else if (e.type === 'party') { this.hype = 1; this.confetti(120, g.crews[e.team]); }
@@ -178,6 +185,7 @@ export class Stage {
     this.time += dt;
     const t = this.time, k = this.court.kit, b = g.ball;
     this.hype = Math.max(g.phase === 'over' ? 0.75 : g.party[0] + g.party[1] > 0 ? 0.35 : 0, this.hype - dt * 0.5);
+    if ((this.flash = Math.max(0, (this.flash ?? 0) - dt)) > 0 && Math.random() < dt * 34) this.puff((Math.random() - 0.5) * 32, 1.9 + Math.random() * 1.5, -9.2 - Math.random() * 2, 1, { colors: ['#ffffff'], speed: 0, up: 0, size: 0.32, life: 0.09, grav: 0 });      // phones out
     for (const f of k.ticks) f(t, dt, this.hype, fx);
     for (const n of k.nets) { n.kick = Math.max(0, n.kick - dt * 2.2); const s = Math.sin(n.kick * 14) * n.kick; n.mesh.scale.set(1 - s * 0.25, 1 + s * 0.55, 1 - s * 0.25); }
 
@@ -193,7 +201,7 @@ export class Stage {
     // Ball: drawn in the hand while held, otherwise wherever physics put it.
     if (b.mode === 'held') {
       const p = b.holder;
-      dribble = this.ballers[p.id].ballAt(p, t, V);
+      dribble = this.ballers[p.id].ballAt(p, dt, V);
       this.ball.position.lerp(V, 1 - Math.exp(-dt * 45));
       this.ball.position.y = V.y;
       if (p.state !== 'run' && p.state !== 'trick') dribble = null;
@@ -245,6 +253,7 @@ export class Stage {
   moveCamera(g, dt, mode) {
     const b = g.ball, pos = V, look = this.look ??= new THREE.Vector3();
     let rate = 3.6;
+    const zoom = mode === 'menu' ? 1.27 : 1; if (zoom !== this.zoom) { this.zoom = zoom; this.resize(); }      // the lineup needs a wider lens than the game
     if (mode === 'menu') {
       const a = Math.sin(this.time * 0.3);
       pos.set(a * 0.22, 1.32 + Math.sin(this.time * 0.23) * 0.05, 13.7); look.set(a * 0.1, innerHeight < 800 ? 1.86 : 1.7, 0); rate = 6;
@@ -252,14 +261,14 @@ export class Stage {
       const s = g.players[g.mvp ?? 0];
       pos.set(s.x + Math.sin(this.time * 0.3) * 4, 2.4, s.z + 7.4); look.set(s.x - 1.6, 1.6, s.z); rate = 2;
     } else {
-      const f = clamp(this.ball.position.x * 0.84, -7.4, 7.4), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
-      pos.set(f * 0.96, 4.7, 14.7); look.set(f, 2.05, -0.7);
+      const bp = this.ball.position, f = clamp(bp.x * 0.86 + clamp((bp.x - (this.wasX ?? bp.x)) / Math.max(dt, 0.004), -9, 9) * 0.09, -8.8, 8.8), deep = clamp(bp.z, -5, 6), up = Math.max(0, bp.y - 3.4), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
+      this.wasX = bp.x; pos.set(f * 0.97, 3.75 + up * 0.15, 10.9 + deep * 0.42 + up * 0.7); look.set(f, 1.86 + up * 0.35, -0.5 + deep * 0.3); rate = 4.6;
       if (g.phase === 'tip') {        // walk the line: one crew, then the other, then pull back for the toss
-        const u = g.phaseT, side = u < 1.5 ? -1 : 1;
-        if (u < 3) { pos.set(side * (4.9 - (u % 1.5) * 0.5), 1.75, 7.6); look.set(side * 4.2, 1.45, 0); rate = u < 0.05 || (u > 1.5 && u < 1.6) ? 60 : 4; }
-        else { pos.set(0, 3.1, 14.5); look.set(0, 2.9, -2); rate = 5; }
+        const u = g.phaseT, half = INTRO / 2, side = u < half ? -1 : 1;
+        if (u < INTRO) { pos.set(side * (4.9 - (u % half) * 0.6), 1.7, 7.9); look.set(side * 4.2, 1.5, 0); rate = u < 0.05 || (u > half && u < half + 0.1) ? 60 : 4; }
+        else { const c = u - INTRO; pos.set(0, 2.1 + c * 0.25, 12.6 - c * 1.7); look.set(0, 1.9 + c * 0.22, 0); rate = c < 0.1 ? 60 : 6; }     // push in on every count
       }
-      if (dunk) { pos.set(dunk.x * 0.82, 3.6, 10.6); look.set(dunk.x * 0.94, 2.7, 0); rate = 5; }
+      if (dunk) { pos.set(dunk.x * 0.84, 2.7, 8.8); look.set(dunk.x * 0.95, 2.5, 0); rate = 6; }
     }
     const k = this.snap ? 1 : 1 - Math.exp(-dt * rate); this.snap = false;
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
@@ -276,7 +285,7 @@ export class Stage {
   // Screen position above a player's head, for DOM labels.
   above(p) {
     const r = this.ballers[p.id].root.position;
-    V.set(r.x, r.y + p.def.h + 0.32, r.z).project(this.camera);
+    V.set(r.x, r.y + p.def.h * SIZE + 0.3, r.z).project(this.camera);
     return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight];
   }
 }
