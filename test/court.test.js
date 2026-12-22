@@ -45,3 +45,8 @@ test('going back to the court on screen drops the other one', async () => {
   await s.queueCourt(1);
   assert.equal(s.courtIndex, 0); assert.deepEqual(freed, [1]);
 });
+
+test('losing the graphics card before a game is set up does not stop the game from starting', () => {
+  const { s } = setup(); s.court = null; s.lamps = [];
+  assert.doesNotThrow(() => s.setLamps(true));
+});

@@ -151,7 +151,7 @@ export class Drape {
 // so folds catch the light, and puckers it where the cloth is bunched.
 export const clothPars = `attribute vec3 weave; attribute vec2 span;
   vec4 clothNode(float tube, float col, float row) {
-    int n = int(tube) * ${COLS * ROWS} + int(clamp(row, 0., ${ROWS - 1}.)) * ${COLS} + int(mod(col + ${COLS * 2}., ${COLS}.)), w = textureSize(boneTexture, 0).x, at = CLOTH_AT * 4 + n;
+    int n = int(tube) * ${COLS * ROWS} + int(clamp(row, 0., ${ROWS - 1}.)) * ${COLS} + (int(floor(col + .001)) + ${COLS * 2}) % ${COLS}, w = textureSize(boneTexture, 0).x, at = CLOTH_AT * 4 + n;
     return texelFetch(boneTexture, ivec2(at % w, at / w), 0);
   }
   // A smooth curve through four points, and its slope.
@@ -167,7 +167,7 @@ export const clothMove = `
   if (weave.x > .5 && weave.z > 0.) {
     float tube = weave.x - 1., i = min(floor(weave.z), ${ROWS - 2}.), f = weave.z - i;
     vec4 s0, s1, s2, s3, dv, a = clothRing(tube, weave.y, i - 1., s0), b = clothRing(tube, weave.y, i, s1), c = clothRing(tube, weave.y, i + 1., s2), d = clothRing(tube, weave.y, i + 2., s3), o = clothCurve(a, b, c, d, f, dv), du = mix(s1, s2, f);
-    vec3 n = CLOTH_N, dn = normalize((skinMatrix * vec4(0., -1., 0., 0.)).xyz); dn = normalize(dn - n * dot(n, dn)); vec3 ar = cross(n, dn);
+    vec3 n = CLOTH_N, dn = normalize((skinMatrix * vec4(0., -1., 0., 0.)).xyz); dn = normalize(dn - n * dot(n, dn) + vec3(1e-4, 0., 0.)); vec3 ar = cross(n, dn);
     float puck = smoothstep(.04, .3, o.w) * smoothstep(0., .5, weave.z), ph = weave.z * 9. + 1.6 * sin(weave.y * 1.05 + tube * 2.) + .7 * sin(weave.y * 2.3), am = .011 * puck;
     transformed += o.xyz + n * am * sin(ph);
     CLOTH_LEAN

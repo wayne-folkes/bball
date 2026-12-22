@@ -54,7 +54,7 @@ function photograph() {
     b.dispose(); b.free();
   }
   rimLight.rimL.value.copy(keep[0]); rimLight.rimR.value.copy(keep[1]);
-  const c = document.createElement('canvas'); c.width = COLS * CW; c.height = POSES * CH; c.getContext('2d').drawImage(r.domElement, 0, 0);
+  const c = document.createElement('canvas'); c.width = COLS * CW; c.height = POSES * CH; c.getContext('2d', { willReadFrequently: true }).drawImage(r.domElement, 0, 0);
   r.dispose(); r.forceContextLoss();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;

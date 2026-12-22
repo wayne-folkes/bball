@@ -193,6 +193,7 @@ export class Stage {
 
   // The court's own lamps, plus a soft light from the camera side while the crews pose.
   setLamps(lineup) {
+    if (!this.court) return;       // between losing the graphics card and getting it back. swap() sets them with the new court
     const list = [...this.court.kit.lamps]; if (lineup) list[5] = [-0.5, 2.9, 14, '#fff0e0', 34, 16];
     this.lamps.forEach((l, j) => { const [x, y, z, col, power, reach] = list[j] || [0, 0, 0, '#000', 0, 1]; l.position.set(x, y, z); l.color.set(col); l.intensity = power; l.distance = reach; });
   }
@@ -460,7 +461,7 @@ export class Stage {
   // Pose everyone from a game state without drawing, so a replay starts with the rigs already in step.
   // `fresh` says the rigs are jumping to another moment, so velocity-driven springs (lean, landing dip) shouldn't kick.
   animate(g, dt, fresh = false) {
-    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
+    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
   }
 
   // Skip the glide when jumping between the menu and a game.

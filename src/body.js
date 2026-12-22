@@ -48,7 +48,7 @@ class Mesher {
       return n.map((x) => x / len);
     };
     const n = p.map((r, i) => r.map((_, j) => normal(i, j)));
-    let start = null, prevCol = null;
+    let start = null, prevCol = null, prevSurf;
     const emit = (i, r) => {
       const at = this.v.pos.length / 3, even = typeof r.b === 'function' ? null : Array.isArray(r.b) ? r.b : [r.b, r.b, 0];
       for (let j = 0; j <= seg; j++) {
@@ -64,6 +64,8 @@ class Mesher {
     };
     for (let i = 0; i < rows; i++) {
       const r = row(i);
+      if (i > 0 && surf == null && r.surf !== prevSurf) start = emit(i - 1, { ...row(i - 1), c: prevCol, surf: r.surf });      // the shader picks a finish by number, so one band must never blend two
+      prevSurf = r.surf;
       if (i > 0) {        // stitch to the row above; a colour change starts a fresh row so the edge stays crisp
         const end = emit(i, { ...r, c: prevCol });
         for (let j = 0; j < seg; j++) this.idx[mat].push(start + j, end + j, start + j + 1, start + j + 1, end + j, end + j + 1);

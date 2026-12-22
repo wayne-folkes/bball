@@ -30,7 +30,7 @@ export function inked(geo, mat, width = 0.018) {
 export function canvasTex(w, h, draw, opts = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', opts.keep ? { willReadFrequently: true } : undefined), w, h);      // a kept picture lives in main memory, so a crashed graphics card can't take it
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

@@ -429,11 +429,18 @@ function loadStep(n) {
 }
 // A browser can take the graphics card away (too many tabs, a driver reset) and hand it back later.
 function watchCard(canvas) {
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dark = true; $('#blackout').hidden = false; stage.lose(); });
+  let late; const stuck = () => { $('#blackout p').textContent = 'The lights are still out'; $('#relight').hidden = false; $('#relight').focus(); };
+  $('#relight').onclick = () => location.reload();
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); dark = true; $('#blackout').hidden = false; clearTimeout(late); late = setTimeout(stuck, 10000);
+    stage.lose();
+  });
   canvas.addEventListener('webglcontextrestored', async () => {
     await paint();                                                        // the notice stays up while everything is rebuilt
     if (!dark || stage.renderer.getContext().isContextLost()) return;      // gone again already
-    stage.restore(); dark = false; $('#blackout').hidden = true; clearTaps();
+    clearTimeout(late);
+    try { stage.restore(); } catch (e) { console.error(e); return stuck(); }
+    dark = false; $('#blackout').hidden = true; $('#relight').hidden = true; $('#blackout p').textContent = 'Getting the lights back on'; clearTaps();
   });
 }
 // Crew trash talk joins the tips on the loader.
