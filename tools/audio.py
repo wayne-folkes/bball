@@ -2,6 +2,8 @@
 
     python3 tools/audio.py music|sfx SONIC_PI_SAMPLES FASTMOTION_SOUNDS FLUIDR3.sf2 assets [name]
 
+The game now ships licensed tracks instead (tools/loops.py), so only the effects from here are in use.
+
 Original tunes, played with CC0 drum recordings and the MIT-licensed FluidR3 instruments. Needs numpy, ffmpeg, fluidsynth.
 """
 import glob, os, struct, subprocess, sys, tempfile

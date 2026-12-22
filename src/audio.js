@@ -7,7 +7,8 @@ const SFX = {
   block: [['block'], 1, 0.04], thud: [['thud'], 0.9, 0.06], steal: [['steal'], 0.7, 0.05], fire: [['fire'], 0.9, 0], party: [['party'], 0.9, 0], whistle: [['whistle'], 0.5, 0.01], move: [['move'], 0.6, 0.03], ok: [['ok'], 0.6, 0],
   count: [['count'], 0.85, 0], go: [['go'], 0.7, 0], rumble: [['rumble'], 0.55, 0.03], cheer: [['cheer', 'cheer2'], 0.75, 0.05], roar: [['roar'], 1, 0.03], ooh: [['ooh'], 0.42, 0.06],
 };
-const BARS = { crosstown: 60 * 4 / 93, riverside: 60 * 4 / 106, penthouse: 60 * 4 / 90, drained: 60 * 4 / 112 }, LOOP = 32;      // bar length in seconds; each file is one bar of run-up, the loop, one bar over
+// [beats a minute, bars in the loop]. Each file is one bar of run-up, the loop, then one bar over. Built by tools/loops.py.
+export const TRACKS = { oldschool: [90, 32], funky: [90, 24], flow: [94, 24], style: [86, 24] };
 
 let ac, master, music, duck, crowd, bed, muted = false, level = 0.34, want = null, playing = null;
 const buf = new Map();
@@ -37,8 +38,8 @@ export async function setTrack(name) {
   if (!ac || playing?.name === name) return;
   const b = await load(`music/${name}.mp3`);
   if (!b || want !== name || playing?.name === name) return;
-  const src = ac.createBufferSource(), g = ac.createGain(), bar = BARS[name], t = ac.currentTime;
-  src.buffer = b; src.loop = true; src.loopStart = bar; src.loopEnd = bar * (LOOP + 1);
+  const src = ac.createBufferSource(), g = ac.createGain(), [bpm, bars] = TRACKS[name], bar = 240 / bpm, t = ac.currentTime;
+  src.buffer = b; src.loop = true; src.loopStart = bar; src.loopEnd = bar * (bars + 1);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.25); src.connect(g).connect(music); src.start(t, bar);
   if (playing) { const old = playing; old.g.gain.setTargetAtTime(0, t, 0.12); old.src.stop(t + 0.8); buf.delete(`music/${old.name}.mp3`); }      // decoded tunes are big, so keep one
   playing = { name, src, g };

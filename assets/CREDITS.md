@@ -1,12 +1,21 @@
 # Sound credits
 
-**Music** (`music/`): original tunes written for this game in `tools/audio.py`. The drums are CC0 recordings from freesound.org, as shipped with Sonic Pi. The other instruments are FluidR3 GM by Frank Wen, used under the MIT licence.
+**Music** (`music/`): four tracks by [Alex-Productions](https://onsound.eu/), promoted by [free-stock-music.com](https://www.free-stock-music.com), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). We changed them: `tools/loops.py` cuts each one down to a loop, evens out the loudness and re-encodes it.
 
-**Effects** (`sfx/`): mixed from the same CC0 drum recordings and the CC0 "SFX Kit" by Wyzowl (`@fastmotion/sfx` on npm). The whistle, horn, shoe squeaks, train and crowd voices are synthesised.
+| File | Track |
+|---|---|
+| `oldschool.mp3` | [Old School Hip-Hop Vlog Music](https://www.free-stock-music.com/alex-productions-old-school-hip-hop-vloag-music.html) |
+| `funky.mp3` | [Funky Lo-Fi Hip Hop \| FUNKY](https://www.free-stock-music.com/alex-productions-funky-lo-fi-hip-hop.html) |
+| `flow.mp3` | [Flow](https://www.free-stock-music.com/alex-productions-flow.html) |
+| `style.mp3` | [Stylish Cool Rap Hip-Hop \| Style](https://www.free-stock-music.com/alex-productions-stylish-cool-rap-hip-hop-style.html) |
+
+**Effects** (`sfx/`): mixed from CC0 drum recordings from freesound.org, as shipped with Sonic Pi, and the CC0 "SFX Kit" by Wyzowl (`@fastmotion/sfx` on npm). The whistle, horn, shoe squeaks, train and crowd voices are synthesised.
 
 **Motion** (`src/motion.js`): the data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 ## FluidR3 GM licence
+
+Only for the earlier tunes that `tools/audio.py` can still render. None of them ship with the game.
 
 Copyright © 2000-2002, 2008 Frank Wen. Copyright © 2008 Toby Smithe.
 
