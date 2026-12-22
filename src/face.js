@@ -136,6 +136,7 @@ export function tankLine(o, neck, n = 9) {
 
 export function paintKit(c, cw, ch, d, crew) {
   const split = ch * 0.6, X = (a) => (a / TAU + 0.5) * cw, Y = (y) => (1 - (y - 0.92) / (1.68 - 0.92)) * split, top = d.fit.top;
+  const W = d.wear || {}, print = W.print || (d.street ? 'street' : d.wear ? 'plain' : 'jersey'), jersey = print === 'jersey';
   const main = crew.main, trim = crew.trim, dark = tone(main, 0.78), seam = tone(main, 0.58), lite = tone(main, 1.25, 18);
   const soft = (px) => { c.filter = px ? `blur(${px}px)` : 'none'; };
   // A row of stitches along a polyline of canvas points, shifted sideways by off pixels (positive = to the right of travel).
@@ -145,20 +146,41 @@ export function paintKit(c, cw, ch, d, crew) {
   };
   const hline = (y, x0 = 0, x1 = cw) => [[x0, y], [x1, y]];
   // Soft fold: a blurred shadow stroke with a highlight just beside it.
+  let fm = main;
   const fold = (pts, w, k = 1) => {
     const path = (dx, dy) => { c.beginPath(); c.moveTo(pts[0][0] + dx, pts[0][1] + dy); if (pts.length === 3) c.quadraticCurveTo(pts[1][0] + dx, pts[1][1] + dy, pts[2][0] + dx, pts[2][1] + dy); else c.lineTo(pts[1][0] + dx, pts[1][1] + dy); };
     c.lineCap = 'round'; soft(w * 0.45);
-    c.globalAlpha = 0.45 * k; c.strokeStyle = tone(main, 0.5); c.lineWidth = w; path(0, 0); c.stroke();
-    c.globalAlpha = 0.3 * k; c.strokeStyle = lite; c.lineWidth = w * 0.7; path(w * 0.75, -w * 0.2); c.stroke();
+    c.globalAlpha = 0.45 * k; c.strokeStyle = tone(fm, 0.5); c.lineWidth = w; path(0, 0); c.stroke();
+    c.globalAlpha = 0.3 * k; c.strokeStyle = tone(fm, 1.25, 18); c.lineWidth = w * 0.7; path(w * 0.75, -w * 0.2); c.stroke();
     c.globalAlpha = 1; soft(0);
   };
 
-  c.fillStyle = d.skin; c.fillRect(0, 0, cw, split);
+  // Streetwear prints, painted inside the garment's outline. Angles: X(0) is the chest, X(±π) the back.
+  const pattern = () => {
+    const blobs = (n, colors, r0, seed) => { for (let i = 0; i < n; i++) { c.fillStyle = colors[i % colors.length]; c.beginPath(); const x = hash(i + seed) * cw, y = hash(i * 3.1 + seed) * split, r = r0 * (0.6 + hash(i * 7.7 + seed)); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, q = r * (0.7 + 0.5 * hash(i * 13 + k + seed)); c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q * 1.5, y + Math.sin(a) * q); } c.closePath(); c.fill(); } };
+    if (print === 'stripes') { c.fillStyle = trim; for (let y = Y(1.6); y < split; y += 54) c.fillRect(0, y, cw, 24); }
+    if (print === 'pin') { c.fillStyle = trim; for (let x = 0; x < cw; x += 26) c.fillRect(x, 0, 5, split); }
+    if (print === 'rib') { c.fillStyle = 'rgba(0,0,0,0.09)'; for (let x = 0; x < cw; x += 7) c.fillRect(x, 0, 3, split); }
+    if (print === 'camo') { soft(1.5); blobs(70, [tone(main, 0.7), trim, tone(trim, 0.7, 10)], 34, 5); soft(0); }
+    if (print === 'tiedye') {
+      soft(10); for (const o of [0, Math.PI, -Math.PI]) for (let k = 9; k > 0; k--) { c.fillStyle = k % 2 ? trim : (W.alt2 || main); c.beginPath(); c.ellipse(X(o), Y(1.3), k * 52, k * 40, 0.4, 0, TAU); c.fill(); }
+      soft(0); c.globalAlpha = 0.35; c.fillStyle = main; c.fillRect(0, 0, cw, split); c.globalAlpha = 1;
+    }
+    if (print === 'block') { c.fillStyle = trim; c.fillRect(0, Y(1.52), cw, Y(1.36) - Y(1.52)); c.fillStyle = W.alt2 || '#ffffff'; c.fillRect(0, Y(1.36), cw, 10); }
+    if (print === 'split') { c.fillStyle = trim; c.fillRect(X(0), 0, X(Math.PI / 2) - X(0), split); c.fillRect(X(-Math.PI), 0, X(-Math.PI / 2) - X(-Math.PI), split); }
+    if (print === 'chevron') for (const [y, col] of [[1.24, trim], [1.17, W.alt2 || '#ffffff'], [1.1, trim]]) {
+      c.fillStyle = col; c.beginPath(); c.moveTo(0, Y(y)); for (let x = 0; x <= cw; x += 64) c.lineTo(x, Y(y) + ((x / 64) % 2 ? -34 : 0)); c.lineTo(cw, Y(y) + 30); for (let x = cw; x >= 0; x -= 64) c.lineTo(x, Y(y) + 30 + ((x / 64) % 2 ? -34 : 0)); c.fill();
+    }
+    if (print === 'colorblock') { c.fillStyle = W.alt2 || '#ffffff'; c.fillRect(0, 0, cw, Y(1.2)); c.fillStyle = trim; c.fillRect(0, Y(1.2) - 6, cw, 14); }
+    if (print === 'check') { c.fillStyle = trim; for (let y = 0; y < split; y += 64) for (let x = (y / 64 % 2) * 64; x < cw; x += 128) c.fillRect(x, y, 64, 64); }
+  };
+  c.fillStyle = top === 'tank' && W.under ? W.under : d.skin; c.fillRect(0, 0, cw, split);
   c.save(); c.beginPath(); c.rect(0, 0, cw, split); c.clip();
   const panels = [[0, TANK.front], [Math.PI, TANK.back], [-Math.PI, TANK.back]];
-  if (top === 'sailor') { c.fillStyle = '#ffffff'; c.fillRect(0, 0, cw, split); c.fillStyle = '#1a2f5a'; for (let y = Y(1.64); y < split; y += 26) c.fillRect(0, y, cw, 12); }
+  if (top === 'sailor') { c.fillStyle = main; c.fillRect(0, 0, cw, split); c.fillStyle = trim; for (let y = Y(1.64); y < split; y += 26) c.fillRect(0, y, cw, 12); }
   if (top === 'tee' || top === 'hoodie') {
     c.fillStyle = main; c.fillRect(0, Y(1.63), cw, split); c.fillStyle = trim; c.fillRect(0, Y(1.645), cw, 9);
+    c.save(); c.beginPath(); c.rect(0, Y(1.63), cw, split); c.clip(); pattern(); c.restore();
     if (top === 'tee') { stitch(hline(Y(1.645) + 16), 0); stitch(hline(Y(1.645) + 21), 0); }
   } else {
     // Tank: wrap hem, then scoop out neck and armholes. Drawn once for the front and twice for the back, across the seam.
@@ -166,10 +188,11 @@ export function paintKit(c, cw, ch, d, crew) {
     for (const [o, neck] of panels) { shape(o, neck); c.fillStyle = main; c.fill(); c.strokeStyle = trim; c.lineWidth = 15; c.lineJoin = 'round'; c.stroke(); }
     c.fillStyle = main; for (const [o, neck] of panels) { c.save(); shape(o, neck); c.clip(); c.fillRect(X(o - 1.62), Y(1.35), X(o + 1.62) - X(o - 1.62), split); c.restore(); }
     // Twin-needle stitching just inside the binding.
+    for (const [o, neck] of panels) { c.save(); shape(o, neck); c.clip(); pattern(); c.restore(); c.save(); shape(o, neck); c.strokeStyle = trim; c.lineWidth = 15; c.lineJoin = 'round'; c.stroke(); c.restore(); }
     for (const [o, neck] of panels) { c.save(); shape(o, neck); c.clip(); const q = tankLine(o, neck).map(([a, y]) => [X(a), Y(y)]); stitch(q, 13); stitch(q, 18); c.restore(); }
   }
   // Side panels, soft folds (under the arms, and where the jersey bunches above the waistband), hem.
-  if (top !== 'sailor' && !d.street) for (const a of [-Math.PI / 2, Math.PI / 2]) {
+  if (top !== 'sailor' && jersey) for (const a of [-Math.PI / 2, Math.PI / 2]) {
     c.fillStyle = trim; c.beginPath(); c.moveTo(X(a) - 13, Y(1.35)); c.lineTo(X(a) + 13, Y(1.35)); c.lineTo(X(a) + 40, split); c.lineTo(X(a) - 40, split); c.fill();
     for (const s of [-1, 1]) stitch([[X(a) + s * 13, Y(1.35)], [X(a) + s * 40, split]], s * 5, tone(main, 0.62), 1.8);
   }
@@ -181,7 +204,7 @@ export function paintKit(c, cw, ch, d, crew) {
     c.save(); soft(14); const g = c.createLinearGradient(0, Y(1.1), 0, split); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.7, 'rgba(20,10,30,0.16)'); g.addColorStop(1, 'rgba(20,10,30,0.3)'); c.fillStyle = g; c.fillRect(0, Y(1.1), cw, split - Y(1.1)); c.restore();
     for (let i = 0; i < 14; i++) { const a = -Math.PI + (i + 0.5) / 14 * TAU + Math.sin(i * 2.3) * 0.12, h = 0.06 + 0.04 * hash(i + 40); fold([[X(a), split - 4], [X(a + 0.04 * Math.sin(i)), Y(0.96 + h * 0.6)], [X(a + 0.07 * Math.sin(i * 1.7)), Y(0.96 + h + 0.04)]], 14, 0.8); }
   }
-  c.fillStyle = trim; c.fillRect(0, split - 20, cw, 9);
+  if (jersey) { c.fillStyle = trim; c.fillRect(0, split - 20, cw, 9); }
   // Number and wordmark: tackle twill, with an outline, a stitched edge and a soft drop shadow so they read at a glance.
   const edge = trim === '#ffffff' || trim === '#f5f1e6' ? '#0d1226' : trim, font = (size) => `900 ${size}px "Arial Narrow", "Helvetica Neue", Helvetica, Arial, sans-serif`;
   const glyphs = (t, cx, cy, size, wmax, R) => {       // place characters along an arc of radius R (0 = straight), squeezed to fit wmax
@@ -199,7 +222,7 @@ export function paintKit(c, cw, ch, d, crew) {
     c.lineWidth = out; c.strokeStyle = edge; each((g) => c.strokeText(g, 0, 0));
     c.fillStyle = crew.text; each((g) => c.fillText(g, 0, 0));
   };
-  const plate = top === 'sailor';
+  const plate = top === 'sailor' && jersey;
   if (plate) { c.fillStyle = main; for (const a of [0, Math.PI, -Math.PI]) { c.beginPath(); c.roundRect(X(a) - 118, Y(1.49), 236, split, 26); c.fill(); } }
   if (d.street) {
     const art = d.street.art; c.fillStyle = trim;
@@ -207,16 +230,39 @@ export function paintKit(c, cw, ch, d, crew) {
     if (art === 2) { c.beginPath(); c.arc(X(0), Y(1.36), 62, 0, TAU); c.fill(); }
     if (art === 0) { c.beginPath(); c.moveTo(X(0) - 70, Y(1.28)); c.lineTo(X(0), Y(1.44)); c.lineTo(X(0) + 70, Y(1.28)); c.fill(); }
     c.restore(); c.save();
-  } else {
-    word(crew.name.toUpperCase().replace('THE ', ''), 0, 1.43, 36, 215, 330);
+  } else if (jersey || W.num) {       // jersey numbers, on any garment that wants them
+    // A name or wordmark across the chest, the number below it, and the player's name across the back.
+    word((W.name || W.logo || crew.team?.name || crew.name).toUpperCase().replace('THE ', ''), 0, W.name ? 1.46 : 1.43, W.name ? 46 : 36, 235, 360);
     for (const a of [0, Math.PI, -Math.PI]) word(String(d.num), a, a ? 1.33 : 1.27, a ? 190 : 150, 210);
     for (const a of [Math.PI, -Math.PI]) word(d.name.toUpperCase(), a, 1.49, 34, 235, 420);
+  } else if (W.logo) {       // graphic tee: a chest print, and a small tag across the shoulders at the back
+    const g = W.graphic || 'circle', gc = W.alt2 || trim, cx = X(0), cy = Y(1.4);
+    c.fillStyle = gc; c.strokeStyle = edge; c.lineWidth = 8;
+    if (g === 'circle') { c.beginPath(); c.arc(cx, cy, 78, 0, TAU); c.fill(); c.stroke(); }
+    if (g === 'star') { c.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - Math.PI / 2, q = k % 2 ? 40 : 92; c.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); } c.closePath(); c.fill(); c.stroke(); }
+    if (g === 'box') { c.fillRect(cx - 120, cy - 34, 240, 68); c.strokeRect(cx - 120, cy - 34, 240, 68); }
+    if (g === 'drip') { c.beginPath(); c.moveTo(cx - 110, cy - 40); c.lineTo(cx + 110, cy - 40); for (let k = 0; k <= 8; k++) { const x = cx + 110 - k * 27.5; c.lineTo(x, cy + 20 + (k % 2 ? 30 + 20 * hash(k) : 0)); } c.closePath(); c.fill(); c.stroke(); }
+    const ink = W.logoInk || main;
+    const list = glyphs(W.logo, cx, cy, g === 'box' ? 44 : 40, g === 'circle' ? 128 : 210, 0);
+    c.font = font(g === 'box' ? 44 : 40); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = ink;
+    list.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); });
+    for (const a of [Math.PI, -Math.PI]) { const l2 = glyphs(W.logo, X(a), Y(1.55), 26, 140, 0); c.fillStyle = gc; c.font = font(26); l2.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); }); }
   }
+  if (W.crop) { c.fillStyle = d.skin; c.fillRect(0, Y(1.27), cw, split - Y(1.27)); c.fillStyle = trim; c.fillRect(0, Y(1.27) - 12, cw, 12); }
   c.restore();
 
   // Knit-rib strip for the binding tubes: alternating light and dark wales.
   c.fillStyle = trim; c.fillRect(0, split, cw, ch * 0.02); c.fillStyle = tone(trim, 0.7); for (let x = 0; x < cw; x += 4) c.fillRect(x, split, 2, ch * 0.02);
 
+  const SM = W.bottom || main, ST = W.balt || trim, bp = W.bprint || 'mesh', sseam = tone(SM, 0.58); fm = SM;
+  if (!d.street && d.fit.short < 0.3) {       // joggers or track pants: the legs below the hem all sample the bottom rows
+    c.fillStyle = SM; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
+    if (bp === 'camo') { c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip(); for (let i = 0; i < 60; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.75)][i % 3]; c.beginPath(); c.ellipse(hash(i + 3) * cw, ch * 0.62 + hash(i * 2.3) * ch * 0.38, 30 + 30 * hash(i * 5.1), 18 + 14 * hash(i * 1.9), hash(i) * 3, 0, TAU); c.fill(); } c.restore(); }
+    if (bp === 'track') { c.fillStyle = ST; for (const o of [-16, 8]) c.fillRect(cw * 0.25 + o - 4, ch * 0.62, 12, ch * 0.38); }
+    c.strokeStyle = sseam; c.lineWidth = 5; for (const u of [0.5, 0.75]) { c.beginPath(); c.moveTo(cw * u, ch * 0.66); c.lineTo(cw * u, ch); c.stroke(); }
+    c.fillStyle = tone(SM, 0.8); c.fillRect(0, ch * 0.62 + ch * 0.38 * 0.0, cw, ch * 0.03);
+    return;
+  }
   if (d.street) {       // civilians: plain trousers
     c.fillStyle = d.street.pants; c.fillRect(0, ch * 0.62, cw, ch * 0.38); c.strokeStyle = tone(d.street.pants, 0.72); c.lineWidth = 8;
     for (const u of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(cw * u, ch * 0.62); c.lineTo(cw * u, ch); c.stroke(); }
@@ -225,25 +271,33 @@ export function paintKit(c, cw, ch, d, crew) {
   // Shorts. On the legs u = 0.5 is the front, 0.25 the outer seam, 0.75 the inseam, 0 and 1 the back; on the hips u runs 0 (back) to 0.5 (front).
   const V = (y) => ch - (y - 0.5) / (1.08 - 0.5) * 0.38 * ch, hemY = V(d.fit.short), U = (u) => cw * u;
   c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip();
-  c.fillStyle = main; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
+  c.fillStyle = SM; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
+  if (bp === 'camo') for (let i = 0; i < 70; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.72)][i % 3]; c.beginPath(); c.ellipse(hash(i + 9) * cw, ch * 0.62 + hash(i * 2.7) * ch * 0.38, 34 + 34 * hash(i * 5.3), 20 + 16 * hash(i * 1.3), hash(i * 4) * 3, 0, TAU); c.fill(); }
+  if (bp === 'denim') { c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 2; for (let x = -ch; x < cw; x += 6) { c.beginPath(); c.moveTo(x, ch); c.lineTo(x + ch * 0.38, ch * 0.62); c.stroke(); } }
+  if (bp === 'plaid') { c.globalAlpha = 0.45; c.fillStyle = ST; for (let x = 0; x < cw; x += 90) c.fillRect(x, ch * 0.62, 34, ch * 0.38); for (let y = ch * 0.62; y < ch; y += 90) c.fillRect(0, y, cw, 34); c.globalAlpha = 1; }
+  if (bp === 'board') { c.fillStyle = ST; for (let i = 0; i < 90; i++) { const x = hash(i + 21) * cw, y = ch * 0.62 + hash(i * 3.3 + 1) * ch * 0.38; c.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.ellipse(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 11, 6, a, 0, TAU); } c.fill(); } }
   // Folds first, so stripes and stitching sit on top. Crotch: diagonals from the inseam; knees: soft creases above the hem; long drapes between.
   for (const [u0, y0, u1, y1] of [[0.74, 0.9, 0.62, 0.8], [0.79, 0.9, 0.68, 0.83], [0.76, 0.89, 0.9, 0.81]]) fold([[U(u0), V(y0)], [U((u0 + u1) / 2 + 0.01), V((y0 + y1) / 2)], [U(u1), V(y1)]], 13);
   for (const [u, dy, w] of [[0.5, 46, 0.1], [0.46, 72, 0.07], [0.0, 52, 0.08], [1.0, 52, 0.08], [0.03, 84, 0.05], [0.97, 84, 0.05]]) fold([[U(u - w), hemY - dy + 6], [U(u), hemY - dy - 6], [U(u + w), hemY - dy + 4]], 10, 0.9);
   for (const u of [0.42, 0.56, 0.08, 0.93]) fold([[U(u), V(0.84)], [U(u + 0.02), (V(0.84) + hemY) / 2], [U(u - 0.015), hemY - 40]], 11, 0.75);
-  // Side stripe with piping stitches.
-  c.fillStyle = trim; c.beginPath(); c.moveTo(U(0.25) - 20, ch * 0.62); c.lineTo(U(0.25) + 20, ch * 0.62); c.lineTo(U(0.25) + 62, ch); c.lineTo(U(0.25) - 62, ch); c.fill();
-  for (const s of [-1, 1]) stitch([[U(0.25) + s * 20, V(1.03)], [U(0.25) + s * 62, ch]], -s * 5, seam, 1.8);
+  // Side stripe with piping stitches (mesh hoop shorts and track shorts only).
+  if (bp === 'mesh' || bp === 'track') {
+  c.fillStyle = ST; c.beginPath(); c.moveTo(U(0.25) - 20, ch * 0.62); c.lineTo(U(0.25) + 20, ch * 0.62); c.lineTo(U(0.25) + 62, ch); c.lineTo(U(0.25) - 62, ch); c.fill();
+  for (const s of [-1, 1]) stitch([[U(0.25) + s * 20, V(1.03)], [U(0.25) + s * 62, ch]], -s * 5, sseam, 1.8);
+  }
+  if (bp === 'cargo') for (const u of [0.22, 0.78]) { c.fillStyle = tone(SM, 0.85); c.fillRect(U(u) - 55, hemY - 190, 110, 120); c.strokeStyle = sseam; c.lineWidth = 4; c.strokeRect(U(u) - 55, hemY - 190, 110, 120); c.fillStyle = tone(SM, 0.75); c.fillRect(U(u) - 58, hemY - 200, 116, 28); stitch([[U(u) - 50, hemY - 75], [U(u) + 50, hemY - 75]], 0, sseam, 1.8); }
   // Hem: a turned-up double layer with a trim stripe and twin-needle stitching.
-  c.fillStyle = tone(main, 0.9); c.fillRect(0, hemY - 30, cw, 30);
-  c.fillStyle = trim; c.fillRect(0, hemY - 22, cw, 11);
-  stitch(hline(hemY - 30), 0); stitch(hline(hemY - 35), 0);
-  c.fillStyle = tone(main, 0.62); c.fillRect(0, hemY - 3, cw, 3);
+  if (bp === 'denim') { c.fillStyle = '#e8e2d4'; for (let x = 0; x < cw; x += 5) c.fillRect(x, hemY - 10 - 14 * hash(x), 2, 14 + 14 * hash(x)); }
+  else { c.fillStyle = tone(SM, 0.9); c.fillRect(0, hemY - 30, cw, 30); }
+  if (bp === 'mesh') { c.fillStyle = ST; c.fillRect(0, hemY - 22, cw, 11); }
+  stitch(hline(hemY - 30), 0, sseam); stitch(hline(hemY - 35), 0, sseam);
+  c.fillStyle = tone(SM, 0.62); c.fillRect(0, hemY - 3, cw, 3);
   // Waistband: a darker elastic band with a trim line, stitched below; a drawcord at the front.
-  const beltY = V(1.068); c.fillStyle = dark; c.fillRect(0, beltY, cw, V(1.03) - beltY);
+  const beltY = V(1.068); c.fillStyle = bp === 'denim' || bp === 'cargo' ? tone(SM, 0.8) : tone(SM, 0.78); c.fillRect(0, beltY, cw, V(1.03) - beltY);
   c.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = beltY + 4; y < V(1.03); y += 7) c.fillRect(0, y, cw, 2);
-  c.fillStyle = trim; c.fillRect(0, V(1.035), cw, 6);
-  stitch(hline(V(1.03) + 5), 0); stitch(hline(V(1.03) + 10), 0);
-  c.strokeStyle = trim; c.lineWidth = 5; c.lineCap = 'round';
+  if (bp === 'mesh' || bp === 'track') { c.fillStyle = ST; c.fillRect(0, V(1.035), cw, 6); }
+  stitch(hline(V(1.03) + 5), 0, sseam); stitch(hline(V(1.03) + 10), 0, sseam);
+  c.strokeStyle = ST; c.lineWidth = 5; c.lineCap = 'round';
   for (const s of [-1, 1]) { c.beginPath(); c.moveTo(U(0.5 + s * 0.012), V(1.048)); c.quadraticCurveTo(U(0.5 + s * 0.02), V(1.02), U(0.5 + s * 0.016), V(0.99)); c.stroke(); c.fillStyle = edge; c.fillRect(U(0.5 + s * 0.016) - 4, V(0.99), 8, 12); }
   c.restore();
 }
