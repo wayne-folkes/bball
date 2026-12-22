@@ -15,18 +15,18 @@ export function headPoint(a, t, F) {
   let z = cf * r * D * (ca < 0 ? 1.1 - 0.42 * smooth(0, -0.8, ny) : 1 - 0.05 * smooth(-0.1, -0.7, ny));
   if (F.flat || front <= 0) return [x, y, z];
   const g = (x0, y0, sx, sy) => Math.exp(-(((x - x0) / sx) ** 2) - ((y - y0) / sy) ** 2), two = (x0, ...q) => g(x0, ...q) + g(-x0, ...q);
-  let k = 0.011 * F.brow * two(0.03, 0.033, 0.026, 0.01) + 0.004 * g(0, 0.03, 0.012, 0.012) - 0.016 * two(0.033, 0.012, 0.017, 0.013) + 0.009 * two(0.054, -0.013, 0.02, 0.014);
+  let k = 0.011 * F.brow * two(0.03, 0.033, 0.026, 0.01) + 0.004 * g(0, 0.03, 0.012, 0.012) - 0.009 * two(0.033, 0.012, 0.019, 0.014) + 0.011 * two(0.051, -0.013, 0.021, 0.016);
   k -= 0.004 * two(0.072, 0.04, 0.012, 0.022) + 0.003 * two(0.06, -0.06, 0.014, 0.02);        // temples, under the cheekbones
   k += F.nose * (0.019 * g(0, 0.004, 0.009, 0.022) + 0.03 * g(0, -0.021, 0.0115 * F.nw, 0.0135)) + 0.013 * F.nose * two(0.014 * F.nw, -0.027, 0.0085 * F.nw, 0.0085);
   k += 0.007 * g(0, -0.056, 0.032, 0.02) + F.lip * (0.006 * g(0, -0.0495, 0.021, 0.0052) + 0.0068 * g(0, -0.063, 0.018, 0.0056)) - 0.004 * g(0, -0.0565, 0.022, 0.0028);
-  k += 0.013 * F.chin * g(0, -0.098, 0.024, 0.015) - 0.005 * g(0, -0.079, 0.022, 0.006);
+  k += 0.015 * F.chin * g(0, -0.097, 0.031, 0.019) - 0.005 * g(0, -0.079, 0.022, 0.006);
   z += k * Math.min(1, front * 1.6);
   return [x, y, z];
 }
 
 // How much beard grows at face point (x, y), 0 to 1. Beards are built as a shell in body.js.
 export function beardAt(B, x, y) {
-  const ax = Math.abs(x), mouth = Math.max(0, 1 - ((x / 0.03) ** 2 + ((y + 0.058) / 0.0115) ** 2)) ** 0.5;
+  const ax = Math.abs(x), mouth = Math.max(0, 1 - ((x / 0.043) ** 2 + ((y + 0.061) / 0.027) ** 2)) ** 0.5;
   const stache = smooth(0.034, 0.024, ax) * smooth(-0.033, -0.038, y) * smooth(-0.054, -0.047, y);
   let m = 0;
   const cheek = -0.046 + Math.max(0, Math.min(1, (ax - 0.03) / 0.05)) * 0.062;        // sideburn down to the mouth corner
@@ -71,7 +71,7 @@ export function paintFace(c, cw, ch, d, crew, mood) {
     fill(flip([[0.012, 0.022], [0.03, 0.03], [0.054, 0.02], [0.05, 0.002], [0.032, -0.003], [0.015, 0.004]], s), mid);
   }
   // Hairline stubble so cuts fade into skin instead of ending like a helmet.
-  if (d.hair !== 'bald') { c.fillStyle = d.hairCol; for (let i = 0; i < 2600; i++) { const u = hash(i), q = Math.abs(u - 0.5) * 2, base = q < 0.42 ? 0.07 : q < 0.62 ? 0.012 : -0.045, v = hash(i + 5000) ** 2 * 0.04; if (q > 0.4 || v < 0.008) { c.globalAlpha = 0.55 * (1 - v / 0.04); c.fillRect(u * cw, Y(base - v), 2.4, 2.4); } } c.globalAlpha = 1; }
+  if (!F.relaxed && d.hair !== 'bald') { c.fillStyle = d.hairCol; for (let i = 0; i < 2600; i++) { const u = hash(i), q = Math.abs(u - 0.5) * 2, base = q < 0.42 ? 0.07 : q < 0.62 ? 0.012 : -0.045, v = hash(i + 5000) ** 2 * 0.04; if (q > 0.4 || v < 0.008) { c.globalAlpha = 0.55 * (1 - v / 0.04); c.fillRect(u * cw, Y(base - v), 2.4, 2.4); } } c.globalAlpha = 1; }
 
   // Beards sit under the mouth.
   const hc = d.hairCol, B = F.beard;
@@ -81,31 +81,47 @@ export function paintFace(c, cw, ch, d, crew, mood) {
   if (B === 'goatee') fill([[0.028, -0.04], [0, -0.0385], [-0.028, -0.04], [-0.033, -0.065], [-0.026, -0.1], [0, -0.112], [0.026, -0.1], [0.033, -0.065]], hc);
   if (B === 'chin') fill([[0.02, -0.078], [0, -0.074], [-0.02, -0.078], [-0.022, -0.1], [0, -0.113], [0.022, -0.1]], hc);
 
+  // A relaxed grin for the bouncing and hands-on-hips poses, a sidelong
+  // glance for quieter players. Reuse the same textures during gameplay.
+  const grin = !F.relaxed && mood === 'cool' && ['bop', 'hips'].includes(d.swag?.idle);
+  const glance = !F.relaxed && mood === 'cool' ? (grin ? -0.0025 : 0.003) : 0;
   // Brows and eyes carry most of the expression.
   const brow = { cool: [0.0365, 0.04], grit: [0.0275, 0.043], hype: [0.047, 0.047], shock: [0.055, 0.053] }[mood], open = F.eye * { cool: 0.72, grit: 0.68, hype: 1, shock: 1.45 }[mood];
   for (const s of [-1, 1]) {
-    const cock = mood === 'cool' && s > 0 ? 0.0045 : 0, t = 0.0068 * F.brow, [b0, b1] = brow;
+    const cock = mood === 'cool' && s > 0 ? (F.relaxed ? 0.002 : 0.007) : 0, t = 0.0078 * F.brow, [b0, b1] = brow;
     fill(flip([[0.013, b0 + cock], [0.032, b1 + 0.004 + cock], [0.056, b1 - 0.006 + cock], [0.054, b1 - 0.0095 + cock], [0.032, b1 - t + 0.001 + cock], [0.014, b0 - t * 1.25 + cock]], s), d.hair === 'bald' ? ink : hc);
-    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, 1.18), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
+    const up = 0.0098 * open, dn = -0.0066 * Math.sqrt(open), eye = (q) => flip(big(q, 0.036, 0.0125, F.relaxed ? 1.03 : 1.18), s), lid = eye([[0.0175, 0.0095], [0.027, 0.0115 + up * 0.9], [0.0365, 0.0125 + up], [0.0495, 0.0145]]), low = eye([[0.0495, 0.0145], [0.037, 0.0115 + dn], [0.026, 0.0105 + dn * 0.8], [0.0175, 0.0095]]);
     c.save(); path([...lid, ...low.slice(1, 3)]); c.fillStyle = '#efe6da'; c.fill(); c.clip(); c.fillStyle = 'rgba(60,30,20,0.28)'; c.fillRect(0, Y(0.0125 + up * 0.5), cw, ch * 0.02);
-    const ex = s * 0.0345 + (mood === 'cool' ? 0.0018 : 0), ey = 0.0128, er = (mood === 'shock' ? 0.0062 : 0.0092) * px;
-    c.fillStyle = '#3a2013'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * 1.25, er, 0, 0, TAU); c.fill();
-    c.fillStyle = '#0c0708'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * 0.7, er * 0.56, 0, 0, TAU); c.fill();
-    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X(ex + 0.0022, ey), Y(ey + 0.0026), er * 0.3, 0, TAU); c.fill();
+    const ex = s * 0.0345 + glance, ey = 0.0128, er = (mood === 'shock' ? 0.0062 : 0.0092) * px;
+    c.fillStyle = '#3a2013'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * (F.relaxed ? 1.82 : 1.25), er, 0, 0, TAU); c.fill();
+    c.fillStyle = '#0c0708'; c.beginPath(); c.ellipse(X(ex, ey), Y(ey), er * (F.relaxed ? 1.03 : 0.7), er * 0.56, 0, 0, TAU); c.fill();
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X(ex + 0.0022, ey), Y(ey + 0.0026), er * (F.relaxed ? 0.16 : 0.3), 0, TAU); c.fill();
     c.restore();
-    line(lid, d.body.fem ? 0.0042 : 0.0034); line(low, 0.0013, ink, 0.65);
+    line(lid, F.relaxed ? 0.0028 : d.body.fem ? 0.0042 : 0.0034); line(low, 0.0013, ink, 0.65);
     if (d.body.fem) line(eye([[0.047, 0.0155], [0.0535, 0.0205]]), 0.003);
     line(eye([[0.021, 0.0165 + up * 0.7], [0.035, 0.0185 + up], [0.049, 0.0175 + up * 0.35]]), 0.0015, dark);
     if (mood === 'grit') line(flip([[0.007, 0.03], [0.0085, 0.018]], s), 0.0022, dark);
     // Nose wings and smile lines.
     fill(flip([[0.0045, -0.0335], [0.0125 * F.nw, -0.0315], [0.0125 * F.nw, -0.0355], [0.006, -0.037]], s), '#2a1411', 0.9);
     line(flip([[0.0175 * F.nw, -0.02], [0.0215 * F.nw, -0.0275], [0.0185 * F.nw, -0.0345]], s), 0.0017, dark);
-    if (mood !== 'shock') line(flip([[0.026, -0.031], [0.034, -0.045], [0.0345, -0.058]], s), 0.0016, dark, mood === 'cool' ? 0.6 : 1);
+    if (!F.relaxed && mood !== 'shock') line(flip([[0.026, -0.031], [0.034, -0.045], [0.0345, -0.058]], s), 0.0016, dark, mood === 'cool' ? 0.6 : 1);
   }
 
   const M = (q) => big(q, 0, -0.058, mood === 'cool' ? 1.15 : 1.28);
   const lip = tone(S, d.body.fem ? 0.78 : 0.72, d.body.fem ? 46 : 22), inside = '#3a0f14';
-  if (mood === 'cool') {          // closed, one corner up
+  if (F.relaxed && (mood === 'cool' || mood === 'grit')) {
+    // A pressed lip during play, lifting slightly to one side at rest.
+    const lift = mood === 'cool' ? 0.004 : 0;
+    const corners = [[-0.024, -0.057], [0.025, -0.057 + lift]];
+    fill([corners[0], [-0.008, -0.05], [0, -0.052], [0.008, -0.05], corners[1],
+      [0.01, -0.066], [-0.01, -0.066]], lip);
+    line([corners[0], [-0.009, -0.057], [0.006, -0.059], corners[1]], 0.0021, inside);
+    line([[-0.008, -0.062], [0, -0.063], [0.007, -0.062]], 0.0017, '#e89c82', 0.5);
+  } else if (grin) {
+    fill(M([[-0.033, -0.051], [0, -0.053], [0.034, -0.045], [0.017, -0.065], [-0.012, -0.068]]), inside);
+    fill(M([[-0.028, -0.053], [0, -0.055], [0.029, -0.049], [0.012, -0.06], [-0.011, -0.062]]), '#fff8e5');
+    line(M([[-0.016, -0.067], [0, -0.069], [0.015, -0.065]]), 0.004, lip);
+  } else if (mood === 'cool') {          // closed, one corner up
     fill(M([[-0.024, -0.057], [-0.009, -0.0495], [0, -0.0512], [0.009, -0.0495], [0.027, -0.0535], [0.012, -0.0655 - 0.002 * F.lip], [-0.01, -0.0665 - 0.002 * F.lip]]), lip);
     line(M([[-0.0265, -0.0585], [-0.01, -0.0572], [0.008, -0.0575], [0.024, -0.054], [0.031, -0.049]]), 0.0027);
   } else if (mood === 'grit') {

@@ -32,6 +32,7 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target, this.hemi, ...this.lamps);
     this.hype = 0; this.shake = 0; this.time = 0;
     this.ballers = [];
+    this.makeBackdrop();
     this.makeBall(); this.makeMarkers(); this.makeParticles();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -74,13 +75,37 @@ export class Stage {
     this.lamps.forEach((l, j) => { const [x, y, z, col, power, reach] = list[j] || [0, 0, 0, '#000', 0, 1]; l.position.set(x, y, z); l.color.set(col); l.intensity = power; l.distance = reach; });
   }
 
-  // lineup: nobody plays, both crews pose for the menu with yours up front.
-  setGame(g, lineup = false) {
-    g.lineup = lineup; this.ball.visible = !lineup; this.setLamps(lineup);
-    if (lineup) g.players.forEach((p) => {
-      const mine = p.team === 0, x = mine ? -2.62 + p.idx * 1.13 : 1.35 + p.idx * 1.22, z = mine ? 8.7 - (p.idx === 1 ? 0.25 : 0) : 6.1 - (p.idx === 1 ? 0.3 : 0);
-      Object.assign(p, { x, z, px: x, pz: z, face: mine ? 0.3 - p.idx * 0.1 : -0.18 - p.idx * 0.1 });
+  // A translucent scrim behind the selected player leaves the venue visible
+  // without darkening the player, ball or foreground floor.
+  makeBackdrop() {
+    const map = canvasTex(2048, 512, (c) => {
+      c.fillStyle = 'rgba(6,7,18,.96)'; c.fillRect(0, 0, 2048, 512);
+      c.translate(1024, 429);
+      for (let x = -192; x <= 192; x += 6) for (let y = -192; y <= 192; y += 6) {
+        const r = 1 - Math.hypot(x, y) / 192;
+        if (r <= 0) continue;
+        c.fillStyle = x < 0 ? '#884837' : '#234863';
+        c.beginPath(); c.arc(x, y, 1.95 * r, 0, Math.PI * 2); c.fill();
+      }
+      const glow = c.createLinearGradient(-92, 0, 92, 0);
+      glow.addColorStop(0, '#ffac52'); glow.addColorStop(1, '#77dfff');
+      c.strokeStyle = glow; c.shadowBlur = 14; c.shadowColor = '#ffe595'; c.lineWidth = 2;
+      c.beginPath(); c.arc(0, 0, 83, 0, Math.PI * 2); c.stroke();
     });
+    this.backdrop = new THREE.Mesh(new THREE.PlaneGeometry(32, 8),
+      new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }));
+    this.backdrop.position.set(0, 4, 7.55);
+    this.backdrop.visible = false;
+    this.scene.add(this.backdrop);
+  }
+
+  setGame(g, lineup = false) {
+    g.lineup = lineup; this.ball.visible = true; this.setLamps(lineup);
+    this.backdrop.visible = lineup;
+    if (lineup) {
+      g.featured ??= 0;
+      g.players.forEach((p) => Object.assign(p, { x: 0, z: 8.7, px: 0, pz: 8.7, face: -0.025 }));
+    }
     for (const b of this.ballers) b.dispose();
     this.ballers = g.players.map((p) => { const b = new Baller(p.def, g.crews[p.team]); this.scene.add(b.root); return b; });
   }
@@ -191,11 +216,16 @@ export class Stage {
 
     let dribble = null;
     g.players.forEach((p, i) => {
+      if (g.lineup && i !== g.featured) return;
       this.ballers[i].update(p, g, dt, t, alpha);
       if (p.fire && Math.random() < dt * 40) this.puff(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 1, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.6, up: 1.6, size: 0.3, life: 0.5, grav: -2, spread: 0.6 });
       else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
     });
 
+    if (g.lineup) {
+      this.ballers[g.featured].showcaseBall(t, this.ball.position);
+      this.ball.rotation.x = t * 1.8;
+    }
     if (g.lineup || g.podium) { this.marks.forEach((m) => { m.ring.visible = m.back.visible = m.arc.visible = false; }); this.updateParticles(dt); this.moveCamera(g, dt, mode); this.draw(); return; }
 
     // Ball: drawn in the hand while held, otherwise wherever physics put it.
@@ -254,10 +284,18 @@ export class Stage {
   moveCamera(g, dt, mode) {
     const b = g.ball, pos = V, look = this.look ??= new THREE.Vector3();
     let rate = 3.6;
-    const zoom = mode === 'menu' ? 1.27 : mode === 'replay' ? 0.7 : 1; if (zoom !== this.zoom) { this.zoom = zoom; this.resize(); }      // the lineup needs a wider lens than the game
+    const zoom = mode === 'menu' ? 0.85 : mode === 'replay' ? 0.7 : 1; if (zoom !== this.zoom) { this.zoom = zoom; this.resize(); }      // use a longer lens for portraits
     if (mode === 'menu') {
-      const a = Math.sin(this.time * 0.3);
-      pos.set(a * 0.22, 1.32 + Math.sin(this.time * 0.23) * 0.05, 13.7); look.set(a * 0.1, innerHeight < 800 ? 1.86 : 1.7, 0); rate = 6;
+      const portrait = innerWidth <= 640 && innerHeight > 520;
+      const top = portrait ? 110 : 0;
+      const bottom = portrait ? 250 : innerWidth <= 900 || innerHeight <= 640 ? 120 : 166;
+      const height = Math.max(2.4, g.players[g.featured].def.h * SIZE + 0.32);
+      const lane = portrait ? 0.92 : 0.36;
+      const span = Math.max(height * innerHeight / Math.max(160, innerHeight - top - bottom),
+        1.76 / (lane * this.camera.aspect));
+      const y = height / 2 - 0.14 + (top - bottom) * span / (2 * innerHeight);
+      pos.set(0, y, 8.7 + span / (2 * Math.tan(this.camera.fov * Math.PI / 360)));
+      look.set(0, y, 8.7); rate = 12;
     } else if (mode === 'replay' && this.cine) {
       // Replays: a long lens down low on the court side, drifting round whoever made the play.
       const c = this.cine, r = this.ballers[c.pid].root.position, side = Math.sign(c.hx) || 1, ball = this.ball.position;
@@ -287,7 +325,7 @@ export class Stage {
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z);
     this.camera.lookAt(this.camLook); this.camera.updateMatrixWorld();
     // A replay lens sits down among the players: anyone right on top of it would fill the screen, so they step out of shot.
-    for (const bl of this.ballers) bl.root.visible = mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
+    for (const bl of this.ballers) bl.root.visible = g.lineup ? bl === this.ballers[g.featured] : mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
     this.camera.getWorldDirection(this.aim ??= new THREE.Vector3()).add(this.camera.position);
   }
 

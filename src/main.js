@@ -11,8 +11,8 @@ import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } fr
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
-const ROWS = ['crew', 'rival', 'court', 'mode', 'go'];
-const pick = { court: 0, crew: 3, rival: 0, mode: 0, row: 4 };
+const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go'];
+const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
 
 const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
@@ -29,7 +29,13 @@ function drawMenu() {
   };
   head('crew', crew, pick.mode === 2 ? 'Both of you' : p2 ? 'Player 1' : 'Your crew');
   head('rival', rival, p2 ? 'Player 2' : 'Up against');
-  $('#cards').innerHTML = [...crew.players, ...rival.players].map((p, i) => { const c = i < 3 ? crew : rival; return `<div class="card ${i < 3 ? 'mine' : ''}" style="--c:${c.main};--t:${c.text}"><b>${p.name}</b>${i < 3 ? `<em>${p.tag}</em>${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${p[k] * 10}%"></i></div>`).join('')}` : ''}</div>`; }).join('');
+  $('#roster').innerHTML = crew.players.map((p, i) =>
+    `<button data-featured="${i}" aria-pressed="${i === pick.featured}"><span>${p.num}</span>${p.name}</button>`).join('');
+  $('#opponents').textContent = rival.players.map(p => p.name).join('  ·  ');
+  const player = crew.players[pick.featured];
+  $('#profile').innerHTML = `<h2 style="--letters:${Math.max(...player.name.split(' ').map(w => w.length))}">${player.name}</h2>
+    <p>${player.tag}</p>
+    <div id="ratings">${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${player[k] * 10}%"></i><b>${player[k]}</b></div>`).join('')}</div>`;
   $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
   $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><i></i><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div></button>`).join('');
   $('#where').textContent = court.name;
@@ -41,9 +47,10 @@ function drawControls() { padsSeen = padCount(); const n = MODES[pick.mode][1].l
 function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
 
 function change(row, d, to) {
-  const n = { court: COURTS.length, mode: MODES.length }[row] || CREWS.length;
+  const n = { featured: CREWS[pick.crew].players.length, court: COURTS.length, mode: MODES.length }[row] || CREWS.length;
   if (row === 'go') return;
   pick[row] = to ?? (pick[row] + d + n) % n;
+  if (row === 'crew') pick.featured = 0;
   if (row === 'court') {
     const home = COURTS[pick.court].home;                 // the locals always want to play
     pick.rival = home === pick.crew ? (home + 1) % CREWS.length : home;
@@ -51,18 +58,19 @@ function change(row, d, to) {
   if (pick.crew === pick.rival) pick.rival = (pick.rival + (d || 1) + CREWS.length) % CREWS.length;
   sfx('move');
   drawMenu();
-  if (row !== 'mode') attract(row === 'court' ? 'rival' : row);
+  if (row === 'featured') game.featured = pick.featured;
+  else if (row !== 'mode') attract();
 }
 
-function attract(reactTo) {          // both crews line up on the court you picked
+function attract() {
   stage.setCourt(pick.court);
   setTrack(COURTS[pick.court].track);
   newGame([], true);
-  if (reactTo) game.players.forEach((p) => { if ((p.team === 0) === (reactTo === 'crew')) stage.ballers[p.id].react('hype', 0.9 + p.idx * 0.25); });
 }
 
 function newGame(humans, lineup = false) {
   game = createGame(CREWS[pick.crew], CREWS[pick.rival], humans);
+  if (lineup) game.featured = pick.featured;
   stage.setGame(game, lineup); stage.cut();
   acc = 0; slow = 1; endT = 0;
   tape.reset(); cue = null; lastReplay = -1e9; if (cine) endReplay(true);
@@ -132,6 +140,7 @@ document.addEventListener('click', (e) => {
   const row = b.closest('[data-row]')?.dataset.row; if (!row) return;
   pick.row = ROWS.indexOf(row);
   if (b.dataset.step) change(row, +b.dataset.step);
+  if (b.dataset.featured) change('featured', 0, +b.dataset.featured);
   if (b.dataset.court) change('court', 0, +b.dataset.court);
   if (b.dataset.mode) change('mode', 0, +b.dataset.mode);
 });
@@ -253,19 +262,6 @@ function drawBubble() {
   el.style.left = `${Math.max(130, Math.min(innerWidth - 130, x))}px`; el.style.top = `${Math.max(170, y - up)}px`;
 }
 
-// Name cards sit under each player's feet in the lineup.
-// The crew names sit above the tallest head in each crew, but never over the title.
-function placeCards() {
-  document.querySelectorAll('.card').forEach((el, i) => { el.style.left = `${stage.above(game.players[i])[0]}px`; });
-  const floor = $('#menu h1').getBoundingClientRect().bottom + 4;
-  [['crew', 0], ['rival', 1]].forEach(([row, team]) => {
-    const el = $(`.pickrow[data-row=${row}]`); if (!el || innerWidth <= 900) return;
-    el.style.top = ''; const css = el.offsetTop;
-    const head = Math.min(...game.players.filter((p) => p.team === team).map((p) => stage.above(p)[1]));
-    el.style.top = `${Math.max(floor, Math.min(css, head - el.offsetHeight))}px`;
-  });
-}
-
 let issue = 0;
 function showEnd() {
   const w = game.winner, solo = game.humans.every((h) => h.team === 0), c = COURTS[pick.court];
@@ -352,9 +348,8 @@ function frame(now) {
   stage.tune(real);
   padNav(nav);
   if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } drawControls(); }
-  if (screen === 'menu') placeCards();
-  else if (!paused && cine) runReplay(dt);
-  else if (!paused) {
+  if (!paused && cine) runReplay(dt);
+  else if (!paused && screen !== 'menu') {
     slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
     acc += dt * slow;
     let ran = false;

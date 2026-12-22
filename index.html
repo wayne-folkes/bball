@@ -25,23 +25,41 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 /* Block letters with an ink edge and a hard drop, like the painted signs on the courts. */
 .block { font-family: var(--big); font-weight: 400; line-height: .92; paint-order: stroke fill; -webkit-text-stroke: .13em var(--plate); text-shadow: .035em .035em 0 var(--d), .07em .07em 0 var(--d), .105em .105em 0 var(--d), .14em .14em 0 var(--plate); }
 
-/* Menu: your crew up front, the other lot waiting behind them. */
-#menu { position: fixed; inset: 0; overflow: hidden; }
-#menu h1 { --d: #e3262e; position: absolute; left: clamp(14px, 2.4vw, 40px); top: clamp(10px, 2.6vh, 30px); font-size: clamp(44px, 10.4vh, 124px); color: var(--go); transform: rotate(-4deg); transform-origin: left top; padding-top: .3em; }
-.pickrow { position: absolute; top: 27vh; padding: 6px 4px; } .pickrow small { display: inline-block; font-size: 15px; font-weight: 700; background: var(--plate); padding: 3px 10px; }
-.pickrow[data-row=crew] { left: clamp(10px, 2.2vw, 36px); width: 52vw; } .pickrow[data-row=rival] { right: clamp(10px, 2.2vw, 36px); width: 42vw; text-align: right; top: 31vh; }
-.who { display: flex; align-items: center; gap: 8px; margin-top: 2px; } [data-row=rival] .who { justify-content: flex-end; }
-.who strong { font: 400 clamp(26px, 6.2vh, 72px)/1 var(--big); color: var(--t); background: var(--c); padding: .16em .36em .1em; transform: skewX(-8deg); box-shadow: .1em .1em 0 var(--plate); white-space: nowrap; }
-[data-row=rival] .who strong { font-size: clamp(20px, 4.2vh, 50px); }
-.who button { width: 48px; height: 48px; display: grid; place-items: center; background: var(--plate); transform: skewX(-8deg); flex: none; } .who button:hover { background: var(--go); } .who button:hover .arr { border-color: #111; }
-.arr { width: 14px; height: 14px; border: solid #fff; border-width: 4px 4px 0 0; transform: skewX(8deg) rotate(45deg); margin-left: -5px; } .arr.l { transform: skewX(8deg) rotate(-135deg); margin: 0 0 0 5px; }
-.pickrow.sel .who strong { outline: 4px solid var(--go); outline-offset: 3px; }
-#cards { position: absolute; left: 0; right: 0; bottom: 176px; height: 0; }
-.card { position: absolute; bottom: 0; transform: translateX(-50%); width: clamp(150px, 13.4vw, 220px); background: var(--c); color: var(--t); padding: 8px 10px 6px; clip-path: polygon(5% 0, 100% 0, 95% 100%, 0 100%); }
-.card b { display: block; font: 400 clamp(15px, 2.4vh, 21px)/1.05 var(--big); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 5%; } .card em { display: block; font-style: normal; font-size: 13px; line-height: 1.15; padding: 2px 5% 4px; min-height: 2.6em; }
-.card:not(.mine) { width: clamp(120px, 10.6vw, 176px); padding: 6px 6px 4px; } .card:not(.mine) b { font-size: clamp(12px, 1.06vw, 16px); }
-.stat { display: grid; grid-template-columns: 40px 1fr; align-items: center; font-size: 13px; line-height: 1.2; padding: 0 5% 0 4%; font-weight: 700; } .stat i { height: 7px; background: rgba(0, 0, 0, .38); } .stat i::after { content: ""; display: block; height: 100%; width: var(--v); background: var(--t); }
-#base { position: absolute; left: 0; right: 0; bottom: 0; height: 166px; background: var(--plate); display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 25vw, 380px); gap: 0 clamp(12px, 2vw, 32px); padding: 16px clamp(12px, 2.4vw, 40px) 12px; }
+/* Crew selection leaves the middle of the court clear for the featured player. */
+#menu { --dock: 166px; --edge: 3vw; position: fixed; inset: 0; overflow: hidden;
+  background: linear-gradient(90deg, #07070efc, #07070ec9 23%, transparent 42% 58%, #07070ec9 77%, #07070efc); }
+#menu::before { content: ""; position: absolute; inset: 0 0 var(--dock); pointer-events: none;
+  background: radial-gradient(#fff2 1px, transparent 1.5px) 0 0 / 7px 7px;
+  mask-image: linear-gradient(90deg, black, transparent 36% 64%, black); }
+#menu h1 { --d: #e3262e; position: absolute; left: var(--edge); top: 2.6vh; padding-top: .2em;
+  font-size: min(5vw, 7vh); color: var(--go); transform: rotate(-4deg); }
+#matchup { position: absolute; inset: 14vh var(--edge) var(--dock); display: grid;
+  grid-template-columns: 29vw 29vw; justify-content: space-between; grid-template-rows: auto 1fr; }
+.pickrow small { display: block; font-size: clamp(11px, 1vw, 17px); font-weight: 800; text-transform: uppercase; letter-spacing: .14em; margin-bottom: .4em; }
+.pickrow[data-row=rival] { text-align: right; }
+.pickrow .who { display: grid; grid-template-columns: auto 1fr auto; gap: 4px; transform: skewX(-7deg); }
+.pickrow strong { display: grid; place-content: center; text-align: center; font: 400 min(1.87vw, 3.5vh)/1 var(--big); color: var(--t); background: var(--c); padding-top: .12em; }
+.pickrow button { width: clamp(26px, 3.4vw, 60px); height: clamp(32px, 6vh, 64px); display: grid; place-items: center; background: #292832; }
+.pickrow button:hover { background: var(--go); color: #111; }
+.arr { width: .68em; height: .68em; border: solid currentColor; border-width: 3px 3px 0 0; transform: rotate(45deg); margin-left: -.3em; }
+.arr.l { transform: rotate(-135deg); margin: 0 0 0 .3em; }
+.pickrow.sel .who, #roster.sel { outline: 2px solid var(--go); outline-offset: 4px; }
+#opponents { text-align: right; margin-top: .65em; font-weight: bold; font-size: clamp(11px, 1.15vw, 20px); color: #dedce5; }
+#roster { align-self: center; display: grid; gap: .35em; }
+#roster button { display: flex; align-items: center; text-align: left; gap: .6em; padding: .45em .7em .45em .5em;
+  font: 400 min(2.32vw, 4.1vh)/1 var(--big); background: #191923e6; transform: skewX(-6deg); border-left: .2em solid #ffffff42; }
+#roster span { font-size: .7em; width: 1.6em; text-align: center; color: var(--go); }
+#roster button:hover { background: #373744; }
+#roster [aria-pressed=true] { color: #100f14; background: var(--go); border-color: white; }
+#roster [aria-pressed=true] span { color: inherit; }
+#profile { align-self: center; text-align: right; }
+#profile h2 { font: 400 min(5.6vw, 7.5vh, calc(33vw / var(--letters)))/.97 var(--big); text-transform: uppercase; color: #fff8de; transform: skewX(-6deg); text-shadow: .055em .055em #000; }
+#profile p { font: 400 min(2.05vw, 3.4vh)/1.1 "Sedgwick Ave Display", var(--sign); color: var(--go); margin: .4em 0 .8em; }
+.stat { display: grid; grid-template-columns: 3em 1fr 1.6em; align-items: center; font-size: clamp(12px, min(1.35vw, 2.45vh), 24px); line-height: 1.6; font-weight: 700; text-align: left; }
+.stat b { text-align: right; }
+.stat i { height: .58em; background: #ffffff36; transform: skewX(-10deg); mask-image: repeating-linear-gradient(90deg, black 0 calc(10% - 3px), transparent calc(10% - 3px) 10%); }
+.stat i::after { content: ""; display: block; height: 100%; width: var(--v); background: var(--go); }
+#base { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); background: var(--plate); display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 25vw, 380px); gap: 0 clamp(12px, 2vw, 32px); padding: 16px clamp(12px, 2.4vw, 40px) 12px; }
 #base::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 3px; background: #fff; }
 #where { font: 400 clamp(17px, 2.8vh, 26px)/1 var(--big); color: var(--go); padding: 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #stops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; } #stops::before { content: ""; position: absolute; left: 8.3%; right: 8.3%; top: 15px; height: 9px; background: var(--go); }
@@ -140,9 +158,50 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 #load.fail .ld-court, #load.fail .ld-line { display: none; }
 @media (max-height: 560px) { .ld-court { display: none; } }
 @media (prefers-reduced-motion: reduce) { #load *, #load *::before, #load *::after { animation: none !important; transition: none !important; } .ld-streak, .ld-pow { display: none; } .ld-shadow { transform: scale(1.1); } .ld-logo { transform: rotate(-4deg); } }
-@media (max-width: 900px) { #cards, #keys { display: none; } .pickrow[data-row=crew], .pickrow[data-row=rival] { width: auto; left: 10px; right: 10px; text-align: left; } .pickrow[data-row=rival] { top: 45vh; } [data-row=rival] .who { justify-content: flex-start; } #base { grid-template-columns: minmax(0, 1fr); height: auto; gap: 10px; } .side .nm { font-size: 14px; } }
-@media (max-width: 640px) { .stop b { font-size: 12px; } .stop .rt { display: none; } .side .nm { display: none; } .side, .side.b { grid-template-columns: 1fr; } }
-@media (max-height: 800px) and (min-width: 901px) { .card em { display: none; } #cards { bottom: 170px; } #menu h1 { font-size: 9vh; } .pickrow[data-row=crew] { top: 18.5vh; } .pickrow[data-row=rival] { top: 23vh; } .who strong { font-size: 5vh; }  }
+@media (max-width: 900px), (max-height: 640px) {
+  #menu { --dock: 120px; }
+  #keys, #opponents, .stop .rt { display: none; }
+  #base { padding: 15px 12px 6px; grid-template-columns: minmax(0, 1fr) 31vw; gap: 10px; }
+  .stop b, .modes button { font-size: 12px; }
+  #go { height: 50px; font-size: 24px; }
+  .side .nm { font-size: 14px; }
+  #matchup { top: max(52px, 12vh); }
+  #menu h1 { font-size: min(5vw, 6vh); }
+  #menu ~ #howto, #menu ~ #mute { top: 5px; min-height: 32px; padding: 6px; font-size: 12px; }
+  #howto { right: 92px; }
+}
+@media (max-width: 640px) {
+  .side .nm { display: none; }
+  .side, .side.b { grid-template-columns: 1fr; }
+  .stop b, .modes button { font-size: 10px; }
+  #where { font-size: 13px; }
+}
+@media (max-width: 640px) and (min-height: 521px) {
+  #matchup { top: 48px; grid-template-columns: 46vw 46vw; grid-template-rows: auto 1fr auto auto; }
+  .pickrow strong { font-size: 3vw; }
+  #menu h1 { font-size: 7vw; top: 8px; }
+  #roster, #profile { grid-column: 1/-1; grid-template-columns: repeat(3, 1fr); }
+  #roster { grid-row: 3; }
+  #roster button { font-size: 2.85vw; height: 40px; gap: .25em; }
+  #profile { grid-row: 4; display: grid; grid-template-columns: 42% 1fr; align-items: center; height: 88px; background: #080810e6; padding: 0 8px; gap: 10px; }
+  #profile h2 { text-align: left; font-size: min(7vw, calc(45vw / var(--letters))); }
+  #profile p { display: none; }
+  .stat { line-height: 1.4; }
+  #base { grid-template-columns: 1fr; grid-template-rows: 64px 32px; gap: 4px; padding: 12px 8px 4px; }
+  #base > div:not(#keys) { display: flex; gap: 6px; }
+  .modes { flex: 1; }
+  #go { width: 30%; height: 34px; font-size: 18px; margin: 0; }
+  #where { padding: 2px 0; }
+  .stop > i { width: 18px; height: 18px; border-width: 4px; }
+  #stops::before { top: 12px; height: 6px; }
+}
+@media (max-height: 520px) {
+  #profile p { display: none; }
+  #profile h2 { font-size: min(3.1vw, 5vh); margin-bottom: 6px; }
+  .stat { font-size: 11px; line-height: 1.2; }
+  .pickrow small { letter-spacing: .03em; }
+  #matchup { top: 40px; }
+}
 @media (prefers-reduced-motion: reduce) { #call.on, #count.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full, #burst.on { animation: none; } }
 
 /* The recap: tomorrow's paper on the left, the player of the game on a slab of the winners' colour on the right. */
@@ -231,9 +290,12 @@ body.replay #cine .bar { transform: none; }
 
 <main id="menu" hidden>
   <h1 class="block">Got Next</h1>
-  <section class="pickrow" data-row="crew"></section>
-  <section class="pickrow" data-row="rival"></section>
-  <div id="cards"></div>
+  <div id="matchup">
+    <section class="pickrow" data-row="crew"></section>
+    <div><section class="pickrow" data-row="rival"></section><p id="opponents"></p></div>
+    <section id="roster" data-row="featured" aria-label="Preview a player"></section>
+    <section id="profile" aria-live="polite"></section>
+  </div>
   <div id="base">
     <section id="line" data-row="court"><div id="where"></div><div id="stops"></div></section>
     <div><section class="modes" data-row="mode"></section><button id="go" data-row="go">Run it</button></div>

@@ -7,7 +7,7 @@ const LEVELS = 5;
 
 export class Post {
   constructor(renderer) {
-    this.r = renderer;
+    this.r = renderer; this.bloomCut = 1.05;
     const half = { type: THREE.HalfFloatType };
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...half, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false }));
@@ -50,7 +50,8 @@ export class Post {
     this.mix.uniforms.px.value.set(1.15 / w, 1.15 / h).multiplyScalar(Math.max(1, h / 900));
   }
 
-  grade({ sat = 1.12, shadow = [1, 1, 1], light = [1, 1, 1], bloom = 0.22, vig = 0.7 } = {}) {
+  grade({ sat = 1.12, shadow = [1, 1, 1], light = [1, 1, 1], bloom = 0.22, bloomCut = 1.05, vig = 0.7 } = {}) {
+    this.bloomCut = bloomCut;
     const u = this.mix.uniforms; u.sat.value = sat; u.bloom.value = bloom; u.vig.value = vig; u.shadow.value.setRGB(...shadow); u.light.value.setRGB(...light);
   }
 
@@ -61,7 +62,7 @@ export class Post {
   render(scene, camera) {
     const auto = this.r.autoClear; this.r.setRenderTarget(this.main); this.r.render(scene, camera);
     const d = this.down.uniforms, u = this.up.uniforms;
-    this.mips.forEach((m, i) => { const s = i ? this.mips[i - 1] : this.main; d.t.value = s.texture; d.d.value.set(1 / s.width, 1 / s.height); d.cut.value = i ? 0 : 1.05; this.draw(this.down, m); });
+    this.mips.forEach((m, i) => { const s = i ? this.mips[i - 1] : this.main; d.t.value = s.texture; d.d.value.set(1 / s.width, 1 / s.height); d.cut.value = i ? 0 : this.bloomCut; this.draw(this.down, m); });
     this.r.autoClear = false;
     for (let i = LEVELS - 1; i > 0; i--) { const s = this.mips[i]; u.t.value = s.texture; u.d.value.set(1 / s.width, 1 / s.height); this.draw(this.up, this.mips[i - 1]); }
     this.r.autoClear = auto;

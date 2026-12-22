@@ -149,8 +149,9 @@ function torso(m, d) {
   const lats = (k) => (a) => 1 + k * B2(a, 0.42, 0.38) + 0.05 * mu * B2(a, Math.PI - 1.0, 0.5) + 0.02 * B2(a, Math.PI / 2, 0.4) - 0.035 * bump(a, Math.PI, 0.25);
   const gut = (k, lb = 0) => (a) => 1 + belly * k * bump(a, 0, 0.95) - lb * bump(a, Math.PI, 0.8);
   const R = [
-    [1.672, 0.058 * dp ** 0.6, 0.06, -0.012, 2], [1.64, 0.072 * dp, 0.07, -0.014, 2], [1.622, 0.122 * w, 0.082 * dp, -0.014, 2],
-    [1.609, 0.162 * w, 0.093 * dp, -0.013, 2.1, trap(0.1)], [1.59, 0.2 * w, 0.104 * dp, -0.009, 2.3, clav(0.05)],
+    [1.653, 0.056 * dp, 0.058 * dp, -0.012, 2], [1.64, 0.078 * dp, 0.073 * dp, -0.014, 2],
+    [1.617, 0.116 * w, 0.082 * dp, -0.014, 2, trap(0.12)],
+    [1.597, 0.163 * w, 0.095 * dp, -0.013, 2.1, trap(0.12)], [1.577, 0.201 * w, 0.108 * dp, -0.009, 2.3, clav(0.08)],
     [1.545, 0.226 * w, 0.124 * dp, 0.002, 2.5, chest(0.07 * mu, 0.1)], [1.47, 0.228 * w, 0.142 * dp, 0.011, 2.5, chest(0.11 * mu, 0.08)],
     [1.4, 0.214 * w * waist ** 0.4, 0.132 * dp, 0.01, 2.5, lats(0.08 * mu)], [1.345, 0.192 * w * waist ** 0.7, 0.12 * dp, 0.008, 2.45, gut(0.08, 0.02)],
     [1.29, 0.176 * w * waist, 0.113 * dp, 0.006, 2.4, gut(0.2, 0.05)], [1.19, 0.161 * w * waist, 0.107 * dp, 0.004, 2.3, gut(0.42, 0.06)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
@@ -184,7 +185,7 @@ function arm(m, d, s, crew) {
   const delt = (k) => (a) => 1 + k * M * bump(a, out, 0.95) + 0.04 * M * bump(a, 0, 0.8);
   const bi = (k) => (a) => 1 + k * M * bump(a, 0.15 * s, 0.75) + k * 0.7 * M * bump(a, Math.PI - 0.3 * s, 0.7) - 0.05 * bump(a, -out, 0.6);
   const fore = (k) => (a) => 1 + k * M * bump(a, 0.7 * s, 0.75) - 0.04 * bump(a, -out, 0.7);
-  const rings = [[0.064, 0.012], [0.057, 0.04], [0.034, 0.066, delt(0.08)], [0, 0.077, delt(0.12)], [-0.05, 0.073, delt(0.1)], [-0.1, 0.063, bi(0.07)], [-0.15, 0.064, bi(0.1)], [-0.2, 0.059, bi(0.08)], [-0.25, 0.05, bi(0.03)], [-0.285, 0.046], [-0.31, 0.047, (a) => 1 + 0.08 * bump(a, Math.PI, 0.5)], [-0.345, 0.052, fore(0.08)], [-0.39, 0.054, fore(0.1)], [-0.44, 0.047, fore(0.05)], [-0.5, 0.037], [-0.55, 0.031], [-0.592, 0.0285]];
+  const rings = [[0.052, 0.016], [0.043, 0.042], [0.024, 0.061, delt(0.05)], [-0.009, 0.074, delt(0.09)], [-0.052, 0.071, delt(0.11)], [-0.1, 0.063, bi(0.07)], [-0.15, 0.064, bi(0.1)], [-0.2, 0.059, bi(0.08)], [-0.25, 0.05, bi(0.03)], [-0.285, 0.046], [-0.31, 0.047, (a) => 1 + 0.08 * bump(a, Math.PI, 0.5)], [-0.345, 0.052, fore(0.08)], [-0.39, 0.054, fore(0.1)], [-0.44, 0.047, fore(0.05)], [-0.5, 0.037], [-0.55, 0.031], [-0.592, 0.0285]];
   m.loft(rings.map(([o, r, f], i) => {
     const e = -o - J0.elbow, bend = Math.max(0, Math.min(1, 0.5 + e / 0.09));
     let c = d.skin;
@@ -192,12 +193,12 @@ function arm(m, d, s, crew) {
     if (sail && o > -0.2) c = i % 2 ? crew.main : crew.trim;
     if (cloth && o > reach) c = cloth;
     if (wrist && (o === -0.5)) c = wrist;
-    return { x: x + (o > 0.03 ? -s * 0.012 : 0), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > 0.05 ? ['torso', sh, 0.55] : o > 0.02 ? ['torso', sh, 0.85] : [sh, el, bend] };
+    return { x: x - s * 0.05 * smooth01((o + 0.04) / 0.092), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f, p: 2.1, c, b: o > -0.04 ? ['torso', sh, 1 - 0.8 * smooth01((o + 0.04) / 0.092)] : [sh, el, bend] };
   }), { seg: 24 });
   if (sl === 'long') m.loft([[-0.47, 0.05], [-0.48, 0.056], [-0.535, 0.05], [-0.54, 0.04]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: crew.trim, b: el })), { seg: 16 });     // ribbed cuff
   else if (cloth || sail) {     // loose sleeve hem
     const c = cloth || crew.main, hem = crew.trim;
-    m.loft([[-0.02, 0.083, c], [-0.1, 0.086, c], [-0.17, 0.09, hem], [-0.19, 0.091, hem], [-0.185, 0.07, shade(c, 0.5)]].map(([o, r, cc]) => ({ x, y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc, b: sh })), { seg: 18 });
+    m.loft([[-0.012, 0.061, c], [-0.04, 0.079, c], [-0.1, 0.086, c], [-0.17, 0.09, hem], [-0.19, 0.091, hem], [-0.185, 0.07, shade(c, 0.5)]].map(([o, r, cc]) => ({ x, y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc, b: sh })), { seg: 18 });
   }
   if (wrist) m.loft([[-0.5, 0.034], [-0.505, 0.043], [-0.545, 0.042], [-0.55, 0.03]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: wrist, b: el })), { seg: 16 });
   if (gear.includes('epaulettes')) {
@@ -206,16 +207,16 @@ function arm(m, d, s, crew) {
   }
   // Hand: palm faces the thigh, fingers slightly spread, index on its own bone so it can point.
   const glove = gear.includes('gloves') ? '#ffffff' : d.skin, h = 1.15 * (0.86 + d.body.m * 0.14), y0 = y - J0.elbow - J0.wrist, X = (v) => x + v * h;
-  m.loft([[0.012, 0.024, 0.026], [-0.02, 0.022, 0.034], [-0.055, 0.02, 0.043], [-0.078, 0.0165, 0.045], [-0.091, 0.012, 0.043], [-0.1, 0.0065, 0.038], [-0.105, 0.002, 0.024]].map(([o, rx, rz]) => ({ x: x + s * (o < -0.07 ? 0.002 * h : 0), y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.6, c: glove, b: wr })), { seg: 14 });
+  m.loft([[0.012, 0.024, 0.026], [-0.02, 0.022, 0.034], [-0.055, 0.022, 0.046], [-0.078, 0.019, 0.047], [-0.091, 0.012, 0.043], [-0.1, 0.0065, 0.038], [-0.105, 0.002, 0.024]].map(([o, rx, rz]) => ({ x: x + s * (o < -0.07 ? 0.002 * h : 0), y: y0 + o * h, z: 0.002, rx: rx * h, rz: rz * h, p: 2.6, c: glove, b: wr })), { seg: 14 });
   // Fingers: rounded pads, knuckle swells at each joint and a gentle curl toward the palm, with a sliver of gap between them.
   const F = [[0, 0, 0.0112], [0.22, 0.003, 0.0098], [0.45, 0.01, 0.0104], [0.6, 0.017, 0.0092], [0.76, 0.027, 0.0092], [0.89, 0.036, 0.0086], [0.965, 0.041, 0.0064], [1, 0.043, 0.0024]];
   [[0.0315, 0.082, ix], [0.0105, 0.092, fi], [-0.0105, 0.086, fi], [-0.0315, 0.068, fi]].forEach(([z, len, b], n) => {
-    const t = (u, bendX) => [X(-s * bendX), y0 - (0.094 + len * u) * h, 0.002 + z * h * (1 + u * 0.2)], th = n === 3 ? 0.9 : 1;
-    m.tube([{ p: t(-0.32, 0), r: 0.006 * h }, { p: t(-0.1, -0.006), r: 0.0108 * h * th }, ...F.map(([u, bx, r]) => ({ p: t(u, bx), r: r * h * th }))].map((q) => ({ ...q, c: glove, b })), { seg: 8, ink: 0.0045 });
+    const t = (u, bendX) => [X(-s * bendX * (0.78 + 0.14 * n)), y0 - (0.094 + len * u) * h, 0.002 + z * h * (1 + u * 0.38)], th = n === 3 ? 0.9 : 1;
+    m.tube([{ p: t(-0.32, 0), r: 0.006 * h }, { p: t(-0.1, -0.006), r: 0.0108 * h * th }, ...F.map(([u, bx, r]) => ({ p: t(u, bx), r: r * h * th }))].map((q) => ({ ...q, c: glove, b })), { seg: 8, ink: 0.0025 });
   });
   // Thumb from a fleshy pad at the heel of the palm, ending in a rounded tip.
   m.blob(wr, X(-s * 0.009), y0 - 0.04 * h, 0.019 * h, 0.014 * h, 0.03 * h, 0.016 * h, glove, { seg: 10, rows: 6, ink: 0.003 });
-  m.tube([[0.024, 0.018, 0.009], [0.03, 0.03, 0.0135], [0.031, 0.05, 0.0128], [0.028, 0.066, 0.0118], [0.025, 0.082, 0.0112], [0.023, 0.093, 0.0085], [0.022, 0.1, 0.003]].map(([z, o, r], i) => ({ p: [X(-s * (0.002 + i * 0.0055)), y0 - o * h, (z + 0.012 + i * 0.005) * h], r: r * h, c: glove, b: wr })), { seg: 8, ink: 0.0045 });
+  m.tube([[0.024, 0.018, 0.009], [0.03, 0.03, 0.0135], [0.031, 0.05, 0.0128], [0.028, 0.066, 0.0118], [0.025, 0.082, 0.0112], [0.023, 0.093, 0.0085], [0.022, 0.1, 0.003]].map(([z, o, r], i) => ({ p: [X(-s * (0.002 + i * 0.0055)), y0 - o * h, (z + 0.012 + i * 0.005) * h], r: r * h, c: glove, b: wr })), { seg: 8, ink: 0.0025 });
 }
 
 function leg(m, d, s, crew) {
@@ -610,10 +611,19 @@ function hair(m, d, crew, at, hs) {
 // ---------------------------------------------------------------- head, hair and headgear
 const HS = 1.14;      // slight caricature: heads run a touch large
 function head(m, d, crew) {
-  const cy = J0.neck + 0.137, hs = HS * d.body.head, F = d.face;
+  const cy = J0.neck + 0.166, hs = HS * d.body.head, F = d.face;
   const at = ([x, y, z]) => [x * hs, cy + y * hs, 0.012 + z * hs];
   const SEG = 72, ROWS = 50;
-  m.loft([[1.63, 0.066], [1.67, 0.057], [1.72, 0.055], [1.76, 0.052]].map(([y, r]) => ({ y, z: -0.012, rx: r * Math.sqrt(d.body.m), rz: r * 1.06 * Math.sqrt(d.body.m), c: d.skin, b: ['torso', 'head', Math.max(0, Math.min(1, (y - 1.63) / 0.09))] })), { seg: 18 });
+  // Wind from skull to collar so the neck faces out. The paired tendons
+  // run from behind the ears toward the notch between the collarbones.
+  const neck = Math.sqrt(d.body.m);
+  m.loft([[1.795, 0.061, 1.42], [1.753, 0.056, 1.15], [1.712, 0.052, 0.86],
+    [1.675, 0.056, 0.59], [1.644, 0.068, 0.38], [1.621, 0.079, 0.28]]
+    .map(([y, r, at]) => ({
+      y, z: -0.012 + 0.075 * (y - 1.64), rx: r * neck, rz: r * 1.08 * neck,
+      f: (a) => 1 + 0.08 * bump(Math.abs(a), at, 0.24),
+      c: d.skin, b: ['torso', 'head', smooth01((y - 1.64) / 0.112)],
+    })), { seg: 24, ink: 0.003 });
   const ang = (j) => { const u = j / SEG * 2 - 1; return Math.PI * (0.45 * u + 0.55 * u ** 3); };
   m.grid(ROWS + 1, SEG, (i, j) => at(headPoint(ang(j), i / ROWS, F)), () => ({ c: '#ffffff', b: 'head' }), { mat: FACE, ink: 0.0045, uv: (i, j) => [j / SEG, (Math.cos(i / ROWS * Math.PI) + 1) / 2] });
   for (const s of [-1, 1]) {
@@ -730,6 +740,8 @@ function rim(mat, { skin, face = 0, from = 0.54 } = {}) {
       vec3 tint = mix(cool, warm, isSkin);
       vec3 fill = (mix(gnd, sky, up) + ambientLightColor) * tint;
       vec3 col = alb * RECIPROCAL_PI * (fill * 1.05 + Lc * lit * (.72 + .38 * form));
+      // Preserve skin detail under dim lamps, especially in reverse-angle replays.
+      col += isSkin * (1. - lit) * alb * vec3(.22, .19, .17);
       // Skin glows a little where light turns to shadow.
       col += alb * RECIPROCAL_PI * Lc * isSkin * vec3(.28, .07, .02) * (1. - abs(lit - .5) * 2.);
       // Speculars: soft sheen on skin, a band across hair, a sharp hit on shoes and metal.

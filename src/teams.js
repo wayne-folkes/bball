@@ -94,7 +94,7 @@ export const CREWS = [
     players: [
       P('Sixth Ave', 6, 1.78, [10, 6, 4, 7], '#704530', {
         tag: 'Beats every light', hair: 'puffs', hairCol: '#1a1210',
-        body: { w: 0.82, m: 0.86, belly: 0, leg: 1.05, head: 1.06, fem: 1 }, face: { jaw: 0.74, nose: 0.75, nw: 1.05, lip: 1.3, chin: 0.75, brow: 0.9, eye: 1.3 },
+        body: { w: 0.82, m: 0.86, belly: 0, leg: 1.05, head: 1.06, fem: 1 }, face: { relaxed: true, jaw: 0.97, nose: 0.88, nw: 1.12, lip: 1.08, chin: 0.74, brow: 0.77, eye: 0.91 },
         fit: { top: 'tank', short: 0.7, sock: 0.36, shoe: '#ffe23d', gear: ['band', 'wristL', 'wristR'] },
         wear: { top: '#d8232a', alt: '#f5f1e6', print: 'stripes', crop: true, bottom: '#17131f', balt: '#d8232a', bprint: 'solid' },
         swag: { bounce: 1.4, lean: 0.12, arms: 1.35, idle: 'bop', party: 'taxi' },

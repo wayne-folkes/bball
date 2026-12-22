@@ -1,7 +1,7 @@
 // Brings a character to life: a bone rig posed from game state every frame.
 import * as THREE from 'three';
 import { makeParts, BONES, J, LEG } from './body.js';
-import { IDLES, PARTIES, arms } from './poses.js';
+import { IDLES, PARTIES, arms, showcase, dribblePhase } from './poses.js';
 import { clamp, INTRO, SIZE, TRICK_T } from './sim.js';
 import { BONES as MOVERS, CLIPS, sample, bounce, gait } from './moves.js';
 
@@ -50,6 +50,7 @@ export class Baller {
     const W = this.def.swag, T = {}, t = time + this.def.num * 1.7, u = p.t, has = g.ball.holder === p, speed = Math.hypot(p.vx, p.vz);
     for (const j of JOINTS) T[j] = 0;
     Object.assign(T, { by: -0.045, lx: W.lean, lhx: -0.24, rhx: -0.24, lkx: 0.34, rkx: 0.34, lhz: 0.1, rhz: -0.1, lsx: -0.1, rsx: -0.1, lsz: 0.2, rsz: -0.2, lex: -0.35, rex: -0.35, lc: 0.4, rc: 0.4 });
+    if (g.lineup && g.featured === p.id && p.id != null) return Object.assign(T, showcase(p.idx, this.def, time));
     if (g.lineup || (g.phase === 'tip' && !(Math.abs(p.x) < 2))) Object.assign(T, IDLES[W.idle](t));
     switch (p.state) {
       case 'run':
@@ -169,6 +170,7 @@ export class Baller {
   think(p, g, dt) {
     this.moodT = Math.max(0, (this.moodT || 0) - dt);
     if (this.moodT > 0) return;
+    if (g.lineup && p.idx != null) return this.setMood(['cool', 'cool', 'grit'][p.idx]);
     if (p.state === 'down' || p.state === 'stumble') this.setMood('shock');
     else if (p.state === 'dunk' || p.fire) this.setMood(p.slammed ? 'hype' : 'grit');
     else if (g.phase === 'over') this.setMood(g.winner === p.team ? 'hype' : 'shock');
@@ -181,7 +183,10 @@ export class Baller {
     this.phase += dt * (3 + speed * 1.7);
     this.inb = g.phase === 'inbound' && g.ball.holder === p;
     this.think(p, g, dt);
-    this.apply(this.target(p, g, time), dt); this.blend(p, g, dt); this.lean(p, dt);
+    const portrait = g.lineup && p.id != null && p.id === g.featured;
+    this.apply(this.target(p, g, time), portrait ? 1 : dt);
+    if (!portrait) this.blend(p, g, dt);
+    this.lean(p, dt);
     if (p.y <= 0 && this.wasUp > 0.15) this.dipV = 1.9 + this.wasUp * 0.7;
     this.wasUp = p.y > 0 ? Math.max(this.wasUp || 0, p.y) : 0;
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);
@@ -206,6 +211,18 @@ export class Baller {
       b[q + 'Hip'].rotation.set(P[q + 'hx'], 0, P[q + 'hz']); b[q + 'Kn'].rotation.set(P[q + 'kx'], 0, 0);
       b[q + 'An'].rotation.set(clamp(-(P[q + 'hx'] + P[q + 'kx'] + P.lx * 0.45) * 0.8, -0.55, 0.6), 0, -P[q + 'hz']);
     }
+  }
+
+  // Plant the lower ankle and dribble from the posed palm. Menu only.
+  showcaseBall(time, out) {
+    const { lAn, rAn, body, rWr } = this.b;
+    const floor = Math.min(lAn.getWorldPosition(P3).y, rAn.getWorldPosition(P3).y);
+    body.position.y += 0.09 - floor / this.root.scale.y;
+    rWr.localToWorld(out.set(0, -0.09, 0));
+    const phase = dribblePhase(this.def, time);
+    // Each half arc is ballistic with an abrupt reversal at the ground.
+    const u = Math.atan2(Math.sin(phase), Math.cos(phase)) / Math.PI;
+    out.y = 0.17 + (out.y - 0.33) * (1 - u * u);
   }
 
   // Where the held ball should be drawn, in world space. Returns the dribble height, 0 at the floor.
