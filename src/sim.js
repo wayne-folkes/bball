@@ -1,0 +1,599 @@
+// Game rules and physics. No rendering, no DOM: runs headless in Node for tests.
+// World: x runs hoop to hoop, z is depth (+z toward the camera), y is up. Units are metres.
+import { think } from './ai.js';
+
+export const DT = 1 / 60;
+export const HL = 13, HW = 7;             // half length / half width of the painted court
+export const HOOP_X = 11.7, RIM_Y = 3.05;
+export const TIP_TIME = 3.6;                 // crews get introduced, then the ball goes up
+export const ARC = 6.2;                   // beyond this a bucket is worth 2
+export const TARGET = 21;
+const GRAV = 15;                          // players: snappy hops
+const BALL_G = 9.8;
+const JUMP_V = 6.3;
+export const SHOT_IDEAL = 0.36;           // seconds after take-off that is a perfect release
+export const SHOT_MAX = 0.66;
+const PARTY_TIME = 12;
+
+export const NO_INPUT = { x: 0, z: 0, shoot: false, pass: false, trick: false, turbo: false, special: false };
+
+export const hoopX = (team) => (team === 0 ? HOOP_X : -HOOP_X);
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const hoopDist = (p, team = p.team) => Math.hypot(p.x - hoopX(team), p.z);
+export const reach = (p) => p.y + p.def.h * 1.27;
+export const free = (p) => p.state === 'run';
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// humanTeams: one entry per human player, e.g. [] = attract mode, [0] = 1P, [0, 1] = versus, [0, 0] = co-op.
+export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() * 1e9) | 0) {
+  const spots = [[-1, 0.2], [-5.1, 0], [-3.4, 0.5]];
+  const players = [];
+  [crewA, crewB].forEach((crew, team) => crew.players.forEach((def, i) => {
+    // The tallest player takes the tip.
+    const spot = spots[(i + 1) % 3];
+    const side = team === 0 ? 1 : -1;
+    players.push({
+      id: players.length, team, idx: i, def,
+      x: spot[0] * side, y: 0, z: spot[1] * side, px: 0, py: 0, pz: 0,
+      vx: 0, vy: 0, vz: 0, face: side * Math.PI / 2,
+      state: 'run', t: 0, cool: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
+      inp: NO_INPUT, press: {}, ai: { think: 0, spotT: 0, seenX: 0, seenZ: 0 },
+      stats: { pts: 0, dunks: 0, blocks: 0, steals: 0 },
+    });
+  }));
+  return {
+    players, crews: [crewA, crewB], rand: rng(seed),
+    humans: humanTeams.map((team, i) => ({
+      team, pid: team * 3 + (humanTeams.indexOf(team) === i ? 2 : 0), prev: NO_INPUT,
+    })),
+    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', holder: null, t: 0, tried: new Set() },
+    score: [0, 0], style: [0, 0], party: [0, 0], tricks: 0,
+    phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, events: [], time: 0,
+  };
+}
+
+const emit = (g, type, data = {}) => g.events.push({ type, ...data });
+export const humanOf = (g, p) => g.humans.find((h) => h.pid === p.id);
+const setState = (p, state, extra = {}) => { p.state = state; p.t = 0; Object.assign(p, extra); };
+
+export function addStyle(g, team, n) {
+  if (g.party[team] > 0) return;
+  const before = g.style[team];
+  g.style[team] = clamp(before + n, 0, 100);
+  if (before < 100 && g.style[team] >= 100) emit(g, 'partyReady', { team });
+}
+
+export function step(g, inputs = []) {
+  g.time += DT;
+  g.phaseT += DT;
+  g.possT += DT;
+  g.protect = Math.max(0, g.protect - DT);
+  for (const o of [...g.players, g.ball]) { o.px = o.x; o.py = o.y; o.pz = o.z; }
+
+  if (g.phase === 'tip' && g.phaseT < 3) for (const p of g.players) p.face = Math.sign(p.x) * 0.25;      // face the camera
+  if (g.phase === 'tip' && g.phaseT > TIP_TIME) {
+    g.phase = 'play';
+    loose(g, 0, 2, 0, (g.rand() - 0.5) * 0.8, 7.6, 0);
+    emit(g, 'tip');
+  }
+  for (const team of [0, 1]) if (g.party[team] > 0) {
+    g.party[team] -= DT;
+    if (g.party[team] <= 0) { g.party[team] = 0; emit(g, 'partyEnd', { team }); }
+  }
+
+  gatherInput(g, inputs);
+  for (const p of g.players) updatePlayer(g, p);
+  separate(g);
+  updateBall(g);
+}
+
+function gatherInput(g, inputs) {
+  for (const p of g.players) {
+    const h = humanOf(g, p);
+    const prev = h ? h.prev : p.inp;
+    const cur = g.phase === 'tip' || g.phase === 'over' ? NO_INPUT
+      : h ? inputs[g.humans.indexOf(h)] || NO_INPUT : think(g, p);
+    p.press = {};
+    for (const k of ['shoot', 'pass', 'trick', 'special']) p.press[k] = cur[k] && !prev[k];
+    p.inp = cur;
+  }
+  g.humans.forEach((h) => { h.prev = g.players[h.pid].inp; });
+}
+
+// ---------------------------------------------------------------- control hand-off
+function giveControl(g, p) {
+  if (humanOf(g, p)) return;
+  const mates = g.humans.filter((h) => h.team === p.team && g.players[h.pid] !== g.ball.holder);
+  if (!mates.length) return;
+  mates.sort((a, b) => dist(g.players[a.pid], p) - dist(g.players[b.pid], p));
+  mates[0].pid = p.id;
+}
+
+function switchDefender(g, p) {
+  const h = humanOf(g, p);
+  const next = g.players.filter((q) => q.team === p.team && !humanOf(g, q))
+    .sort((a, b) => dist(a, g.ball) - dist(b, g.ball))[0];
+  if (h && next) { h.pid = next.id; emit(g, 'switch', { p: next }); }
+}
+
+// ---------------------------------------------------------------- players
+export function maxSpeed(g, p, turbo) {
+  let v = 4.5 + p.def.spd * 0.17;
+  if (turbo) v *= 1.38;
+  if (g.ball.holder === p) v *= 0.94;
+  if (p.fire) v *= 1.06;
+  return v;
+}
+
+function updatePlayer(g, p) {
+  p.t += DT;
+  p.cool = Math.max(0, p.cool - DT);
+  const has = g.ball.holder === p;
+  const freeTurbo = p.fire || g.party[p.team] > 0;
+  const moving = Math.hypot(p.inp.x, p.inp.z) > 0.2;
+  p.sprint = p.inp.turbo && moving && p.turbo > 0.02 && p.state === 'run';
+  p.turbo = clamp(p.turbo + (freeTurbo ? 1 : p.sprint ? -0.34 : 0.2) * DT, 0, 1);
+
+  switch (p.state) {
+    case 'run': act(g, p, has); break;
+    case 'jump': if (p.t > 0.1 && p.y <= 0) setState(p, 'run'); break;
+    case 'shoot': {
+      face(p, hoopX(p.team), 0);
+      const done = p.t >= SHOT_MAX || (!p.inp.shoot && p.t > 0.14);
+      if (has && done) release(g, p);
+      if (p.t > 0.1 && p.y <= 0) setState(p, 'run');
+      break;
+    }
+    case 'dunk': updateDunk(g, p); break;
+    case 'steal':
+      if (!p.done && p.t > 0.09) { p.done = true; tryStrip(g, p); }
+      if (p.state === 'steal' && p.t > 0.42) setState(p, 'run');
+      break;
+    case 'trick': if (p.t > 0.42) setState(p, 'run'); break;
+    case 'stumble': if (p.t > 0.95) setState(p, 'run'); break;
+    case 'down': if (p.t > 1.25) setState(p, 'run'); break;
+  }
+  if (p.state !== 'dunk') move(g, p);
+}
+
+function act(g, p, has) {
+  if (g.phase !== 'play') { if (g.phase === 'scored' && p.press.pass && humanOf(g, p)) switchDefender(g, p); return; }
+  if (p.press.special && g.style[p.team] >= 100) {
+    g.style[p.team] = 0;
+    g.party[p.team] = PARTY_TIME;
+    emit(g, 'party', { team: p.team });
+  }
+  if (has) {
+    if (p.press.shoot) startShot(g, p);
+    else if (p.press.pass) startPass(g, p);
+    else if (p.press.trick && p.cool <= 0) startTrick(g, p);
+  } else if (p.press.shoot) {
+    setState(p, 'jump');
+    p.vy = JUMP_V;
+    emit(g, 'jump', { p });
+  } else if (p.press.trick && p.cool <= 0) {
+    const shove = p.inp.turbo && p.turbo > 0.3;
+    if (shove) p.turbo -= 0.3;
+    setState(p, 'steal', { shove, done: false });
+    p.cool = 0.95;
+    emit(g, 'swipe', { p });
+  } else if (p.press.pass && humanOf(g, p)) switchDefender(g, p);
+}
+
+const turn = (p, a, rate) => {
+  const d = Math.atan2(Math.sin(a - p.face), Math.cos(a - p.face));
+  p.face += clamp(d, -rate * DT, rate * DT);
+};
+const face = (p, x, z) => turn(p, Math.atan2(x - p.x, z - p.z), 16);
+
+function move(g, p) {
+  let { x, z } = p.inp;
+  const len = Math.hypot(x, z);
+  if (len > 1) { x /= len; z /= len; }
+  let speed = maxSpeed(g, p, p.sprint), accel = 34;
+  if (p.state === 'jump' || p.state === 'shoot') { speed *= 0.6; accel = 6; }
+  else if (p.state === 'trick') accel = 5;
+  else if (p.state === 'steal') { speed *= 0.5; accel = 16; }
+  else if (p.state === 'stumble' || p.state === 'down') { speed = 0; accel = 9; }
+  const dx = x * speed - p.vx, dz = z * speed - p.vz, d = Math.hypot(dx, dz), k = accel * DT;
+  if (d <= k) { p.vx += dx; p.vz += dz; } else { p.vx += dx / d * k; p.vz += dz / d * k; }
+
+  if (p.state === 'run') {
+    const defending = g.offense !== p.team && g.ball.holder;
+    if (len > 0.2 && !(defending && dist(p, g.ball.holder) < 3)) turn(p, Math.atan2(p.vx, p.vz), 14);
+    else if (g.ball.holder === p) face(p, hoopX(p.team), 0);
+    else face(p, g.ball.x, g.ball.z);
+  }
+  p.x += p.vx * DT; p.z += p.vz * DT;
+  if (p.y > 0 || p.vy > 0) {
+    p.y += p.vy * DT; p.vy -= GRAV * DT;
+    if (p.y <= 0) { p.y = 0; p.vy = 0; emit(g, 'land', { p }); }
+  }
+  bound(p);
+}
+
+function bound(p) {
+  p.x = clamp(p.x, -HL - 0.8, HL + 0.8);
+  p.z = clamp(p.z, -HW - 0.6, HW + 0.6);
+}
+
+// Players are solid circles, so a body between you and the hoop matters.
+function separate(g) {
+  const ps = g.players;
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+    const a = ps[i], b = ps[j];
+    if (a.state === 'dunk' || b.state === 'dunk' || a.state === 'down' || b.state === 'down') continue;
+    const d = dist(a, b), min = 0.82;
+    if (d >= min) continue;
+    const nx = d > 1e-4 ? (a.x - b.x) / d : 1, nz = d > 1e-4 ? (a.z - b.z) / d : 0, push = (min - d) / 2;
+    a.x += nx * push; a.z += nz * push; b.x -= nx * push; b.z -= nz * push;
+    bound(a); bound(b);
+  }
+}
+
+// ---------------------------------------------------------------- offense
+export function canDunk(p, turbo) {
+  const d = hoopDist(p), dir = Math.sign(hoopX(p.team));
+  if (p.def.dnk < 4 || p.x * dir > HOOP_X + 0.1) return false;
+  if (d > (turbo ? 2.5 + p.def.dnk * 0.27 : 1.5 + p.def.dnk * 0.1)) return false;
+  return d < 1.8 || (p.vx * (hoopX(p.team) - p.x) - p.vz * p.z) / d > 1.5;   // heading at the rim
+}
+
+function startShot(g, p) {
+  if (canDunk(p, p.inp.turbo && p.turbo > 0.05)) return startDunk(g, p, false);
+  setState(p, 'shoot', { relT: SHOT_IDEAL + (g.rand() + g.rand() - 1) * (0.2 - p.def.sht * 0.012) });
+  p.vy = 5.4;
+  emit(g, 'jump', { p });
+}
+
+function startDunk(g, p, oop) {
+  const hx = hoopX(p.team), d = Math.max(hoopDist(p), 0.01);
+  const T = 0.5 + d * 0.075;
+  // Finish on the court side of the rim, whatever angle the drive came from.
+  let nx = (p.x - hx) / d, nz = p.z / d;
+  if (nx * Math.sign(hx) > -0.35) { nx = -Math.sign(hx) * 0.35; nz = Math.sign(nz || 1) * 0.94; }
+  const wild = p.def.dnk >= 8 || p.fire;
+  setState(p, 'dunk', {
+    oop, wait: oop ? 0.2 : 0, T, slammed: false, vx: 0, vz: 0, vy: 0, tried: new Set(),
+    kind: Math.floor(g.rand() * (wild ? 5 : 3)),
+    lift: 0.35 + p.def.dnk * 0.1 + (p.fire ? 0.6 : 0),
+    from: { x: p.x, z: p.z }, to: { x: hx + nx * 0.55, z: nz * 0.55 },
+  });
+  if (!oop) emit(g, 'dunkStart', { p });
+}
+
+function updateDunk(g, p) {
+  const s = clamp((p.t - p.wait) / p.T, 0, 1);
+  const hx = hoopX(p.team), has = g.ball.holder === p;
+  face(p, hx, 0);
+  if (!p.slammed) {
+    const top = RIM_Y + 0.12 - p.def.h * 1.2;
+    p.x = p.from.x + (p.to.x - p.from.x) * s;
+    p.z = p.from.z + (p.to.z - p.from.z) * s;
+    p.y = Math.max(0, top * s + 4 * p.lift * s * (1 - s));
+    if (has && s > 0.3 && s < 0.92) for (const q of g.players) {
+      if (q.team === p.team || q.y < 0.25 || p.tried.has(q.id) || dist(p, q) > 1.25) continue;
+      p.tried.add(q.id);
+      if (g.rand() < clamp(0.34 + (q.def.def - p.def.dnk) * 0.045 - (p.fire ? 0.15 : 0), 0.08, 0.7)) {
+        block(g, q, p);
+        setState(p, 'down');
+        p.vy = 0;
+        return;
+      }
+    }
+    if (s >= 1) {
+      if (!has) { setState(p, 'jump'); p.vy = 0; return; }   // the lob never arrived
+      // A body at the rim can make even a dunk go wrong.
+      const crowd = g.players.filter((q) => q.team !== p.team && q.state !== 'down' && q.state !== 'stumble' && dist(p, q) < 1.5).length;
+      if (g.rand() < crowd * clamp(0.3 - p.def.dnk * 0.015 - (p.fire ? 0.15 : 0), 0, 1)) {
+        setState(p, 'jump'); p.vy = 0;
+        return rimOut(g, p);
+      }
+      p.slammed = true; p.hangT = p.t;
+      p.stats.dunks++;
+      for (const q of g.players) if (q.team !== p.team && dist(q, p) < 1.7 && q.state !== 'dunk' && g.rand() < 0.5) {
+        setState(q, 'down');
+        const d = Math.max(dist(p, q), 0.1);
+        q.vx = (q.x - p.x) / d * 5; q.vz = (q.z - p.z) / d * 5;
+      }
+      addStyle(g, p.team, p.oop ? 20 : 11);
+      emit(g, p.oop ? 'oop' : 'dunk', { p, kind: p.kind });
+      score(g, p, 1);
+    }
+  } else if (p.t - p.hangT > 0.38) {
+    setState(p, 'jump');
+    p.vy = 0;
+  }
+}
+
+// CPU crews facing a human shoot a touch colder and reach less.
+export const easesOff = (g, team) => g.humans.length > 0 && !g.humans.some((h) => h.team === team);
+
+export function makeChance(g, p, t) {
+  const d = hoopDist(p), err = Math.abs(t - SHOT_IDEAL);
+  let c = d < 2.4 ? 0.86
+    : d <= ARC ? 0.72 - 0.035 * (d - 2.4) + (p.def.sht - 5) * 0.025
+      : 0.52 - 0.06 * (d - ARC) + (p.def.sht - 5) * 0.035;
+  c *= 0.5 + 0.5 * clamp(1 - err / 0.3, 0, 1);
+  if (err < 0.045) c += 0.14;
+  let contest = 0;
+  for (const q of g.players) if (q.team !== p.team) {
+    const near = clamp((2.1 - dist(p, q)) / 1.4, 0, 1);
+    contest = Math.max(contest, near * (q.y > 0.15 ? 0.3 : 0.18));
+  }
+  c -= contest;
+  if (p.fire) c += 0.18;
+  if (g.party[p.team] > 0) c += 0.12;
+  if (easesOff(g, p.team)) c -= 0.07;
+  c += clamp((g.score[1 - p.team] - g.score[p.team]) * 0.012, 0, 0.1);   // trailing crews get a small lift
+  return clamp(c, 0.02, 0.97);
+}
+
+function release(g, p) {
+  const b = g.ball, d = hoopDist(p), made = g.rand() < makeChance(g, p, p.t);
+  const err = p.t - SHOT_IDEAL;
+  const a = g.rand() * Math.PI * 2, off = made ? 0 : 0.24;
+  const sx = p.x + Math.sin(p.face) * 0.25, sz = p.z + Math.cos(p.face) * 0.25, sy = reach(p) + 0.1;
+  const T = 0.78 + d * 0.05;
+  Object.assign(b, {
+    holder: null, mode: 'shot', t: 0, T, made, shooter: p, pts: d > ARC ? 2 : 1, x: sx, y: sy, z: sz,
+    vx: (hoopX(p.team) + Math.cos(a) * off - sx) / T, vz: (Math.sin(a) * off - sz) / T,
+    vy: (RIM_Y + (made ? 0 : 0.1) - sy + 0.5 * BALL_G * T * T) / T,
+  });
+  b.tried.clear();
+  emit(g, 'release', { p, perfect: Math.abs(err) < 0.045, early: err < -0.12, late: err > 0.12, pts: b.pts });
+}
+
+export function openness(g, p) {
+  return Math.min(...g.players.filter((q) => q.team !== p.team).map((q) => dist(p, q)));
+}
+
+export function passTarget(g, p) {
+  const mates = g.players.filter((q) => q.team === p.team && q !== p && q.state !== 'down');
+  const len = Math.hypot(p.inp.x, p.inp.z);
+  const value = (q) => {
+    const d = Math.max(dist(p, q), 0.1);
+    const aim = len > 0.3 ? ((q.x - p.x) * p.inp.x + (q.z - p.z) * p.inp.z) / (d * len) : 0;
+    return aim * 4 + Math.min(openness(g, q), 3) * 0.5 - hoopDist(q) * 0.05;
+  };
+  return mates.sort((a, b) => value(b) - value(a))[0];
+}
+
+export const oopReady = (q) => free(q) && q.y === 0 && q.def.dnk >= 4 && hoopDist(q) < 6 && Math.abs(q.x) < HOOP_X;
+
+function startPass(g, p) {
+  const mates = g.players.filter((q) => q.team === p.team && q !== p && oopReady(q));
+  const b = g.ball;
+  let q = passTarget(g, p);
+  const lob = p.inp.turbo && mates.length;
+  if (!q) return;
+  if (lob) q = mates.sort((m, n) => n.def.dnk - m.def.dnk)[0];
+  Object.assign(b, { holder: null, mode: 'pass', t: 0, passer: p, target: q, y: p.def.h * 0.72 });
+  b.tried.clear();
+  if (lob) {
+    startDunk(g, q, true);
+    const T = q.wait + q.T * 0.74, s = 0.74, hy = RIM_Y + 0.12 - q.def.h * 1.2;
+    const cx = q.from.x + (q.to.x - q.from.x) * s, cz = q.from.z + (q.to.z - q.from.z) * s;
+    const cy = hy * s + 4 * q.lift * s * (1 - s) + q.def.h * 1.25;
+    Object.assign(b, { mode: 'lob', T, vx: (cx - b.x) / T, vz: (cz - b.z) / T, vy: (cy - b.y + 0.5 * BALL_G * T * T) / T });
+  }
+  emit(g, lob ? 'lob' : 'pass', { p, to: q });
+  // Whoever threw it takes over whoever catches it.
+  const h = humanOf(g, p);
+  if (h && !humanOf(g, q)) h.pid = q.id;
+}
+
+const TRICKS = ['Crossover', 'Spin cycle', 'Behind the back', 'Between the legs'];
+function startTrick(g, p) {
+  const len = Math.hypot(p.inp.x, p.inp.z), kind = Math.floor(g.rand() * TRICKS.length);
+  const near = g.players.filter((q) => q.team !== p.team && dist(p, q) < 2.6);
+  setState(p, 'trick', { kind });
+  g.tricks++;                 // per possession: each extra move buys less
+  // Two moves is a move; more than that, or doing it gassed, and the ball gets away from you.
+  if (g.rand() < Math.max(0, g.tricks - 2) * 0.22 + (p.turbo < 0.12 && !p.fire ? 0.25 : 0)) {
+    setState(p, 'stumble');
+    loose(g, p.x, 0.8, p.z, p.inp.x * 5 + (g.rand() - 0.5) * 3, 2, p.inp.z * 5 + (g.rand() - 0.5) * 3, p);
+    emit(g, 'fumble', { p });
+    return;
+  }
+  p.cool = 0.8 + g.tricks * 0.25;
+  const v = maxSpeed(g, p, true) * (p.turbo > 0.15 ? Math.max(0.6, 1.15 - g.tricks * 0.15) : 0.6);
+  if (!p.fire && g.party[p.team] <= 0) p.turbo = Math.max(0, p.turbo - 0.2);
+  if (len > 0.2) { p.vx = p.inp.x / len * v; p.vz = p.inp.z / len * v; }
+  if (near.length) {
+    addStyle(g, p.team, Math.max(0, 9 - g.tricks * 3));
+    for (const q of near) if (free(q) && dist(p, q) < 1.9 && g.rand() < 0.36 / g.tricks) {
+      setState(q, 'stumble');
+      addStyle(g, p.team, 5);
+      emit(g, 'ankles', { p, victim: q });
+    }
+  }
+  emit(g, 'trick', { p, name: TRICKS[kind], live: near.length > 0 });
+}
+
+// ---------------------------------------------------------------- defense
+function tryStrip(g, p) {
+  const h = g.ball.holder;
+  if (p.shove) {
+    const foe = g.players.filter((q) => q.team !== p.team && dist(p, q) < 1.45 && q.state !== 'dunk' && q.state !== 'down')
+      .sort((a, b) => (b === h) - (a === h) || dist(p, a) - dist(p, b))[0];
+    if (!foe || g.protect > 0 || g.rand() > 0.6) return;
+    const d = Math.max(dist(p, foe), 0.1);
+    setState(foe, 'down');
+    foe.vx = (foe.x - p.x) / d * 6; foe.vz = (foe.z - p.z) / d * 6;
+    addStyle(g, p.team, -10);
+    emit(g, 'shove', { p, victim: foe });
+    if (foe === h) loose(g, foe.x, 1.2, foe.z, foe.vx * 0.3, 3, foe.vz * 0.3, foe);
+    return;
+  }
+  if (!h || h.team === p.team || g.protect > 0 || dist(p, h) > 1.45 || h.state === 'dunk') return;
+  if (h.state === 'trick') {
+    if (g.rand() < 0.5 / g.tricks) { setState(p, 'stumble'); addStyle(g, h.team, 5); emit(g, 'ankles', { p: h, victim: p }); return; }
+    if (g.tricks < 2) return;     // the first move is safe, a string of them is not
+  }
+  if (g.rand() < 0.12 + p.def.def * 0.03) {
+    p.stats.steals++;
+    addStyle(g, p.team, 8);
+    emit(g, 'steal', { p, victim: h });
+    setHolder(g, p);
+  }
+}
+
+function block(g, q, shooter) {
+  const dir = Math.sign(hoopX(q.team));
+  q.stats.blocks++;
+  shooter.streak = 0;
+  addStyle(g, q.team, 11);
+  loose(g, g.ball.x, Math.max(g.ball.y, 2.4), g.ball.z, dir * (3 + g.rand() * 4), 2 + g.rand() * 2, (g.rand() - 0.5) * 7, shooter);
+  emit(g, 'block', { p: q, victim: shooter });
+}
+
+// ---------------------------------------------------------------- ball
+function loose(g, x, y, z, vx, vy, vz, notFor = null) {
+  Object.assign(g.ball, { mode: 'loose', holder: null, t: 0, x, y, z, vx, vy, vz, notFor, rebound: false });
+}
+
+function setHolder(g, p) {
+  const b = g.ball;
+  if (g.offense !== p.team || b.mode === 'loose') { g.possT = 0; g.tricks = 0; }
+  Object.assign(b, { holder: p, mode: 'held', t: 0 });
+  g.offense = p.team;
+  if (g.phase === 'scored') { g.phase = 'play'; g.protect = 1.2; }
+  if (p.state === 'jump' && p.y > 0) p.vy = Math.min(p.vy, 0);
+  giveControl(g, p);
+}
+
+function fly(b) {
+  b.x += b.vx * DT; b.y += b.vy * DT - 0.5 * BALL_G * DT * DT; b.z += b.vz * DT;
+  b.vy -= BALL_G * DT;
+}
+
+function bounce(g, b) {
+  if (b.y < 0.13 && b.vy < 0) {
+    b.y = 0.13; b.vy *= -0.68; b.vx *= 0.86; b.vz *= 0.86;
+    if (b.vy > 0.7) emit(g, 'bounce', { v: b.vy }); else b.vy = 0;
+  }
+  if (Math.abs(b.x) > HL + 1.2) { b.x = Math.sign(b.x) * (HL + 1.2); b.vx *= -0.7; }
+  if (Math.abs(b.z) > HW + 1) { b.z = Math.sign(b.z) * (HW + 1); b.vz *= -0.7; }
+}
+
+function updateBall(g) {
+  const b = g.ball, h = b.holder;
+  b.t += DT;
+  if (b.mode === 'held') {
+    const up = h.state === 'shoot' || h.state === 'dunk';
+    b.x = h.x + Math.sin(h.face) * 0.35;
+    b.z = h.z + Math.cos(h.face) * 0.35;
+    b.y = up ? reach(h) : 1;
+  } else if (b.mode === 'shot') {
+    fly(b);
+    if (b.t < 0.34) for (const q of g.players) {
+      if (q.team === b.shooter.team || q.y < 0.2 || b.tried.has(q.id)) continue;
+      if (dist(q, b) > 0.85 || Math.abs(reach(q) - b.y) > 0.6) continue;
+      b.tried.add(q.id);
+      if (g.rand() < 0.2 + q.def.def * 0.04) return block(g, q, b.shooter);
+    }
+    if (b.t >= b.T) finishShot(g);
+  } else if (b.mode === 'pass') {
+    const q = b.target, dx = q.x - b.x, dz = q.z - b.z, dy = q.y + q.def.h * 0.68 - b.y, d = Math.hypot(dx, dy, dz);
+    if (q.state === 'down' || b.t > 2) return loose(g, b.x, b.y, b.z, b.vx * 0.5, 1, b.vz * 0.5);
+    if (d < 0.65) return setHolder(g, q);
+    const v = 15;
+    b.vx = dx / d * v; b.vy = dy / d * v; b.vz = dz / d * v;
+    b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+    if (g.phase === 'play') intercept(g, 0.28);
+  } else if (b.mode === 'lob') {
+    fly(b);
+    intercept(g, 0.2);
+    if (b.mode === 'lob' && b.t >= b.T) {
+      const covered = openness(g, b.target) < 1.6 && g.rand() < 0.5;
+      if (b.target.state === 'dunk' && !covered) setHolder(g, b.target);
+      else loose(g, b.x, b.y, b.z, b.vx * 0.4, b.vy, b.vz * 0.4);
+    }
+  } else {
+    fly(b); bounce(g, b);
+    if (b.mode === 'loose' && g.phase === 'play') {
+      const got = g.players.filter((p) => (p.state === 'run' || p.state === 'jump' || p.state === 'steal')
+        && !(p === b.notFor && b.t < 0.6) && dist(p, b) < 0.8 && b.y < reach(p) + 0.1 && b.t > 0.08)
+        .sort((p, q) => dist(p, b) - dist(q, b))[0];
+      if (got) {
+        emit(g, b.rebound ? 'rebound' : 'pickup', { p: got });
+        setHolder(g, got);
+      }
+    }
+    if (g.phase === 'scored' && g.phaseT > 0.75) {   // the other crew takes it out right under the hoop
+      const q = g.players.filter((p) => p.team === g.offense).sort((m, n) => dist(m, b) - dist(n, b))[0];
+      if (q.state !== 'down') { Object.assign(b, { mode: 'pass', t: 0, target: q }); b.tried.clear(); }
+    }
+  }
+}
+
+function intercept(g, base) {
+  const b = g.ball;
+  if (b.t < 0.07) return;
+  for (const q of g.players) {
+    if (q.team === b.target.team || b.tried.has(q.id) || q.state === 'down' || q.state === 'stumble') continue;
+    if (dist(q, b) > 0.6 || b.y > reach(q)) continue;
+    b.tried.add(q.id);
+    if (g.rand() < base + q.def.def * 0.035) {
+      q.stats.steals++;
+      addStyle(g, q.team, 8);
+      emit(g, 'steal', { p: q, victim: b.passer });
+      return setHolder(g, q);
+    }
+  }
+}
+
+function finishShot(g) {
+  const b = g.ball, p = b.shooter;
+  if (b.made) {
+    if (b.pts === 2) addStyle(g, p.team, 10);
+    emit(g, 'swish', { p, pts: b.pts });
+    return score(g, p, b.pts);
+  }
+  rimOut(g, p);
+}
+
+function rimOut(g, p) {
+  const b = g.ball, hx = hoopX(p.team);
+  p.streak = 0;
+  if (p.fire) { p.fire = false; emit(g, 'fireOut', { p }); }
+  const a = g.rand() * Math.PI * 1.3 - Math.PI * 0.65, v = 1.2 + g.rand() * 2.8;
+  loose(g, b.x, RIM_Y + 0.15, b.z, -Math.sign(hx) * Math.cos(a) * v, 2.4 + g.rand() * 2.4, Math.sin(a) * v);
+  b.rebound = true;
+  emit(g, 'rim', { p });
+}
+
+function score(g, p, pts) {
+  const team = p.team, b = g.ball;
+  let swing = false;
+  if (g.party[team] > 0) {      // Block Party bucket: one extra for you, one off their board
+    swing = true;
+    pts += 1;
+    g.score[1 - team] = Math.max(0, g.score[1 - team] - 1);
+    g.party[team] = 0;
+  }
+  g.score[team] += pts;
+  p.stats.pts += pts;
+  for (const q of g.players) if (q.team === team && q !== p) q.streak = 0;
+  p.streak++;
+  if (p.fire && ++p.fireMakes >= 4) { p.fire = false; p.streak = 0; emit(g, 'fireOut', { p }); }
+  else if (!p.fire && p.streak === 2) emit(g, 'warm', { p });
+  else if (!p.fire && p.streak >= 3) { p.fire = true; p.fireMakes = 0; emit(g, 'fire', { p }); }
+  Object.assign(b, { mode: 'dead', holder: null, t: 0, x: hoopX(team), y: RIM_Y - 0.1, z: 0, vx: 0, vy: -2.5, vz: 0 });
+  g.offense = 1 - team;
+  g.scorer = p;
+  g.phase = 'scored'; g.phaseT = 0;
+  emit(g, 'score', { p, team, pts, swing });
+  if (g.score[team] >= TARGET) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); }
+}

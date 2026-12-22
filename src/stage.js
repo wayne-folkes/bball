@@ -1,0 +1,257 @@
+// Everything Three.js: renderer, camera, court swapping, players, ball and particles.
+import * as THREE from 'three';
+import { COURTS } from './courts.js';
+import { Baller } from './players.js';
+import { toon, inked, canvasTex } from './toon.js';
+import { IDLES } from './poses.js';
+import { HOOP_X, RIM_Y, clamp } from './sim.js';
+
+const V = new THREE.Vector3();
+const MARK = ['#ffe23d', '#3df0ff'];
+const MAX_P = 700;
+
+export class Stage {
+  constructor(canvas) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer.shadowMap.enabled = true;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 500);
+    this.camPos = new THREE.Vector3(0, 9, 22); this.camLook = new THREE.Vector3(0, 2, 0);
+    this.sun = new THREE.DirectionalLight('#fff', 2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -19, right: 19, top: 13, bottom: -13, near: 1, far: 60 });
+    this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
+    this.hemi = new THREE.HemisphereLight('#fff', '#888', 1.5);
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.hype = 0; this.shake = 0; this.time = 0;
+    this.ballers = [];
+    this.makeBall(); this.makeMarkers(); this.makeParticles();
+    this.resize();
+    addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = clamp(42 * Math.sqrt(1.78 / Math.max(w / h, 0.6)), 38, 62);   // widen on narrow windows
+    this.camera.updateProjectionMatrix();
+  }
+
+  setCourt(i) {
+    if (this.courtIndex === i) return;
+    if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group); }
+    this.courtIndex = i;
+    const c = this.court = COURTS[i].build();
+    this.scene.add(c.kit.group);
+    this.sun.position.set(...c.sun).multiplyScalar(1.5);
+    this.sun.color.set(c.sunColor); this.sun.intensity = c.sunPower;
+    this.hemi.color.set(c.hemi[0]); this.hemi.groundColor.set(c.hemi[1]); this.hemi.intensity = c.hemi[2];
+    this.scene.fog = new THREE.Fog(...c.fog);
+  }
+
+  setGame(g) {
+    for (const b of this.ballers) b.dispose();
+    this.ballers = g.players.map((p) => { const b = new Baller(p.def, g.crews[p.team]); this.scene.add(b.root); return b; });
+  }
+
+  // Head-and-shoulders picture of a player for the menu, drawn once and kept.
+  portrait(def, crew) {
+    this.shots ??= new Map();
+    if (this.shots.has(def.name)) return this.shots.get(def.name);
+    if (!this.booth) {
+      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(264, 220, false);
+      const s = new THREE.Scene(), key = new THREE.DirectionalLight('#fff1dc', 2.7); key.position.set(-3, 4, 6);
+      s.add(key, new THREE.HemisphereLight('#dfeaff', '#8a6a55', 1.8));
+      this.booth = { r, s, cam: new THREE.PerspectiveCamera(20, 1.2, 0.1, 20) };
+    }
+    const { r, s, cam } = this.booth, b = new Baller(def, crew), y = def.h * 0.9;
+    b.apply({ ...Object.fromEntries(Object.keys(b.pose).map((k) => [k, 0])), ...IDLES[def.swag.idle](1.3), by: 0, lx: 0, lz: 0 }, 99);
+    b.root.rotation.y = 0.32; s.add(b.root);
+    cam.position.set(0, y, 2.45); cam.lookAt(0, y - 0.03, 0);
+    r.render(s, cam);
+    b.dispose();
+    this.shots.set(def.name, r.domElement.toDataURL('image/png'));
+    return this.shots.get(def.name);
+  }
+
+  makeBall() {
+    const map = canvasTex(256, 128, (c) => {
+      c.fillStyle = '#e8742a'; c.fillRect(0, 0, 256, 128);
+      c.strokeStyle = '#3a1a0c'; c.lineWidth = 5;
+      c.beginPath(); c.moveTo(0, 64); c.lineTo(256, 64); c.stroke();
+      for (const x of [0, 128, 256]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 128); c.stroke(); }
+      for (const x of [64, 192]) { c.beginPath(); c.ellipse(x, 64, 34, 58, 0, 0, 7); c.stroke(); }
+    });
+    this.ball = inked(new THREE.SphereGeometry(0.155, 20, 16), toon('#ffffff', { map }), 0.014);
+    this.scene.add(this.ball);
+  }
+
+  makeMarkers() {
+    const flat = (r1, r2, color, op) => {
+      const geo = new THREE.RingGeometry(r1, r2, 48, 1, Math.PI / 2, Math.PI * 2); geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      m.visible = false; this.scene.add(m); return m;
+    };
+    // Inner ring says who you are; the outer arc is your turbo.
+    this.marks = MARK.map((c) => ({ ring: flat(0.46, 0.56, c, 0.95), back: flat(0.62, 0.72, '#000000', 0.35), arc: flat(0.62, 0.72, '#ffffff', 0.95) }));
+  }
+
+  makeParticles() {
+    const g = new THREE.BufferGeometry();
+    this.pPos = new Float32Array(MAX_P * 3); this.pCol = new Float32Array(MAX_P * 4); this.pSize = new Float32Array(MAX_P);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
+    g.setAttribute('tint', new THREE.BufferAttribute(this.pCol, 4));
+    g.setAttribute('size', new THREE.BufferAttribute(this.pSize, 1));
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { px: { value: 1 } },
+      vertexShader: 'attribute vec4 tint; attribute float size; varying vec4 v; uniform float px; void main(){ v=tint; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=size*px/-p.z; }',
+      fragmentShader: `varying vec4 v; void main(){
+        if (length(gl_PointCoord - .5) > .5 || v.a <= 0.) discard;
+        gl_FragColor = v;
+        #include <colorspace_fragment>
+      }`,
+    });
+    this.points = new THREE.Points(g, m); this.points.frustumCulled = false; this.points.renderOrder = 5;
+    this.scene.add(this.points);
+    this.parts = []; this.color = new THREE.Color();
+  }
+
+  puff(x, y, z, n, { colors, speed = 2, up = 1, size = 0.18, life = 0.6, grav = 4, spread = 0.1 }) {
+    for (let i = 0; i < n && this.parts.length < MAX_P; i++) {
+      const a = Math.random() * 6.28, v = speed * (0.3 + Math.random() * 0.7);
+      this.color.set(colors[Math.floor(Math.random() * colors.length)]);
+      this.parts.push({ x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * spread, z: z + (Math.random() - 0.5) * spread,
+        vx: Math.cos(a) * v, vy: up * (0.4 + Math.random()), vz: Math.sin(a) * v, r: this.color.r, g: this.color.g, b: this.color.b,
+        size: size * (0.6 + Math.random() * 0.8), life, t: life * (0.6 + Math.random() * 0.4), grav });
+    }
+  }
+
+  // React to things the sim says happened.
+  onEvent(e, g) {
+    const p = e.p, feel = (q, mood, t = 1.3) => this.ballers[q.id].react(mood, t), hot = ['#fff3a0', '#ffb52e', '#ff5a1f'];
+    const dust = { colors: ['#e9dfcf', '#cfc3b0'], speed: 2.4, up: 0.6, size: 0.2, life: 0.45, grav: 1 };
+    if (e.type === 'dunk' || e.type === 'oop') {
+      feel(p, 'hype', 1.6); this.hype = 1; this.shake = 0.5; this.netKick(p.team);
+      this.puff(Math.sign(p.x) * HOOP_X, RIM_Y, 0, 50, { colors: [g.crews[p.team].main, '#ffffff', '#ffe23d'], speed: 6, up: 3, size: 0.2, life: 0.8, grav: 9 });
+    } else if (e.type === 'swish') { this.hype = Math.max(this.hype, e.pts === 2 ? 0.8 : 0.45); this.netKick(p.team); }
+    else if (e.type === 'rim') { this.shake = 0.08; }
+    else if (e.type === 'block') { feel(p, 'hype'); feel(e.victim, 'shock'); this.hype = Math.max(this.hype, 0.85); this.shake = 0.22; this.puff(g.ball.x, g.ball.y, g.ball.z, 24, { colors: ['#ffffff', '#ffe23d'], speed: 5, up: 1, size: 0.17, life: 0.35, grav: 2 }); }
+    else if (e.type === 'ankles') { feel(p, 'cool'); feel(e.victim, 'shock'); this.hype = Math.max(this.hype, 0.7); this.puff(e.victim.x, 0.1, e.victim.z, 16, dust); }
+    else if (e.type === 'shove') { this.shake = 0.15; this.puff(e.victim.x, 0.8, e.victim.z, 14, dust); }
+    else if (e.type === 'steal') { feel(p, 'hype'); if (e.victim) feel(e.victim, 'shock'); }
+    else if (e.type === 'land') this.puff(p.x, 0.05, p.z, 5, dust);
+    else if (e.type === 'fire') { this.hype = 1; this.puff(p.x, 1, p.z, 60, { colors: hot, speed: 3, up: 4, size: 0.3, life: 0.8, grav: -2 }); }
+    else if (e.type === 'party') { this.hype = 1; this.confetti(120, g.crews[e.team]); }
+    else if (e.type === 'over') { this.hype = 1; this.confetti(320, g.crews[e.team]); }
+  }
+
+  confetti(n, crew) {
+    for (let i = 0; i < n; i++) this.puff((Math.random() - 0.5) * 24, 6 + Math.random() * 4, (Math.random() - 0.5) * 12, 1, { colors: [crew.main, crew.trim, '#ffffff', '#ffe23d'], speed: 1.4, up: 0.5, size: 0.2, life: 3.4, grav: 2 });
+  }
+
+  netKick(team) { for (const n of this.court.kit.nets) if (n.side === (team === 0 ? 1 : -1)) n.kick = 1; }
+
+  update(g, dt, alpha, mode, fx) {
+    this.time += dt;
+    const t = this.time, k = this.court.kit, b = g.ball;
+    this.hype = Math.max(g.phase === 'over' ? 0.75 : g.party[0] + g.party[1] > 0 ? 0.35 : 0, this.hype - dt * 0.5);
+    for (const f of k.ticks) f(t, dt, this.hype, fx);
+    for (const n of k.nets) { n.kick = Math.max(0, n.kick - dt * 2.2); const s = Math.sin(n.kick * 14) * n.kick; n.mesh.scale.set(1 - s * 0.25, 1 + s * 0.55, 1 - s * 0.25); }
+
+    let dribble = null;
+    g.players.forEach((p, i) => {
+      this.ballers[i].update(p, g, dt, t, alpha);
+      if (p.fire && Math.random() < dt * 40) this.puff(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 1, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.6, up: 1.6, size: 0.3, life: 0.5, grav: -2, spread: 0.6 });
+      else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
+    });
+
+    // Ball: drawn in the hand while held, otherwise wherever physics put it.
+    if (b.mode === 'held') {
+      const p = b.holder;
+      dribble = this.ballers[p.id].ballAt(p, t, V);
+      this.ball.position.lerp(V, 1 - Math.exp(-dt * 45));
+      this.ball.position.y = V.y;
+      if (p.state !== 'run' && p.state !== 'trick') dribble = null;
+    } else {
+      V.set(b.px + (b.x - b.px) * alpha, b.py + (b.y - b.py) * alpha, b.pz + (b.z - b.pz) * alpha);
+      this.ball.position.copy(V);
+    }
+    this.ball.rotation.x += dt * 7; this.ball.rotation.z += dt * 3;
+    const hot = (b.holder && b.holder.fire) || (b.mode === 'shot' && b.shooter.fire);
+    if (hot) this.puff(V.x, V.y, V.z, 2, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.5, up: 0.7, size: 0.28, life: 0.32, grav: -1 });
+    else if (b.mode === 'shot' || b.mode === 'lob' || b.mode === 'pass') this.puff(V.x, V.y, V.z, 1, { colors: ['#ffffff'], speed: 0.05, up: 0, size: 0.17, life: 0.22, grav: 0 });
+    if (dribble !== null && this.lastD > 0.15 && dribble <= 0.15 && fx) fx.dribble();
+    this.lastD = dribble ?? 1;
+
+    this.marks.forEach((m, i) => {
+      const h = mode === 'play' && g.humans[i], p = h && g.players[h.pid];
+      for (const o of [m.ring, m.back, m.arc]) o.visible = !!h;
+      if (!p) return;
+      const r = this.ballers[p.id].root.position;
+      m.ring.position.set(r.x, 0.03, r.z); m.back.position.set(r.x, 0.028, r.z); m.arc.position.set(r.x, 0.032, r.z);
+      m.arc.geometry.setDrawRange(0, Math.round(p.turbo * 48) * 6);
+      m.arc.material.color.set(p.turbo < 0.25 ? '#ff4a3d' : '#ffffff');
+    });
+
+    this.updateParticles(dt);
+    this.moveCamera(g, dt, mode);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  updateParticles(dt) {
+    this.parts = this.parts.filter((p) => (p.t -= dt) > 0);
+    this.pCol.fill(0);
+    this.parts.forEach((p, i) => {
+      p.vy -= p.grav * dt; p.x += p.vx * dt; p.y = Math.max(0.04, p.y + p.vy * dt); p.z += p.vz * dt;
+      this.pPos.set([p.x, p.y, p.z], i * 3); this.pCol.set([p.r, p.g, p.b, Math.min(1, p.t / p.life * 1.8)], i * 4); this.pSize[i] = p.size;
+    });
+    const a = this.points.geometry.attributes;
+    a.position.needsUpdate = a.tint.needsUpdate = a.size.needsUpdate = true;
+    this.points.material.uniforms.px.value = this.renderer.domElement.height / (2 * Math.tan(this.camera.fov * Math.PI / 360));
+  }
+
+  moveCamera(g, dt, mode) {
+    const b = g.ball, pos = V, look = this.look ??= new THREE.Vector3();
+    let rate = 3.6;
+    if (mode === 'menu') {
+      const a = Math.sin(this.time * 0.13) * 0.42;
+      pos.set(Math.sin(a) * 17 - 3, 3.7 + Math.sin(this.time * 0.09) * 0.7, Math.cos(a) * 17); look.set(-3.4, 3.7, -4); rate = 1.6;
+    } else if (g.phase === 'over') {
+      const s = g.players[g.mvp ?? 0];
+      pos.set(s.x + Math.sin(this.time * 0.3) * 4, 2.4, s.z + 7.4); look.set(s.x - 1.6, 1.6, s.z); rate = 2;
+    } else {
+      const f = clamp(this.ball.position.x * 0.8, -6.6, 6.6), dunk = g.players.find((p) => p.state === 'dunk' && b.holder === p || p.slammed && p.state === 'dunk');
+      pos.set(f * 0.94, 5.5, 16.6); look.set(f, 1.95, -0.7);
+      if (g.phase === 'tip') {        // walk the line: one crew, then the other, then pull back for the toss
+        const u = g.phaseT, side = u < 1.5 ? -1 : 1;
+        if (u < 3) { pos.set(side * (4.9 - (u % 1.5) * 0.5), 1.75, 7.6); look.set(side * 4.2, 1.45, 0); rate = u < 0.05 || (u > 1.5 && u < 1.6) ? 60 : 4; }
+        else { pos.set(0, 3.1, 14.5); look.set(0, 2.9, -2); rate = 5; }
+      }
+      if (dunk) { pos.set(dunk.x * 0.82, 3.6, 10.6); look.set(dunk.x * 0.94, 2.7, 0); rate = 5; }
+    }
+    const k = 1 - Math.exp(-dt * rate);
+    this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
+    this.shake = Math.max(0, this.shake - dt * 1.3);
+    const s = this.shake * this.shake;
+    this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z);
+    this.camera.lookAt(this.camLook);
+  }
+
+  // Screen position above a player's head, for DOM labels.
+  above(p) {
+    const r = this.ballers[p.id].root.position;
+    V.set(r.x, r.y + p.def.h + 0.32, r.z).project(this.camera);
+    return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight];
+  }
+}
+
+// Free GPU memory when a court is swapped out.
+function dispose(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat()) if (m && m.color) { m.map?.dispose(); m.dispose(); }
+  });
+}

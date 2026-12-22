@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Got Next</title>
+<meta name="claude:search" content="A fast 3-on-3 street basketball video game in 3D, in the spirit of NBA Jam and NBA Street. Pick a crew and one of five New York courts, then play the computer or a friend with keyboard or gamepad. Cel-shaded players, dunks, alley-oops, tricks, a subway-sign interface.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sedgwick+Ave+Display&family=Inter:wght@500;700;900&display=swap">
+<style>
+/* Subway signage: black plates, one white rule, Helvetica, coloured route bullets. Paint is for shouting. */
+:root { color-scheme: dark; --plate: #111214; --ink: #fff; --dim: #b9bcc2; --go: #ffe23d; --us: #ff6319; --them: #1557c0;
+  --sign: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif; --spray: "Sedgwick Ave Display", "Marker Felt", cursive; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #111214; color: var(--ink); font: 500 16px/1.35 var(--sign); }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.plate { background: var(--plate); border-radius: 5px; position: relative; padding: 18px 16px 12px; }
+.plate::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: #fff; }
+.bullet { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; font-weight: 700; line-height: 1; flex: none; }
+.spray { font-family: var(--spray); font-weight: 400; paint-order: stroke fill; -webkit-text-stroke: .13em #15131c; }
+
+/* Menu */
+#menu { position: fixed; inset: 0; display: grid; grid-template: 1fr auto / minmax(0, 410px) 1fr; gap: 12px; padding: clamp(12px, 2.4vw, 30px); align-items: start; overflow-y: auto; }
+#menu h1 { font-size: clamp(60px, 9.4vh, 108px); line-height: .84; color: var(--go); transform: rotate(-5deg); transform-origin: left bottom; padding: .18em 0 .08em .1em; }
+.stack { display: grid; gap: 8px; }
+.row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; padding: 16px 4px 8px; }
+.row > button { height: 56px; font-size: 24px; border-radius: 5px; }
+.row > button:hover { background: #2a2c31; }
+.row .who { display: flex; align-items: center; gap: 10px; font-size: 25px; font-weight: 700; letter-spacing: -.02em; }
+.row small { color: var(--dim); font-size: 14px; display: block; }
+.squad { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 8px 12px 4px; font-size: 14px; }
+.squad img { display: block; width: 100%; aspect-ratio: 1.2; object-fit: cover; border-radius: 4px; margin-bottom: 5px; }
+.squad em { display: block; font-style: normal; color: var(--dim); font-size: 13px; line-height: 1.15; min-height: 2.3em; margin-bottom: 4px; }
+.squad b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat { display: grid; grid-template-columns: 38px 1fr; align-items: center; color: var(--dim); font-size: 13px; line-height: 1.25; }
+.stat i { height: 5px; background: #34363c; border-radius: 3px; overflow: hidden; } .stat i::after { content: ""; display: block; height: 100%; width: var(--v); background: var(--c); }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 18px 10px 10px; }
+.modes button { height: 44px; border-radius: 4px; color: var(--dim); font-weight: 700; font-size: 15px; } .modes button[aria-pressed=true] { background: #fff; color: #111; }
+#go { width: 100%; height: 62px; background: var(--go); color: #111; border-radius: 5px; font-weight: 700; font-size: 25px; letter-spacing: -.02em; } #go:hover { background: #fff06f; }
+.sel { box-shadow: 0 0 0 3px var(--go); }
+#help { justify-self: end; align-self: start; min-width: 250px; margin-top: 52px; }
+table { border-collapse: collapse; font-size: 14px; } td, th { padding: 3px 0; text-align: left; font-weight: 500; } td + td, th + th { padding-left: 16px; font-weight: 700; } #help td:first-child { color: var(--dim); }
+#help p { color: var(--dim); font-size: 13px; margin-top: 8px; max-width: 32ch; }
+#line { grid-column: 1 / -1; padding: 22px 12px 10px; }
+#stops { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: relative; }
+#stops::before { content: ""; position: absolute; left: 10%; right: 10%; top: 11px; height: 8px; background: var(--go); }
+.stop { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 84px; text-align: center; padding: 0 4px; color: var(--dim); }
+.stop::before { content: ""; width: 22px; height: 22px; margin: 4px 0; border-radius: 50%; background: #111; border: 5px solid #fff; }
+.stop b { font-size: 17px; letter-spacing: -.01em; } .stop span { font-size: 13px; line-height: 1.2; }
+.stop[aria-pressed=true] { color: #fff; } .stop[aria-pressed=true]::before { background: var(--go); transform: scale(1.5); }
+.stop .rt { display: flex; gap: 3px; justify-content: center; font-size: 13px; }
+
+/* In game */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#board { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto 1fr; gap: 0 14px; align-items: center; width: min(680px, calc(100vw - 20px)); padding: 15px 14px 10px; }
+.side { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; font-weight: 700; font-size: 19px; }
+.side .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.02em; }
+.side .pt { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.04em; min-width: 1.15em; text-align: center; }
+.side.b { grid-template-columns: auto minmax(0, 1fr) auto; } .side.b .nm { text-align: right; }
+.pt.hit { animation: hit .45s; } @keyframes hit { 30% { transform: scale(1.5); color: var(--go); } }
+.mtr { grid-column: 1 / -1; height: 9px; background: #34363c; border-radius: 5px; overflow: hidden; } .mtr i { display: block; height: 100%; width: 0; background: var(--c); }
+.mtr.full i, .mtr.live i { background: var(--go); } .mtr.full { animation: blink .5s infinite alternate; } @keyframes blink { to { box-shadow: 0 0 0 3px var(--go); } }
+#to { font-size: 13px; color: var(--dim); text-align: center; line-height: 1.2; }
+#call { position: absolute; left: 50%; top: 24%; width: 94vw; text-align: center; font-size: clamp(44px, 8.6vw, 116px); line-height: .9; color: var(--go); transform: translateX(-50%) rotate(-4deg); opacity: 0; }
+#call.on { animation: call 1.25s both; } @keyframes call { 0% { opacity: 0; transform: translateX(-50%) rotate(-9deg) scale(1.9); } 12% { opacity: 1; transform: translateX(-50%) rotate(-4deg) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) rotate(-3deg) scale(1.04); } }
+#sub { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); padding: 15px 16px 9px; font-weight: 700; font-size: 18px; white-space: nowrap; transition: opacity .25s; opacity: 0; } #sub.on { opacity: 1; }
+#say { position: absolute; background: #fff; color: #111; font-weight: 700; font-size: 17px; line-height: 1.1; padding: 8px 12px; border-radius: 14px; border: 3px solid #111; white-space: nowrap; transform: translate(-50%, -100%); opacity: 0; }
+#say::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 14px; height: 14px; background: #fff; border: solid #111; border-width: 0 3px 3px 0; transform: translateX(-50%) rotate(45deg) skew(12deg, 12deg); }
+#say.on { opacity: 1; animation: pop .2s; } @keyframes pop { from { transform: translate(-50%, -80%) scale(.6); } }
+.tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font-weight: 700; font-size: 14px; } .tag span { background: var(--m); color: #111; border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
+.tag .shot { width: 92px; height: 13px; margin-bottom: 5px; background: #111; border: 2px solid #fff; border-radius: 4px; position: relative; overflow: hidden; } .shot u { position: absolute; top: 0; bottom: 0; background: #37d67a; } .shot i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: #fff; }
+.over { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; padding: clamp(16px, 5vw, 70px); gap: 12px; }
+.over h2 { font-size: clamp(50px, 8vw, 104px); line-height: .88; color: var(--go); transform: rotate(-4deg); transform-origin: left; padding: .1em; }
+.over .acts { display: flex; flex-wrap: wrap; gap: 8px; } .over .acts button { min-height: 50px; padding: 0 20px; border-radius: 5px; font-weight: 700; font-size: 18px; background: var(--plate); } .over .acts button:first-child { background: var(--go); color: #111; } .over .acts button:hover { box-shadow: 0 0 0 3px #fff; }
+#pause { background: rgba(10, 10, 14, .55); }
+#box { font-size: 16px; } #box td + td, #box th + th { text-align: right; padding-left: 20px; font-variant-numeric: tabular-nums; } #box th { color: var(--dim); font-size: 14px; } #box td:first-child { display: flex; gap: 8px; align-items: center; } #box .bullet { font-size: 13px; }
+#mute { position: fixed; right: 12px; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
+#load { position: fixed; inset: 0; display: grid; place-content: center; background: #111214; font-size: 22px; font-weight: 700; padding: 20px; text-align: center; }
+@media (max-width: 900px) { #help { display: none; } #menu { grid-template-columns: minmax(0, 1fr); } .stack { max-width: 460px; } .side .nm { font-size: 15px; } }
+@media (max-width: 640px) { .stop span { display: none; } .stop b { font-size: 14px; } .stop .rt { flex-wrap: wrap; } .side .nm { display: none; } .side { justify-content: space-between; } #mute { top: auto; bottom: 12px; } }
+@media (max-height: 800px) and (min-width: 901px) { #menu h1 { font-size: 58px; padding-top: .34em; } .stat { line-height: 1.1; } .squad { padding-top: 4px; } .squad .stat { display: none; } .squad em { min-height: 0; } .squad img { aspect-ratio: 1.45; object-position: 50% 30%; } .stack { gap: 6px; } #go { height: 52px; } .stop span { display: none; } .stop { min-height: 66px; } .row > button { height: 44px; } #menu { padding: 12px 20px; gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { #call.on { animation-name: fade; } @keyframes fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } } .pt.hit, .mtr.full { animation: none; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="Basketball court"></canvas>
+
+<main id="menu" hidden>
+  <div class="stack">
+    <h1 class="spray">Got Next</h1>
+    <section class="plate row" data-row="crew" style="--c:var(--us)"></section>
+    <section class="plate row" data-row="rival" style="--c:var(--them)"></section>
+    <section class="plate modes" data-row="mode"></section>
+    <button id="go" data-row="go">Run it</button>
+  </div>
+  <aside id="help" class="plate"></aside>
+  <section id="line" class="plate" data-row="court"><div id="stops"></div></section>
+</main>
+
+<div id="hud" hidden>
+  <div id="board" class="plate">
+    <div class="side a"></div><div id="to">First<br>to 21</div><div class="side b"></div>
+  </div>
+  <div id="call" class="spray" role="status"></div>
+  <div id="sub" class="plate"></div>
+  <div id="tags"></div>
+  <div id="say"></div>
+</div>
+
+<section id="pause" class="over" hidden>
+  <h2 class="spray">Hold up</h2>
+  <div class="acts"><button data-act="resume">Keep playing</button><button data-act="rematch">Start over</button><button data-act="menu">Change court</button></div>
+  <div class="plate" id="phelp"></div>
+</section>
+<section id="end" class="over" hidden>
+  <h2 class="spray"></h2>
+  <div class="plate"><table id="box"></table></div>
+  <div class="acts"><button data-act="rematch">Run it back</button><button data-act="menu">Change court</button></div>
+</section>
+<button id="mute" aria-pressed="false">Sound on</button>
+<div id="load">Lacing up…</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

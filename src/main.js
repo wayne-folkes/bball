@@ -1,0 +1,282 @@
+// Menus, HUD and the frame loop.
+import { Stage } from './stage.js';
+import { COURTS } from './courts.js';
+import { CREWS } from './teams.js';
+import { createGame, step, DT, SHOT_IDEAL, SHOT_MAX } from './sim.js';
+import { watchKeys, clearTaps, readHumans, padNav, HELP } from './input.js';
+import { startAudio, sfx, setBpm, setHype, setMuted, setMusicLevel } from './audio.js';
+
+const $ = (q) => document.querySelector(q);
+const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
+const ROWS = ['crew', 'rival', 'mode', 'go', 'court'];
+const pick = { court: 0, crew: 3, rival: 0, mode: 0, row: 3 };
+let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
+
+const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
+const crewBullet = (c) => bullet(c.letter, c.main);
+
+// ---------------------------------------------------------------- menu
+const STATS = [['Run', 'spd'], ['Shot', 'sht'], ['Dunk', 'dnk'], ['Stop', 'def']];
+const squad = (c) => `<div class="squad">${c.players.map((p) => `<div><img src="${stage.portrait(p, c)}" alt="" style="background:${c.main}"><b>${p.name}</b><em>${p.tag}</em>${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${p[k] * 10}%;--c:${c.main}"></i></div>`).join('')}</div>`).join('')}</div>`;
+
+function helpTable() {
+  const duo = pick.mode > 0, rows = HELP[duo ? 'duo' : 'solo'];
+  return `<table>${duo ? '<tr><th></th><th>P1</th><th>P2</th></tr>' : ''}${rows.map((r) => `<tr>${r.map((x) => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>
+    <p>Let go of shoot at the top of the jump. Turbo at the rim dunks, turbo and pass throws the lob, turbo and steal is a shove.</p>
+    <p>Gamepad: X shoot, A pass, B trick, Y Block Party, triggers turbo.</p>`;
+}
+
+function drawMenu() {
+  const crew = CREWS[pick.crew], rival = CREWS[pick.rival], p2 = pick.mode === 1;
+  const card = (row, c, label) => { $(`[data-row=${row}]`).innerHTML = `<button data-step="-1" aria-label="Previous crew">◀</button><div><small>${label}</small><div class="who">${crewBullet(c)}${c.name}</div></div><button data-step="1" aria-label="Next crew">▶</button>${squad(c)}`; };
+  card('crew', crew, pick.mode === 2 ? 'Both of you' : p2 ? 'Player 1' : 'Your crew');
+  card('rival', rival, p2 ? 'Player 2' : 'Up against');
+  $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
+  $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div><span>${c.name}</span></button>`).join('');
+  $('#help').innerHTML = $('#phelp').innerHTML = helpTable();
+  markRow();
+}
+function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
+
+function change(row, d, to) {
+  const n = { court: COURTS.length, mode: MODES.length }[row] || CREWS.length;
+  if (row === 'go') return;
+  pick[row] = to ?? (pick[row] + d + n) % n;
+  if (row === 'court') {
+    const home = COURTS[pick.court].home;                 // the locals always want to play
+    pick.rival = home === pick.crew ? (home + 1) % CREWS.length : home;
+  }
+  if (pick.crew === pick.rival) pick.rival = (pick.rival + (d || 1) + CREWS.length) % CREWS.length;
+  sfx('move');
+  drawMenu();
+  if (row !== 'mode') attract();
+}
+
+function attract() {          // the crews on show play each other behind the menu
+  chatT = 6;
+  stage.setCourt(pick.court);
+  setBpm(COURTS[pick.court].bpm);
+  newGame([]);
+}
+
+function newGame(humans) {
+  game = createGame(CREWS[pick.crew], CREWS[pick.rival], humans);
+  stage.setGame(game);
+  acc = 0; slow = 1; endT = 0;
+}
+
+function show(name) {
+  screen = name; paused = false;
+  $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
+  $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
+  $('#mute').hidden = name === 'play';
+  setMusicLevel(name === 'play' ? 0.24 : 0.34);
+}
+
+function startMatch() {
+  startAudio(); sfx('ok');
+  newGame(MODES[pick.mode][1]);
+  ['a', 'b'].forEach((k, t) => {
+    const c = game.crews[t], parts = [crewBullet(c), `<span class="nm">${c.name}</span>`, '<span class="pt">0</span>'];
+    $(`.side.${k}`).innerHTML = (t ? parts.reverse() : parts).join('') + `<div class="mtr" style="--c:${c.main}"><i></i></div>`;
+  });
+  $('#tags').innerHTML = game.humans.map((_, i) => `<div class="tag" style="--m:${['#ffe23d', '#3df0ff'][i]}"><div class="shot" hidden><u style="left:${(SHOT_IDEAL - 0.075) / SHOT_MAX * 100}%;width:${0.15 / SHOT_MAX * 100}%"></u><i></i></div><span></span></div>`).join('');
+  $('#call').className = 'spray'; $('#sub').classList.remove('on');
+  show('play');
+  document.activeElement?.blur();
+  bubble = null; intro = -1; callT = -9;
+}
+function toMenu() { show('menu'); attract(); drawMenu(); }
+function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
+const act = { resume: () => setPause(false), rematch: startMatch, menu: toMenu };
+
+function nav(k) {
+  if (screen === 'play' && !paused) { if (k === 'pause') setPause(true); return; }
+  if (screen === 'menu') {
+    if (k === 'up' || k === 'down') { pick.row = (pick.row + (k === 'up' ? -1 : 1) + ROWS.length) % ROWS.length; sfx('move'); markRow(); }
+    if (k === 'left' || k === 'right') change(ROWS[pick.row], k === 'left' ? -1 : 1);
+    if (k === 'ok' || k === 'pause') startMatch();
+    return;
+  }
+  const list = [...document.querySelectorAll(`#${screen === 'end' ? 'end' : 'pause'} .acts button`)], i = Math.max(0, list.indexOf(document.activeElement));
+  if (k === 'left' || k === 'up') list[(i + list.length - 1) % list.length].focus();
+  if (k === 'right' || k === 'down') list[(i + 1) % list.length].focus();
+  if (k === 'ok') list[i].click();
+  if (k === 'pause' || k === 'back') { if (screen === 'play') setPause(false); }
+}
+
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Enter: 'ok', Space: 'ok', Escape: 'pause', KeyP: 'pause' };
+function onKey(e) {
+  const playing = screen === 'play' && !paused, k = KEYS[e.code];
+  if (/^(Arrow|Space|Slash|Period|Comma)/.test(e.code)) e.preventDefault();
+  if (e.repeat && k !== 'left' && k !== 'right') return;
+  if (playing) { if (k === 'pause') nav(k); return; }
+  // Let a button the person tabbed to handle its own Enter or Space.
+  if (k === 'ok' && document.activeElement?.tagName === 'BUTTON') { if (e.code === 'Space') document.activeElement.click(); return; }
+  if (k) nav(k);
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  startAudio();
+  if (b.dataset.act) return act[b.dataset.act]();
+  if (b.id === 'go') return startMatch();
+  if (b.id === 'mute') { muted = !muted; setMuted(muted); b.textContent = muted ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', muted); return; }
+  const row = b.closest('[data-row]')?.dataset.row; if (!row) return;
+  pick.row = ROWS.indexOf(row);
+  if (b.dataset.step) change(row, +b.dataset.step);
+  if (b.dataset.court) change('court', 0, +b.dataset.court);
+  if (b.dataset.mode) change('mode', 0, +b.dataset.mode);
+});
+
+// ---------------------------------------------------------------- HUD
+const LINES = {
+  dunk: ['Stand clear!', 'Express to the rim', 'Mind the gap', 'Rim shaker', 'No standing any time', 'Getoffa me!'],
+  oop: ['Special delivery', 'Transfer available', 'Up top!'],
+  block: ['Service suspended', 'Not on my block', 'Return to sender', 'Out of service'],
+  steal: ['Fare evasion', 'Yoink', 'Lost and found'],
+  ankles: ['Watch your step', 'Wet floor', 'Ankles: delayed'],
+  deep: ['From Jersey!', 'Outer borough range', 'Cash only'],
+  shove: ['Rush hour', 'Excuse you'],
+  fumble: ['Butterfingers', 'Lost it'],
+};
+const line = (k) => LINES[k][Math.floor(Math.random() * LINES[k].length)];
+// Trash talk: one bubble at a time, above whoever is doing the talking.
+let bubble = null;
+function say(p, kind, chance = 1) {
+  if (!p || Math.random() > chance || (bubble && bubble.until > stage.time + 0.5)) return;
+  const l = p.def.says[kind];
+  bubble = { p, until: stage.time + 1.9 };
+  const el = $('#say'); el.textContent = l[Math.floor(Math.random() * l.length)]; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+}
+let callT = 0, subTimer = 0;
+function call(text, minGap = 0) {
+  if (screen !== 'play' || stage.time - callT < minGap) return;
+  callT = stage.time;
+  const el = $('#call'); el.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+}
+function sub(text) { const el = $('#sub'); el.textContent = text; el.classList.add('on'); clearTimeout(subTimer); subTimer = setTimeout(() => el.classList.remove('on'), 1700); }
+
+function onEvent(e) {
+  stage.onEvent(e, game);
+  if (screen !== 'play') return;
+  if (e.type === 'dunk' || e.type === 'oop') say(e.p, 'dunk', 0.8);
+  if (e.type === 'block') say(e.p, 'block', 0.75);
+  if (e.type === 'steal') say(e.p, 'steal', 0.6);
+  if (e.type === 'ankles') say(e.victim, 'burned', 0.6);
+  if (e.type === 'swish') say(e.p, 'score', 0.55);
+  const who = e.p?.def.name, human = e.p && game.humans.some((h) => h.pid === e.p.id);
+  switch (e.type) {
+    case 'tip': sfx('whistle'); break;
+    case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(line(e.type)); break;
+    case 'swish': sfx(pick.court === 3 ? 'chain' : 'swish'); if (e.pts === 2) call(line('deep')); break;
+    case 'rim': sfx('rim'); break;
+    case 'block': sfx('block'); slow = Math.min(slow, 0.5); call(line('block')); break;
+    case 'steal': sfx('steal'); call(line('steal'), 1.2); break;
+    case 'ankles': sfx('squeak'); slow = Math.min(slow, 0.6); call(line('ankles'), 1); break;
+    case 'shove': sfx('thud'); call(line('shove'), 1); break;
+    case 'bounce': sfx('bounce'); break;
+    case 'pass': case 'lob': sfx('pass'); break;
+    case 'swipe': sfx('swipe'); break;
+    case 'fumble': sfx('squeak'); call(line('fumble'), 1); break;
+    case 'jump': case 'land': if (Math.random() < 0.3) sfx('squeak'); break;
+    case 'trick': sfx('squeak'); if (human && e.live) sub(e.name); break;
+    case 'release': if (human) sub(e.perfect ? 'Perfect release' : e.early ? 'Too early' : e.late ? 'Too late' : 'Good look'); break;
+    case 'warm': sub(`${who} is heating up`); break;
+    case 'fire': sfx('fire'); call(`${who} is on fire`); break;
+    case 'fireOut': sub(`${who} cooled off`); break;
+    case 'partyReady': if (game.humans.some((h) => h.team === e.team)) sub('Block Party ready'); break;
+    case 'party': sfx('party'); call('Block Party!'); sub(`Next ${game.crews[e.team].name} bucket: +1 for them, −1 for you know who`); break;
+    case 'score': {
+      if (e.swing) call('Point swing!');
+      const el = document.querySelectorAll('.pt')[e.team]; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); break;
+    }
+    case 'over': { sfx('party'); const team = game.players.filter((p) => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts); game.mvp = team[0].id; call('Game!'); break; }
+  }
+}
+
+// Introductions during the tip, then the odd bit of chat while the ball is in play.
+let chatT = 6, intro = -1;
+function chatter(dt) {
+  if (paused) return;
+  if (game.phase === 'tip') {
+    const i = game.phaseT < 1.5 ? 0 : game.phaseT < 3 ? 1 : 2;
+    if (i !== intro) { intro = i; if (i < 2) { call(game.crews[i].name); bubble = null; say(game.players[i * 3 + 1], 'talk'); } else call(COURTS[pick.court].station); }
+    return;
+  }
+  intro = -1; chatT -= dt;
+  if (chatT < 0 && game.phase === 'play') { chatT = 7 + Math.random() * 7; say(game.players[Math.floor(Math.random() * 6)], 'talk'); }
+}
+
+function drawHud() {
+  document.querySelectorAll('.pt').forEach((el, t) => { if (el.textContent !== String(game.score[t])) el.textContent = game.score[t]; });
+  document.querySelectorAll('.side .mtr').forEach((el, t) => {
+    const live = game.party[t] > 0;
+    el.firstChild.style.width = (live ? game.party[t] / 12 * 100 : game.style[t]) + '%';
+    el.classList.toggle('live', live); el.classList.toggle('full', !live && game.style[t] >= 100);
+  });
+  document.querySelectorAll('.tag').forEach((el, i) => {
+    const p = game.players[game.humans[i].pid], [x, y] = stage.above(p), shooting = p.state === 'shoot' && game.ball.holder === p;
+    el.style.transform = `translate(${Math.max(50, Math.min(innerWidth - 50, x))}px, ${Math.max(110, y)}px) translate(-50%, -100%)`;
+    const label = (game.humans.length > 1 ? `P${i + 1} ` : '') + p.def.name;
+    if (el.lastChild.textContent !== label) el.lastChild.textContent = label;
+    el.firstChild.hidden = !shooting;
+    if (shooting) el.firstChild.lastChild.style.left = Math.min(95, p.t / SHOT_MAX * 100) + '%';
+  });
+}
+
+function drawBubble() {
+  const el = $('#say');
+  if (!bubble || stage.time > bubble.until) { bubble = null; el.classList.remove('on'); return; }
+  const [x, y] = stage.above(bubble.p), up = game.humans.some((h) => h.pid === bubble.p.id) ? 44 : 6;
+  el.style.left = `${Math.max(130, Math.min(innerWidth - 130, x))}px`; el.style.top = `${Math.max(170, y - up)}px`;
+}
+
+function showEnd() {
+  const w = game.winner, solo = game.humans.every((h) => h.team === 0);
+  $('#end h2').textContent = solo ? (w === 0 ? 'You got next' : 'They hold court') : `${game.crews[w].name} hold court`;
+  $('#box').innerHTML = `<tr><th>${game.score[0]} – ${game.score[1]}</th><th>Pts</th><th>Dunks</th><th>Blocks</th><th>Steals</th></tr>`
+    + game.players.map((p) => `<tr><td>${crewBullet(game.crews[p.team])}${p.def.name}</td><td>${p.stats.pts}</td><td>${p.stats.dunks}</td><td>${p.stats.blocks}</td><td>${p.stats.steals}</td></tr>`).join('');
+  show('end');
+  $('#end button').focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- loop
+const fx = { dribble: () => screen === 'play' && sfx('dribble'), rumble: () => sfx('rumble') };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+  padNav(nav);
+  if (!paused) {
+    slow += (1 - slow) * (1 - Math.exp(-dt * 2.6));
+    acc += dt * slow;
+    let ran = false;
+    while (acc >= DT) {
+      acc -= DT; ran = true;
+      step(game, readHumans(game.humans.length));
+      for (const e of game.events.splice(0)) onEvent(e);
+    }
+    if (ran) clearTaps();
+    if (game.phase === 'over') {
+      endT += dt;
+      if (screen === 'play' && endT > 2.6) showEnd();
+      if (screen === 'menu' && endT > 3) newGame([]);
+    }
+  }
+  stage.update(game, paused ? 0 : dt * slow, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
+  if (screen === 'play') { drawHud(); drawBubble(); chatter(dt); }
+  setHype(paused || screen === 'menu' ? 0.1 : stage.hype);
+}
+
+async function boot() {
+  // Court lettering is painted to textures, so give the spray font a moment to arrive.
+  await Promise.race([document.fonts.load('80px "Sedgwick Ave Display"').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
+  try { stage = new Stage($('#view')); } catch { $('#load').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
+  watchKeys(onKey);
+  addEventListener('blur', () => setPause(true));
+  attract(); drawMenu(); show('menu');
+  $('#load').hidden = true;
+  window.gotNext = { get game() { return game; }, stage };     // handy in the console
+  requestAnimationFrame(frame);
+}
+boot();
