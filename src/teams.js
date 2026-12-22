@@ -12,7 +12,7 @@ export const CREWS = [
     id: 'bridge', name: 'Bridge & Tunnel', letter: 'B', main: '#ff6319', trim: '#12307a', text: '#ffffff',
     players: [
       P('Easy Pass', 7, 1.84, [9, 7, 5, 6], '#8a5638', {
-        tag: 'Never stops for change', hair: 'braids', hairCol: '#1d1512',
+        tag: 'Never stops for change', hair: 'cornrows', hairCol: '#1d1512',
         body: { w: 0.92, m: 0.88, belly: 0, leg: 0.92, head: 1.04 }, face: { jaw: 0.92, nose: 0.95, nw: 1.05, lip: 1.0, chin: 1.0, brow: 1.2, eye: 1.0, beard: 'goatee' },
         fit: { top: 'tank', short: 0.6, sock: 0.22, shoe: '#ffffff', gear: ['band', 'sleeveL', 'wristR'] },
         swag: { bounce: 1.35, lean: 0.05, arms: 1.25, idle: 'bop', party: 'gate' },
