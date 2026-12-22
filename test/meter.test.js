@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, step, PASS, judgePass, makeChance, judgeRelease, perfectWindow, NO_INPUT, HOOP_X, DT, SHOT_IDEAL, SHOT_MAX, TIMING, noAngle } from '../src/sim.js';
 import { Meter, fillAt, zone, verdict, HOLD } from '../src/meter.js';
+import { think } from '../src/ai.js';
 import { CREWS } from '../src/teams.js';
 
 // An open jumper for player `id`, everyone else at the far end.
@@ -242,9 +243,34 @@ test('nothing goes in from behind the backboard, at either end, however good the
   }
 });
 
-test('a fast drive under the rim does not float the shooter behind the board', () => {
-  const { g, p } = open(1, [0]); p.def = { ...p.def, dnk: 1 };
-  Object.assign(p, { x: HOOP_X - 0.3, z: 0.4, vx: 9, vz: 0 });
-  shoot(g, 0, 21); assert.ok(!noAngle(p) && p.x > HOOP_X, `${p.x}`); assert.ok(!g.ball.glass);
+test('someone who takes off with a clear look keeps it, however they are carried or shoved', () => {
+  const drift = (x, z, vx, vz, shove) => {
+    const { g, p } = open(1, [0]); p.def = { ...p.def, dnk: 1 }; Object.assign(p, { x, z, vx, vz }); assert.ok(!noAngle(p)); let jump = 0;
+    for (let i = 0; i < 40; i++) {
+      const was = [p.x, p.z];
+      if (shove) for (const [k, q] of [[1, g.players[3]], [-1, g.players[4]]]) Object.assign(q, { x: p.x - 0.35, z: p.z + k * 0.2, vx: 8, vz: 0 });
+      step(g, [{ ...NO_INPUT, shoot: i < 21 }]); if (!shove) jump = Math.max(jump, Math.hypot(p.x - was[0], p.z - was[1]));
+      const e = g.events.splice(0).find((v) => v.type === 'release'); if (e) return { p, e, jump };
+      assert.ok(!noAngle(p), `step ${i}`);
+    }
+  };
+  const drive = drift(HOOP_X - 0.3, 0.4, 9, 0); assert.ok(!drive.e.glass && drive.p.x > HOOP_X);
+  assert.ok(!drift(12.1, 0, 0, 0, true).e.glass, 'shoved');
+  for (const s of [-1, 1]) { const corner = drift(13, 3.4 * s, 0, -6 * s); assert.ok(!corner.e.glass, 'from the corner'); assert.ok(corner.jump < 0.2, `no jump: ${corner.jump.toFixed(2)} m`); }
 });
 
+test('a computer handler behind the board never shoots, and does from in front', () => {
+  const shots = (x, z) => {
+    let n = 0;
+    for (let seed = 1; seed <= 300; seed++) { const { g, p } = open(1, []); g.rand = (() => { let a = seed; return () => (a = (a * 16807) % 2147483647) / 2147483647; })(); Object.assign(g, { possT: 8 }); p.def = { ...p.def, dnk: 1 }; Object.assign(p, { x, z }); p.ai.think = 0; if (think(g, p).shoot) n++; }
+    return n;
+  };
+  assert.equal(shots(12.9, 0.3), 0); assert.ok(shots(10.5, 0.3) > 100);
+});
+
+test('the verdict is shown against the zone it was judged by', () => {
+  const { g, p } = open(1, [0]), m = new Meter({ append() {} }, '#fff'), wide = perfectWindow(g, p), t = SHOT_IDEAL + wide * 0.8;
+  m.setZone(zone('shot', g, p)); Object.assign(g.players[3], { x: p.x + 0.7, z: p.z, y: 0.5 });
+  m.judge('shot', { t, ...judgeRelease(g, p, t), half: perfectWindow(g, p) }, p, 1, 0);
+  assert.equal(m.said && m.el.dataset.grade, 'late'); assert.ok(m.at > m.zb, 'the head is past the zone');
+});

@@ -410,7 +410,7 @@ function frame(now) {
       for (const e of evs) onEvent(e);
     }
     if (ran) clearTaps();
-    if (cue && (cue.wait -= dt) <= 0) startReplay();
+    if (cue && (cue.wait -= dt * pace) <= 0) startReplay();
     if (game.phase === 'over') {
       endT += dt;
       if (screen === 'play' && endT > 2.6 && !cue && !cine) showEnd();

@@ -140,6 +140,7 @@ export function step(g, inputs = []) {
   }
   for (const p of g.players) updatePlayer(g, p);
   separate(g);
+  for (const p of g.players) if (p.state === 'shoot' && p.fair && noAngle(p)) stayFair(p);
   updateBall(g);
 }
 
@@ -339,7 +340,6 @@ function move(g, p) {
     else face(p, g.ball.x, g.ball.z);
   }
   p.x += p.vx * DT; p.z += p.vz * DT;
-  if (p.state === 'shoot' && p.fair && noAngle(p)) { p.x = Math.sign(p.x) * BOARD.x; p.vx = 0; }      // a drive can't float a shooter round behind the board
   if (p.y > 0 || p.vy > 0) {
     p.y += p.vy * DT; p.vy -= GRAV * DT;
     if (p.y <= 0) { p.y = 0; p.vy = 0; emit(g, 'land', { p }); }
@@ -473,6 +473,13 @@ export function pressure(g, p) {
 // Behind the backboard, with the board between them and the rim. Nothing goes in from there. Off to the side of it is fair.
 const pastBoard = (p) => { const out = Math.abs(p.x) - HOOP_X; return p.z * (BOARD.x - HOOP_X) / Math.max(out, 0.01); };      // where the line to the rim meets the board
 export const noAngle = (p) => p.x * Math.sign(hoopX(p.team)) > BOARD.x + 0.05 && Math.abs(pastBoard(p)) < BOARD.half + 0.12;
+// Whoever took off with a clear look keeps it: neither a drive nor a shove carries them round behind the board.
+function stayFair(p) {
+  const dir = Math.sign(p.x);
+  if (p.px * dir <= BOARD.x + 0.05) { p.x = dir * BOARD.x; p.vx = 0; return; }
+  const edge = (BOARD.half + 0.12) * (Math.abs(p.x) - HOOP_X) / (BOARD.x - HOOP_X);      // came in from the corner: stop at the edge of its shadow
+  p.z = (Math.sign(p.pz) || 1) * (edge + 1e-6); p.vz = 0;
+}
 // Half the length of the perfect window, in seconds. No angle, no window.
 export const perfectWindow = (g, p) => { const w = timing(g, p); return noAngle(p) ? 0 : (w.perfect + w.skill * p.def.sht) * (1 - w.guarded * pressure(g, p)); };
 // What a release at time t gets called.
@@ -513,7 +520,7 @@ function release(g, p) {
     b.vx = (dir * (BOARD.x + 0.16) - sx) / T; b.vz = (clamp(pastBoard(p), -BOARD.half, BOARD.half) - sz) / T; b.vy = (BOARD.y - sy + 0.5 * BALL_G * T * T) / T;
   }
   p.stats.fga++; if (b.pts === 2) p.stats.deepA++;
-  emit(g, 'release', { p, t: p.t, ...judgeRelease(g, p, p.t), glass: b.glass, pts: b.pts });
+  emit(g, 'release', { p, t: p.t, ...judgeRelease(g, p, p.t), glass: b.glass, half: perfectWindow(g, p), pts: b.pts });
 }
 
 export function openness(g, p) {

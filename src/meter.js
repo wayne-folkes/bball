@@ -8,7 +8,7 @@ import { DT, PASS, SHOT_IDEAL, clamp, judgePass, judgeRelease, passTarget, perfe
 export const HOLD = 0.9;                         // seconds the verdict stays up
 export const SPAN = { shot: 0.54, pass: 0.46 };  // seconds from the bottom of the arc to the top
 export const fillAt = (kind, t) => clamp(t / SPAN[kind], 0, 1);
-export const zone = (kind, g, p) => { const [mid, half] = kind === 'shot' ? [SHOT_IDEAL, perfectWindow(g, p)] : [PASS.ideal, PASS.window]; return [(mid - half) / SPAN[kind], (mid + half) / SPAN[kind]]; };
+export const zone = (kind, g, p, open = kind === 'shot' ? perfectWindow(g, p) : PASS.window) => { const [mid, half] = [kind === 'shot' ? SHOT_IDEAL : PASS.ideal, open]; return [(mid - half) / SPAN[kind], (mid + half) / SPAN[kind]]; };
 export const verdict = ({ grade, close, glass }) => (glass ? 'No angle' : grade === 'perfect' ? 'Perfect' : close ? `Bit ${grade}` : `Too ${grade}`);
 const PASS_WORD = { perfect: 'On the money', early: 'Bit early', late: 'Telegraphed' };
 
@@ -33,6 +33,7 @@ export class Meter {
   // The ball has gone: freeze the head where it was let go and say how it was.
   judge(kind, e, p, side, now) {
     this.said = { p, side, until: now + HOLD };
+    if (kind === 'shot') this.setZone(zone(kind, null, p, e.half));      // the zone it was judged by, which a defender may have changed since the last frame
     this.setHead(kind, e.t); this.word.textContent = kind === 'pass' ? PASS_WORD[e.grade] : verdict(e);
     this.el.dataset.grade = e.grade; this.el.classList.toggle('now', e.grade === 'perfect');
   }
