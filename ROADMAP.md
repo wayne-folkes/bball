@@ -6,13 +6,16 @@ Run `npm test` and `npm start`. Compare the same viewport and pose before and af
 
 Everything below is on `main`. `npm test` covers it. Start with the open P0 items.
 
-- **Clothing** is a small particle cloth (`src/fabric.js`, class `Drape`): shirt, two short legs and two sleeves per player, 12 points round by 4 down, stepped at about 120 Hz from `Baller.update()`, so it runs in matches, replays, celebrations and team select. Offsets travel in 60 spare bones at the end of the skeleton. Six players cost about 0.9 ms a frame in Node. Long trousers (Toll Booth, Riptide, Doorman) are not simulated and still look smooth.
+- **Clothing** is a small particle cloth (`src/fabric.js`, class `Drape`): shirt, two short legs and two sleeves per player, 12 points round by 4 down, stepped at about 120 Hz from `Baller.update()`, so it runs in matches, replays, celebrations and team select. Offsets travel in 60 spare bones at the end of the skeleton. Six players cost about 0.9 ms a frame in Node. Shorts can ride about 7 cm up the leg and no further, and the thigh carries on well up inside them, slimmer than the shape the cloth wraps round. Long trousers (Toll Booth, Riptide, Doorman) have modelled folds and a break over the shoe but are not simulated.
 - **Muscle** is sculpted by `armSwell` and `legSwell` in `src/anatomy.js` and inked by one shared texture, `inkMap()`.
 - **Hands** have thick tapering fingers, a two-joint fold and a thumb bone (`lTh`, `rTh`) that follows the fist by itself. Check them at `/tools/hands.html?only=Dock`.
 - **Stances**: `CARRY` in `src/routine.js` gives each player their own idle on team select. Keep every palm on the ball; `test/showcase.test.js` checks it.
 - **Shot meter**: the ring is gone. A slim arc fills beside the shooter, on the side away from the hoop. `src/meter.js`.
 - **Timed passes** (new): tap for an ordinary pass, or hold and let go at 0.3 s for a faster one that is hard to steal. Late passes are slower and riskier. Numbers are in `PASS` in `src/sim.js`. CPU passes are unchanged. Not yet playtested by people.
 - **Inbounds**: after scoring on a human crew the CPU gets back over half court (`getBack` in `src/ai.js`). Over 60 scripted games, inbound passes stolen in the air fell from 16.5% to 1.4%.
+- **Dunks** aim at the real hoop. `reachRim()` in `src/players.js` bends the arms (and moves the body when they can't reach) so the ball goes down through the ring, then both hands hold the front of it. The poses only need to be roughly right. Check every style at `/tools/dunk.html?only=Tugboat` and the grip in `test/dunk.test.js`. Odds are in `DUNK` in `src/sim.js`: 82–87% go in, up from 52–60%.
+- **Feet** are planted by `Baller.plant()`, and `src/ground.js` draws a soft dark patch under each shoe, body and ball in one call.
+- **Camera**: `Stage.keepIn()` slides, then pulls back, to hold the ball and its handler or receiver in the picture in every corner. `test/camera.test.js` covers all corners at three screen shapes.
 - **Lost graphics context** no longer reloads the page. After 10 seconds without it, a Reload button appears. Browsing courts builds the next one behind the old one.
 
 ## Current priorities · 22 December 2026
@@ -27,7 +30,11 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - [x] Add delayed jersey, sleeve and shorts movement on team select. Narrow the openings and tilt short hems toward gravity when a knee lifts. Check Sixth Ave at `/tools/lineup.html?crew=3&only=0&show=2,2.2,2.4`.
 - [x] Extend the fabric response to matches and replays. Shorts hang from a raised thigh instead of flaring, and cloth recovers from spins and cuts.
 - [x] Rebuild the hands: thicker fingers, a fist that closes and a thumb that wraps.
-- [ ] Give long trousers folds, a break at the shoe and some movement.
+- [x] Give long trousers folds and a break at the shoe.
+- [x] Put hands on the rim in every dunk, plant feet on the floor and ground players with contact shadows.
+- [ ] Give long trousers some movement of their own.
+- [ ] Refine Sixth Ave's neck and head proportions, and model ears with some shape on everyone.
+- [ ] Keep players' heads apart when one guards another tightly.
 - [ ] Look at every player's shorts and shirt hems on narrow stances, where two legs' hems can overlap.
 - [x] Improve contrast under the Manhattan Bridge. Average outline loss fell from about 17.4% to 9.9% across eight default frames at `/tools/venues.html?court=bridge`, using rounded frame captions. This sample differs from the earlier venue comparison below.
 - [ ] Compare each build in motion at gameplay distance and in replay. Push differences in proportions, stance and follow-through where silhouettes still look alike. Check darker kits against bridge shadows.
@@ -36,6 +43,7 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 ### P0 · Match accuracy, performance and feel
 
 - [x] Replace the opening loose ball with a timed center jump, tap-back and first possession call. First fresh Shoot tap on JUMP wins. Either teammate can tap in co-op. The camera pulls back for players far from the ball.
+- [ ] Smooth poses on 120 Hz screens. Live poses advance with the 60 Hz game clock while positions are blended between steps. Replays already blend both (`src/replay.js`).
 - [ ] Playtest tip timing on physical controllers and in local multiplayer. Check countdown overlap with player labels and make missed timing easier to understand.
 
 - [x] Explain Block Party scoring in the recap. Preserve individual points and show team deductions in the box score. `test/recap.test.js` covers the 19–20 to 21–19 finish, deductions on both sides and the zero floor.
