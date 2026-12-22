@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { COURTS } from './courts.js';
 import { Baller } from './players.js';
-import { rimLight, keepParts } from './body.js';
+import { rimLight, keepParts, makeParts } from './body.js';
 import { MOODS } from './face.js';
 import { Post } from './post.js';
 import { Mirror } from './mirror.js';
@@ -20,6 +20,39 @@ const MAX_PIXELS = 3.6e6;       // about a full laptop screen. A 5K or 6K window
 
 // Drawn pixels per screen pixel for a window this size. quality is what tune() has had to give up, 1 for nothing.
 export const sharpness = (w, h, dpr, quality = 1) => Math.max(0.6, Math.min(dpr, 1.75, Math.sqrt(MAX_PIXELS / (w * h))) * quality);
+
+// Let a frame go by. rAF stalls in a background tab, so a timer backs it up.
+export const breathe = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 80); });
+const buildCourt = (i) => { const c = COURTS[i].build(); c.kit.finish(); return c; };
+
+// The stage's own pictures, painted again if the graphics card ever loses them. First, the scrim behind the selected player:
+// translucent, so the venue stays visible without darkening the player, ball or foreground floor.
+const scrimPicture = () => canvasTex(2048, 512, (c) => {
+  c.fillStyle = 'rgba(6,7,18,.96)'; c.fillRect(0, 0, 2048, 512);
+  c.translate(1024, 429);
+  for (let x = -192; x <= 192; x += 6) for (let y = -192; y <= 192; y += 6) {
+    const r = 1 - Math.hypot(x, y) / 192;
+    if (r <= 0) continue;
+    c.fillStyle = x < 0 ? '#884837' : '#234863';
+    c.beginPath(); c.arc(x, y, 1.95 * r, 0, Math.PI * 2); c.fill();
+  }
+  const glow = c.createLinearGradient(-92, 0, 92, 0);
+  glow.addColorStop(0, '#ffac52'); glow.addColorStop(1, '#77dfff');
+  c.strokeStyle = glow; c.shadowBlur = 14; c.shadowColor = '#ffe595'; c.lineWidth = 2;
+  c.beginPath(); c.arc(0, 0, 83, 0, Math.PI * 2); c.stroke();
+});
+const ballPicture = () => canvasTex(256, 128, (c) => {
+  c.fillStyle = '#e8742a'; c.fillRect(0, 0, 256, 128);
+  c.strokeStyle = '#3a1a0c'; c.lineWidth = 5;
+  c.beginPath(); c.moveTo(0, 64); c.lineTo(256, 64); c.stroke();
+  for (const x of [0, 128, 256]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 128); c.stroke(); }
+  for (const x of [64, 192]) { c.beginPath(); c.ellipse(x, 64, 34, 58, 0, 0, 7); c.stroke(); }
+});
+const glowPicture = () => canvasTex(128, 128, (c) => {
+  const light = c.createRadialGradient(64, 64, 12, 64, 64, 64);
+  light.addColorStop(0, '#fffdd9'); light.addColorStop(0.22, '#ffbc36aa');
+  light.addColorStop(1, '#ff810000'); c.fillStyle = light; c.fillRect(0, 0, 128, 128);
+});
 
 export class Stage {
   constructor(canvas) {
@@ -64,13 +97,57 @@ export class Stage {
     const { width, height } = this.renderer.domElement; this.post.size(width, height); this.mirror.size(width, height); this.odd = false; rimLight.rimPx.value = Math.max(0.8, height / 900);
   }
 
+  // Put a court up right now: boot, the start of a match and the tools.
   setCourt(i) {
-    if (this.courtIndex === i) return;
+    this.wanted = null;
+    if (this.courtIndex === i && this.court) return;
+    let c;
+    if (this.next?.i === i) { c = this.next.c; this.next = null; }      // already built while browsing
+    this.swap(i, c ?? buildCourt(i));
+  }
+
+  // Browsing courts: the old one stays on screen while the next is built and readied. The last pick wins, and there is
+  // never more than one spare court in memory.
+  queueCourt(i) {
+    this.wanted = i;
+    return this.loading ??= this.loadCourts().finally(() => { this.loading = null; });
+  }
+
+  async loadCourts() {
+    while (this.wanted != null && this.wanted !== this.courtIndex && !this.lost) {
+      const i = this.wanted;
+      await breathe();                        // the menu shows the pick before the work starts
+      if (this.wanted !== i || this.lost) continue;
+      const next = this.next = { i, c: buildCourt(i) };
+      await this.ready(next);
+      if (this.next !== next) continue;       // setCourt took it, or the graphics card went away
+      this.next = null;
+      if (this.wanted === i) this.swap(i, next.c);
+      else this.spent = [...(this.spent || []), ...dispose(next.c.kit.group)];
+    }
+  }
+
+  // Send a court's pictures and shaders to the card a few at a time, so no one frame has to carry them all.
+  async ready(next) {
+    const stale = () => this.next !== next || this.wanted !== next.i, r = this.renderer, pictures = new Set();
+    next.c.kit.group.traverse((o) => { for (const m of [o.material].flat()) for (const t of [m?.map, m?.emissiveMap]) if (t) pictures.add(t); });
+    let sent = Infinity, since = 0;           // so the building gets a frame to itself first
+    for (const t of pictures) {
+      if (sent > 3e6 || performance.now() - since > 6) { await breathe(); if (stale()) return; sent = 0; since = performance.now(); }
+      sent += t.image.width * t.image.height; r.initTexture(t);
+    }
+    await breathe(); if (stale()) return;
+    // Compiled as they will be drawn: into post's linear buffer, under this scene's lamps and fog.
+    r.setRenderTarget(this.post.main); r.compile(next.c.kit.group, this.camera, this.scene); r.setRenderTarget(null);
+    for (let n = 0; n < 90 && !r.info.programs.every((p) => p.isReady()); n++) { await breathe(); if (stale()) return; }
+  }
+
+  swap(i, c) {
     this.odd = false;        // a new floor needs its reflection straight away
     // Shaders go a frame later than the rest, so whatever comes next can take over the ones it shares instead of compiling them again.
     if (this.court) { this.scene.remove(this.court.kit.group); this.spent = [...(this.spent || []), ...dispose(this.court.kit.group)]; }
     this.courtIndex = i;
-    const c = this.court = COURTS[i].build(); c.kit.finish();
+    this.court = c;
     this.scene.add(c.kit.group);
     this.sun.position.set(...c.sun).multiplyScalar(1.5);
     this.sun.color.set(c.sunColor); this.sun.intensity = c.sunPower;
@@ -78,6 +155,40 @@ export class Stage {
     this.scene.fog = new THREE.Fog(...c.fog); this.scene.background = new THREE.Color(c.kit.top);
     rimLight.bounceLight.value = c.bounceLight ?? 0;
     rimLight.rimL.value.set(c.rim[0]); rimLight.rimR.value.set(c.rim[1]); this.post.grade(c.grade);
+    if (this.game) this.setLamps(this.game.lineup || this.game.podium);
+  }
+
+  // The browser took the graphics card away, and everything on it. Let go of it all now, while there is nothing to delete:
+  // the pictures can't be sent again, their canvases were emptied, so restore() paints them afresh.
+  lose() {
+    this.lost = true;
+    if (this.next) { dispose(this.next.c.kit.group).forEach((m) => m.dispose()); this.next = null; }
+    if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group).forEach((m) => m.dispose()); this.court = null; }
+    this.spent?.forEach((m) => m.dispose()); this.spent = null;
+    for (const b of this.ballers) b?.skeleton.boneTexture?.dispose();
+    this.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose(); });
+    for (const o of [this.ball, this.halo, this.backdrop]) o.material.map.dispose();
+    keepParts(new Set()).forEach((m) => m.dispose());
+    this.post.lose(); this.mirror.lose();
+    this.sun.shadow.dispose(); this.sun.shadow.map = null;
+  }
+
+  // Build it all again. The game, the rigs and their poses never went anywhere.
+  restore() {
+    this.lost = false;
+    const i = this.wanted ?? this.courtIndex;
+    if (i != null) this.setCourt(i);
+    this.ball.material.map = ballPicture(); this.halo.material.map = glowPicture(); this.backdrop.material.map = scrimPicture();
+    for (const b of this.ballers) if (b) this.reskin(b);
+    this.resize(); this.pace = 0.016; this.wait = 3;
+  }
+
+  reskin(b) {
+    b.parts = makeParts(b.def, b.crew);
+    const [body, shell] = b.root.children.filter((o) => o.isSkinnedMesh);
+    body.geometry = b.parts.g; body.material = b.parts.mats; shell.geometry = b.parts.shell;
+    if (!this.game.lineup) MOODS.forEach((k) => b.parts.face(k));
+    const mood = b.mood; b.mood = null; b.setMood(mood);
   }
 
   // The court's own lamps, plus a soft light from the camera side while the crews pose.
@@ -86,25 +197,9 @@ export class Stage {
     this.lamps.forEach((l, j) => { const [x, y, z, col, power, reach] = list[j] || [0, 0, 0, '#000', 0, 1]; l.position.set(x, y, z); l.color.set(col); l.intensity = power; l.distance = reach; });
   }
 
-  // A translucent scrim behind the selected player leaves the venue visible
-  // without darkening the player, ball or foreground floor.
   makeBackdrop() {
-    const map = canvasTex(2048, 512, (c) => {
-      c.fillStyle = 'rgba(6,7,18,.96)'; c.fillRect(0, 0, 2048, 512);
-      c.translate(1024, 429);
-      for (let x = -192; x <= 192; x += 6) for (let y = -192; y <= 192; y += 6) {
-        const r = 1 - Math.hypot(x, y) / 192;
-        if (r <= 0) continue;
-        c.fillStyle = x < 0 ? '#884837' : '#234863';
-        c.beginPath(); c.arc(x, y, 1.95 * r, 0, Math.PI * 2); c.fill();
-      }
-      const glow = c.createLinearGradient(-92, 0, 92, 0);
-      glow.addColorStop(0, '#ffac52'); glow.addColorStop(1, '#77dfff');
-      c.strokeStyle = glow; c.shadowBlur = 14; c.shadowColor = '#ffe595'; c.lineWidth = 2;
-      c.beginPath(); c.arc(0, 0, 83, 0, Math.PI * 2); c.stroke();
-    });
     this.backdrop = new THREE.Mesh(new THREE.PlaneGeometry(32, 8),
-      new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false }));
+      new THREE.MeshBasicMaterial({ map: scrimPicture(), transparent: true, depthWrite: false, fog: false }));
     this.backdrop.position.set(0, 4, 7.55);
     this.backdrop.visible = false;
     this.scene.add(this.backdrop);
@@ -144,20 +239,8 @@ export class Stage {
   }
 
   makeBall() {
-    const map = canvasTex(256, 128, (c) => {
-      c.fillStyle = '#e8742a'; c.fillRect(0, 0, 256, 128);
-      c.strokeStyle = '#3a1a0c'; c.lineWidth = 5;
-      c.beginPath(); c.moveTo(0, 64); c.lineTo(256, 64); c.stroke();
-      for (const x of [0, 128, 256]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 128); c.stroke(); }
-      for (const x of [64, 192]) { c.beginPath(); c.ellipse(x, 64, 34, 58, 0, 0, 7); c.stroke(); }
-    });
-    this.ball = inked(new THREE.SphereGeometry(0.17, 20, 16), toon('#ffffff', { map }), 0.014);
-    const glow = canvasTex(128, 128, (c) => {
-      const light = c.createRadialGradient(64, 64, 12, 64, 64, 64);
-      light.addColorStop(0, '#fffdd9'); light.addColorStop(0.22, '#ffbc36aa');
-      light.addColorStop(1, '#ff810000'); c.fillStyle = light; c.fillRect(0, 0, 128, 128);
-    });
-    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.ball = inked(new THREE.SphereGeometry(0.17, 20, 16), toon('#ffffff', { map: ballPicture() }), 0.014);
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowPicture(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     this.halo.visible = false;
     this.ball.add(this.halo);
     this.scene.add(this.ball);

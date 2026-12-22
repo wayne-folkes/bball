@@ -47,6 +47,9 @@ export class Post {
       }`, { t: { value: null }, z: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.3 }, far: { value: 500 }, sat: { value: 1.1 }, bloom: { value: 0.2 }, vig: { value: 0.7 }, film: { value: 0 }, seed: { value: 0 }, shadow: { value: new THREE.Color() }, light: { value: new THREE.Color() } });
   }
 
+  // Frees what sits on the graphics card. All of it is made again the next time it is drawn.
+  lose() { for (const x of [this.main, ...this.mips, this.down, this.up, this.mix, this.quad.geometry]) x.dispose(); }
+
   size(w, h) {
     this.main.setSize(w, h);
     this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));

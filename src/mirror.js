@@ -35,6 +35,7 @@ export class Mirror {
     this.target = new THREE.WebGLRenderTarget(4, 4, packed(renderer));
     shared.tMirror.value = this.target.texture;
   }
+  lose() { this.target.dispose(); }
   size(w, h) { this.target.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
 
   render(scene, camera, look, hide) {

@@ -1,5 +1,5 @@
 // Menus, HUD and the frame loop.
-import { Stage } from './stage.js';
+import { Stage, breathe as paint } from './stage.js';
 import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
 import { recap, portrait, wire } from './recap.js';
@@ -16,6 +16,7 @@ const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go'];
 const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
 let meters = [];
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
+let dark = false;        // the graphics card has been taken away, and everything waits for it
 
 const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
 const crewBullet = (c) => bullet(c.letter, c.main);
@@ -65,7 +66,7 @@ function change(row, d, to) {
 }
 
 function attract() {
-  stage.setCourt(pick.court);
+  stage.queueCourt(pick.court);
   setTrack(COURTS[pick.court].track);
   newGame([], true);
 }
@@ -89,6 +90,7 @@ function show(name) {
 
 function startMatch() {
   startAudio(); sfx('ok');
+  stage.setCourt(pick.court);      // the court may still be on its way
   newGame(MODES[pick.mode][1]);
   swingUntil = 0;
   ['a', 'b'].forEach((k, t) => {
@@ -109,6 +111,7 @@ function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ pre
 const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: startMatch, menu: toMenu };
 
 function nav(k) {
+  if (dark) return;
   awake();
   if (!$('#how').hidden) { if (k !== 'up' && k !== 'down' && k !== 'left' && k !== 'right') showHow(false); return; }
   if (screen === 'play' && !paused) { if (k === 'pause') setPause(true); return; }
@@ -137,7 +140,7 @@ function onKey(e) {
 }
 
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button'); if (!b || dark) return;
   startAudio();
   if (b.dataset.act) return act[b.dataset.act]();
   if (b.id === 'go') return startMatch();
@@ -384,6 +387,7 @@ let touched = 0, skip = false;        // when somebody last did something
 const awake = () => { touched = performance.now(); };
 function frame(now) {
   requestAnimationFrame(frame);
+  if (dark) { last = now; setHype(0.1); return; }      // no sim and no drawing: the match is right where it was
   // Nobody has touched a menu for a minute: half the frames will do, and the machine can cool down.
   const away = (screen !== 'play' || paused) && !cine && now - touched > 60000;
   if (away && (skip = !skip)) return;
@@ -423,8 +427,15 @@ function loadStep(n) {
   const l = $('#load'); l.style.setProperty('--s', n);
   l.querySelectorAll('.ld-line li').forEach((li, i) => { li.className = i < n ? 'on' : i === n ? 'now' : ''; });
 }
-// Let the browser paint the loader between heavy steps (rAF stalls in a background tab, so a timer backs it up).
-const paint = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 80); });
+// A browser can take the graphics card away (too many tabs, a driver reset) and hand it back later.
+function watchCard(canvas) {
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dark = true; $('#blackout').hidden = false; stage.lose(); });
+  canvas.addEventListener('webglcontextrestored', async () => {
+    await paint();                                                        // the notice stays up while everything is rebuilt
+    if (!dark || stage.renderer.getContext().isContextLost()) return;      // gone again already
+    stage.restore(); dark = false; $('#blackout').hidden = true; clearTaps();
+  });
+}
 // Crew trash talk joins the tips on the loader.
 if (window.loadLines) for (const c of CREWS) for (const p of c.players) for (const line of [p.says?.talk?.[0], p.says?.score?.[0]]) if (line) window.loadLines.push([c.main, c.text, c.letter, `${p.name}: \u201c${line}\u201d`]);
 
@@ -434,10 +445,9 @@ async function boot() {
   await Promise.race([Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
   loadStep(2); await paint();
   try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
+  watchCard($('#view'));
   watchKeys(onKey);
   for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, awake, { passive: true });
-  // The pictures only live on the graphics card, so if the browser takes it away and gives it back, start over.
-  $('#view').addEventListener('webglcontextrestored', () => location.reload());
   addEventListener('blur', () => setPause(true));
   const venue = COURTS.findIndex(c => c.id === new URLSearchParams(location.search).get('court'));
   if (venue >= 0) {
