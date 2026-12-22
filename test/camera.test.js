@@ -72,7 +72,8 @@ test('a player in any corner stays in the picture, even with your own player at 
 
 test('the camera catches a long pass into the near corner without whipping', () => {
   const { g, s, run } = pose((g) => { Object.assign(g.ball, { mode: 'pass', holder: null, x: 4, y: 1.3, z: 0 }); g.humans[0].pid = 0; Object.assign(g.players[0], { x: 4, z: 0 }); }, 5, 16 / 9);
+  Object.assign(g.players[1], { x: -12, z: 7 }); g.ball.target = g.players[1];
   let last = s.camPos.x, fastest = 0, lost = 0;
   for (let i = 0; i < 2 / DT; i++) { const u = Math.min(1, i * DT / 1.1); g.ball.x = 4 - 16 * u; g.ball.z = 7 * u; s.ball.position.set(g.ball.x, 1.3, g.ball.z); run(DT); fastest = Math.max(fastest, Math.abs(s.camPos.x - last) / DT); last = s.camPos.x; at.copy(s.ball.position).project(s.camera); if (Math.abs(at.x) > 1 || Math.abs(at.y) > 1) lost++; }
-  assert.equal(lost, 0); assert.ok(fastest < 22, `at up to ${fastest.toFixed(1)} m/s`);
+  assert.equal(lost, 0); assert.ok(seen(g.players[1], s.camera), 'the catcher'); assert.ok(fastest < 22, `at up to ${fastest.toFixed(1)} m/s`);
 });

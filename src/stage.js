@@ -406,11 +406,11 @@ export class Stage {
     this.points.material.uniforms.px.value = this.renderer.domElement.height / (2 * Math.tan(this.camera.fov * Math.PI / 360));
   }
 
-  // Whatever the camera would like to do, the ball and whoever has it stay inside the picture, corners included: slide over
+  // Whatever the camera would like to do, the ball and whoever has it, or is about to catch it, stay inside the picture, corners included: slide over
   // first, and pull back when that isn't enough. Your own player gets the same, as far as pulling back a little allows.
   keepIn(g, pos, look, dt) {
     const F = this.fit ??= { d: new THREE.Vector3(), r: new THREE.Vector3(), u: new THREE.Vector3(), me: new THREE.Vector3(), left: 0, right: 0, low: 0 }, tv = Math.tan(this.camera.fov * Math.PI / 360), th = tv * this.camera.aspect;
-    const b = this.ball.position, own = g.ball.holder, me = g.humans.length ? g.players[g.humans[0].pid] : null, from = pos.z;
+    const b = this.ball.position, own = g.ball.holder ?? (g.ball.mode === 'pass' || g.ball.mode === 'lob' ? g.ball.target : null), me = g.humans.length ? g.players[g.humans[0].pid] : null, from = pos.z;
     if (me) { V2.set(me.x, 0, me.z); F.me.lerp(V2, this.snap ? 1 : 1 - Math.exp(-dt * 1.2)); }      // slowly, or switching players would throw the camera
     const see = (x, y, z) => {
       const vx = x - pos.x, vy = y - pos.y, vz = z - pos.z, far = vx * F.d.x + vy * F.d.y + vz * F.d.z, side = vx * F.r.x + vy * F.r.y + vz * F.r.z, over = Math.abs(side) - far * th * 0.84;
@@ -472,7 +472,9 @@ export class Stage {
       else this.keepIn(g, pos, look, dt);
       if (dunk && Math.abs(mine - dunk.x) < 12) { pos.set(dunk.x * 0.7, 5.6, 13); look.set(dunk.x * 0.8, 2, 0); rate = 4; this.rush = 1; }      // lean in for a dunk without losing the floor
     }
-    const k = this.snap ? 1 : 1 - Math.exp(-dt * rate * (this.rush ?? 1)); this.snap = false; this.rush = 1;
+    let k = this.snap ? 1 : 1 - Math.exp(-dt * rate * (this.rush || 1));
+    if (this.rush && !this.snap) k = Math.min(k, 19 * dt / Math.max(0.01, this.camPos.distanceTo(pos)));      // in open play, brisk but never a whip
+    this.snap = false; this.rush = 0;
     this.camPos.lerp(pos, k); this.camLook.lerp(look, k);
     this.shake = Math.max(0, this.shake - dt * 1.3);
     const s = this.shake * this.shake;
