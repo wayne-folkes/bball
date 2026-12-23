@@ -60,3 +60,17 @@ test('a move starting over never plays backwards', () => {
   }
   assert.ok(starts > 50); assert.equal(back, 0);
 });
+
+test('a move that has just started is drawn with the speed it really started with', () => {
+  const g = createGame(CREWS[0], CREWS[3], [], 9); let starts = 0;
+  for (let i = 0; i < 60 * 90; i++) {
+    step(g); g.events.length = 0; const real = g.players.map((p) => [p.vx, p.vz]);
+    drawnAt(g, 0.1, () => g.players.forEach((p, k) => { if (p.was.state !== p.state || p.was.trickN !== p.trickN) { starts++; assert.deepEqual([p.vx, p.vz], real[k]); } }));
+  }
+  assert.ok(starts > 50);
+});
+
+test('a new game is drawn in its places before the first step', () => {
+  const g = createGame(CREWS[0], CREWS[1]);
+  for (const o of [...g.players, g.ball]) assert.deepEqual([o.px, o.py, o.pz], [o.x, o.y, o.z]);
+});

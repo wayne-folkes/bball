@@ -8,9 +8,10 @@ export function mark(p) { const w = p.was ??= {}; w.state = p.state; w.trickN = 
 // Move a player's clocks, speed and facing back to `alpha` of the way through the step.
 export function blend(p, alpha) {
   const w = p.was; if (!w || w.state === undefined) return;
-  if (w.state === p.state && w.trickN === p.trickN && p.t >= w.t) { p.t = w.t + (p.t - w.t) * alpha; p.T = w.T + (p.T - w.T) * alpha; }      // a new move starts its clock again: never run it backwards
+  const same = w.state === p.state && w.trickN === p.trickN;
+  if (same && p.t >= w.t) { p.t = w.t + (p.t - w.t) * alpha; p.T = w.T + (p.T - w.T) * alpha; }      // a new move starts its clock again: never run it backwards
   if (w.hit > 0 && p.hit >= w.hit) p.hit = w.hit + (p.hit - w.hit) * alpha;
-  for (const k of ['vx', 'vy', 'vz']) p[k] = w[k] + (p[k] - w[k]) * alpha;
+  if (same) for (const k of ['vx', 'vy', 'vz']) p[k] = w[k] + (p[k] - w[k]) * alpha;      // a move picks its side from the speed it starts with, so that has to be the real one
   p.face = w.face + turn(p.face - w.face) * alpha;
 }
 

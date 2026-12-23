@@ -76,7 +76,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
     const side = team === 0 ? 1 : -1;
     players.push({
       id: players.length, team, idx: i, def,
-      x: spot[0] * side, y: 0, z: spot[1] * side, px: 0, py: 0, pz: 0,
+      x: spot[0] * side, y: 0, z: spot[1] * side, px: spot[0] * side, py: 0, pz: spot[1] * side,      // px, py, pz: where it was a step ago
       vx: 0, vy: 0, vz: 0, face: side * Math.PI / 2,
       state: 'run', t: 0, hit: 0, hitAt: Infinity, passT: null, cool: 0, setT: 0, flatT: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
       inp: NO_INPUT, press: {}, ai: { think: 0, spotT: 0, seenX: 0, seenZ: 0 },
@@ -88,7 +88,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
     humans: humanTeams.map((team, i) => ({
       team, pid: team * 3 + (humanTeams.indexOf(team) === i ? 2 : 0), prev: NO_INPUT,
     })),
-    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, speed: 15, risk: 1, tried: new Set() },
+    ball: { x: 0, y: 1.4, z: 0, px: 0, py: 1.4, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, speed: 15, risk: 1, tried: new Set() },
     score: [0, 0], style: [0, 0], party: [0, 0], tricks: 0,
     tipPress: [null, null], phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, finale: 'volcano', events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
   };
