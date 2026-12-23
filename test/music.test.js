@@ -28,12 +28,12 @@ test('every tune is as long as its loop says, with a bar to spare at each end', 
 
 test('courts, files and tunes agree, and no old tune is left behind', () => {
   const used = [...read('src/courts.js').toString().matchAll(/track: '(\w+)'/g)].map((m) => m[1]);
-  assert.equal(used.length, 9);
+  assert.equal(used.length, 9); assert.equal(new Set(used).size, 9, 'a tune of its own for every court');
   assert.deepEqual([...new Set(used)].sort(), [...names].sort());
   assert.deepEqual(readdirSync(new URL('../assets/music', import.meta.url)).filter((f) => f.endsWith('.mp3')).sort(), names.map((n) => `${n}.mp3`).sort());
 });
 
-test('the artist is credited in the game and in the credits file, as the license asks', () => {
-  for (const text of [guide(false), guide(true), read('assets/CREDITS.md').toString()]) for (const w of ['Alex-Productions', 'CC BY 3.0', 'creativecommons.org/licenses/by/3.0', 'Old School Hip-Hop Vlog Music', 'Funky Lo-Fi Hip Hop', 'Flow', 'Stylish Cool Rap Hip-Hop', 'free-stock-music.com', 'onsound.eu']) assert.ok(text.includes(w), w);
+test('the artists are credited in the game and in the credits file, as the license asks', () => {
+  for (const text of [guide(false), guide(true), read('assets/CREDITS.md').toString()]) for (const w of ['Alex-Productions', 'CC BY 3.0', 'creativecommons.org/licenses/by/3.0', 'Old School Hip-Hop Vlog Music', 'Funky Lo-Fi Hip Hop', 'Flow', 'Stylish Cool Rap Hip-Hop', 'free-stock-music.com', 'onsound.eu', 'Mr. Wozzie', 'Black Impala', 'Mountains', 'Spheres', 'Sax on the Beach', 'Robbero', 'John Dope', 'Doxent Zsigmond', 'Morusque', 'Paloseco Brazz', 'stefsax', 'ccmixter.org', 'creativecommons.org/licenses/by/2.5']) assert.ok(text.includes(w), w);
   assert.ok(guide(false).includes('cut into loops') && read('assets/CREDITS.md').toString().includes('We changed them'), 'says what was changed');
 });

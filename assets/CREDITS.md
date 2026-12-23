@@ -1,6 +1,8 @@
 # Sound credits
 
-**Music** (`music/`): four tracks by [Alex-Productions](https://onsound.eu/), promoted by [free-stock-music.com](https://www.free-stock-music.com), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). We changed them: `tools/loops.py` cuts each one down to a loop, evens out the loudness and re-encodes it.
+**Music** (`music/`): nine tracks, one for each court. We changed them all: `tools/loops.py` cuts each one down to a loop, evens out the loudness and re-encodes it.
+
+Four are by [Alex-Productions](https://onsound.eu/), promoted by [free-stock-music.com](https://www.free-stock-music.com), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 | File | Track |
 |---|---|
@@ -9,7 +11,19 @@
 | `flow.mp3` | [Flow](https://www.free-stock-music.com/alex-productions-flow.html) |
 | `style.mp3` | [Stylish Cool Rap Hip-Hop \| Style](https://www.free-stock-music.com/alex-productions-stylish-cool-rap-hip-hop-style.html) |
 
-**Effects** (`sfx/`): mixed from CC0 drum recordings from freesound.org, as shipped with Sonic Pi, and the CC0 "SFX Kit" by Wyzowl (`@fastmotion/sfx` on npm). The whistle, horn, shoe squeaks, train and crowd voices are synthesised.
+Five are from [ccMixter](https://ccmixter.org), also under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They were made from other people's recordings, which are credited with them and are CC BY too.
+
+| File | Track | Made with |
+|---|---|---|
+| `wozzie.mp3` | [Mr. Wozzie](https://ccmixter.org/files/Robbero/51883) by Robbero | [Nocturnal](https://ccmixter.org/files/doxent/51454) and [Mysterium](https://ccmixter.org/files/doxent/50929) by Doxent Zsigmond |
+| `impala.mp3` | [Black Impala](https://ccmixter.org/files/Robbero/66281) by Robbero | [2023 02 28 scrambled piano loop 01](https://ccmixter.org/files/Nurykabe/66122) by Morusque |
+| `mountains.mp3` | [Mountains (Hip hop instrumental)](https://ccmixter.org/files/Robbero/42877) by Robbero | [Mountains (Raw upright piano impro on Zoom H2n)](https://ccmixter.org/files/doxent/42760) by Doxent Zsigmond |
+| `sax.mp3` | [Sax on the Beach](https://ccmixter.org/files/JohnDope/53908) by John Dope | [Paloseco Brazz Muted Trumpet Blues Samples](https://ccmixter.org/files/waldhorn33/11479) by The Paloseco Brazz Orchestra, and [Sax alto](https://ccmixter.org/files/stefsax/7585) by stefsax ([CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)) |
+| `spheres.mp3` | [Spheres (Hip Hop Instrumental)](https://ccmixter.org/files/Robbero/43483) by Robbero | [Spheres](https://ccmixter.org/files/doxent/43475) by Doxent Zsigmond |
+
+**The MC** (`mc/`): a computer voice, not a recording of anyone. [Maya1](https://huggingface.co/maya-research/maya1) (Apache 2.0) invented it from a written description, and [Chatterbox](https://huggingface.co/ResembleAI/chatterbox) (MIT) by Resemble AI reads the lines. Our own words, recorded by `tools/mc.py`.
+
+**Effects** (`sfx/`): mixed from CC0 drum recordings from freesound.org, as shipped with Sonic Pi, and the CC0 "SFX Kit" by Wyzowl (`@fastmotion/sfx` on npm). The whistle, horn, shoe squeaks, train and crowd are synthesised, the crowd's reactions by `tools/stands.py`.
 
 **Motion** (`src/motion.js`): the data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 

@@ -11,9 +11,11 @@ import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount, onGlass } from './input.js';
 import { touch, watchTouch, showTouch, nameButtons, letGo } from './touch.js';
 import { guide, strip, tipButtons } from './guide.js';
-import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, shatter, splash, lens, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
+import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, shatter, splash, lens, rocket, burstBang, crackers, setTrack, readyLines, speak, hush, setHype, setMuted, setMusicLevel } from './audio.js';
 import { tourMenu } from './tour-menu.js';
 import { saveWin } from './tour.js';
+import { MC, linesFor } from './mc.js';
+import { Stands, locals } from './stands.js';
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
@@ -24,6 +26,7 @@ const cityTour = tourMenu(startMatch);
 const openTour = () => cityTour.open(CREWS[pick.crew].id);
 const PACE = 0.9;      // how fast a match runs against the clock on the wall. Everything slows together, so the rules and the balance don't change
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
+const mc = new MC(), stands = new Stands();
 let dark = false;        // the graphics card has been taken away, and everything waits for it
 
 const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
@@ -98,11 +101,12 @@ function newGame(humans, lineup = false, seed = undefined) {
   if (lineup) game.featured = pick.featured;
   stage.setGame(game, lineup); stage.cut();
   acc = 0; slow = 1; endT = 0;
+  mc.start(); stands.start(locals(game, CREWS[COURTS[tourMatch?.court ?? pick.court].home].id));
   tape.reset(); cue = null; lastReplay = -1e9; if (cine) endReplay(true);
 }
 
 function show(name) {
-  screen = name; paused = false; awake();
+  screen = name; paused = false; awake(); if (name !== 'end') hush();      // the last call carries on over the recap
   document.body.dataset.screen = name;
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
@@ -119,7 +123,7 @@ function startMatch(match = null) {
   setTrack(COURTS[court].track);
   newGame(tourMatch ? [0] : MODES[pick.mode][1]);
   game.finale = FINALES[finales++ % FINALES.length];      // a different one each game
-  drawControls();
+  drawControls(); readyLines(linesFor(game));
   swingUntil = 0;
   ['a', 'b'].forEach((k, t) => {
     const c = game.crews[t], parts = [`<span class="nm">${c.name}</span>`, '<span class="pt">0</span>'], el = $(`.side.${k}`);
@@ -134,7 +138,7 @@ function startMatch(match = null) {
   bubble = null; intro = -1; callT = -9;
 }
 function toMenu() { tourMatch = null; show('menu'); attract(); drawMenu(); }
-function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; awake(); if (cine) cine.armed = false; $('#pause').hidden = !v; syncTouch(); if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
+function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; awake(); if (v) hush(); if (cine) cine.armed = false; $('#pause').hidden = !v; syncTouch(); if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 const act = { how: () => showHow(true), back: () => showHow(false), pause: () => setPause(true), resume: () => setPause(false), rematch: () => startMatch(tourMatch), tourResult, menu: toMenu };
 
@@ -225,11 +229,11 @@ function sub(text) { const el = $('#sub'); el.textContent = text; el.classList.a
 function onEvent(e) {
   stage.onEvent(e, game);
   if (screen !== 'play') return;
-  if (e.type === 'score') sfx(e.pts > 1 || e.swing || e.p.state === 'dunk' ? 'roar' : 'cheer');
+  mc.hear(e, game);
+  for (const [name, loud, delay] of stands.hear(e, game)) sfx(name, loud, delay);
   if (e.type === 'score' && screen === 'play') chime(0.55);      // stand clear: the ball's going the other way
   if (e.type === 'score') queueReplay(e);
   if (WIN_TRY[e.type] && forTheWin(game, TARGET)) whoosh(e.type === 'dunkStart' ? 0.9 : game.ball.T);
-  if (e.type === 'rim' || e.type === 'steal') sfx('ooh');
   if (e.type === 'dunk' || e.type === 'oop') say(e.p, 'dunk', 0.8);
   if (e.type === 'block') say(e.p, 'block', 0.75);
   if (e.type === 'steal') say(e.p, 'steal', 0.6);
@@ -242,7 +246,6 @@ function onEvent(e) {
     case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(e.big ? `${slamOf(e.p.def)}!` : line(e.type), 0, crew); burst(e.p, crew); break;
     case 'swish': sfx('chain'); if (e.pts === 2) call(line('deep'), 0, crew); break;
     case 'rim': sfx('rim'); break;
-    case 'signature': sfx('ooh'); break;
     case 'block': sfx('block'); slow = Math.min(slow, 0.5); call(line('block'), 0, crew); burst(e.p, crew); break;
     case 'steal': sfx('steal'); call(line('steal'), 1.2, crew); break;
     case 'ankles': sfx('squeak'); slow = Math.min(slow, 0.6); call(line('ankles'), 1, crew); break;
@@ -312,7 +315,14 @@ function chatter(dt) {
   }
   if (count >= 0) { count = -1; $('#tip').hidden = true; }
   intro = -1; chatT -= dt;
-  if (chatT < 0 && game.phase === 'play') { chatT = 7 + Math.random() * 7; say(game.players[Math.floor(Math.random() * 6)], 'talk'); }
+  if (chatT < 0 && game.phase === 'play' && !mc.talking) { chatT = 7 + Math.random() * 7; say(game.players[Math.floor(Math.random() * 6)], 'talk'); }      // nobody starts up over the MC
+}
+
+// The MC, talking over live play and replays alike. The words go on the screen too, for anyone playing without sound.
+function announce(dt) {
+  const said = mc.tick(dt, !cine && !!bubble && stage.time < bubble.until);
+  if (!said) return;
+  mc.spoke(speak(said.id) || 1.7); sub(`MC · ${said.text}`);
 }
 
 function drawHud() {
@@ -498,7 +508,7 @@ function frame(now) {
     if (ran) clearTaps();
     if (cue && (cue.wait -= dt * pace) <= 0) startReplay();
     if (game.phase === 'over') {
-      if (endT <= 1.2 && endT + dt > 1.2) call('Game!', 0, game.crews[game.winner]);      // the finale gets a moment to itself first
+      if (endT <= 1.2 && endT + dt > 1.2) { call('Game!', 0, game.crews[game.winner]); mc.hear({ type: 'game' }, game); }      // the finale gets a moment to itself first
       endT += dt;
       const icy = game.finale === 'freeze' && game.players.some((p) => p.team !== game.winner && p.hit < THAW + 1);      // nobody leaves before the ice has shattered
       if (screen === 'play' && endT > 2.6 && !icy && !cue && !cine) showEnd();
@@ -508,7 +518,8 @@ function frame(now) {
   else stage.update(game, paused ? 0 : dt * slow * pace, acc / DT, screen === 'menu' ? 'menu' : 'play', fx);
   $('#strip').classList.toggle('on', screen === 'play' && !paused && game.time < TIP_TIME + 3 && (game.phase !== 'tip' || game.phaseT < INTRO));
   if (screen === 'play' && !cine) { drawHud(); drawBubble(); chatter(dt); }
-  setHype(paused || screen === 'menu' ? 0.1 : stage.hype);
+  if (screen !== 'menu' && !paused) announce(dt);
+  setHype(paused || screen === 'menu' ? 0.1 : screen === 'play' && !cine ? stands.murmur(game, stage.hype, forTheWin(game, TARGET)) : stage.hype);
 }
 
 // The loader is a subway line: each stop lights as a stage of the build finishes.

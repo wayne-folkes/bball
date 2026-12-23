@@ -82,9 +82,10 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 
 ### P3 · Sound and atmosphere
 
-- [ ] Add an original voiced MC for steals, streaks, lead changes and game point. Space calls out and duck music during lines.
-- [x] Replace the generated tunes with real recordings. Four hip-hop tracks by Alex-Productions (CC BY 3.0) are cut into seamless loops by `tools/loops.py`; tempo and length are in `TRACKS` in `src/audio.js`. The license needs the credit in `assets/CREDITS.md` and on the help screen to stay. For more tracks, use CC BY or CC0, not NC, ND or SA.
-- [ ] Expand the four hip-hop loops and vary crowd responses by game situation. Keep player trash talk audible.
+- [x] Add an original voiced MC for steals, streaks, lead changes and game point. Who gets called, and when, is in `RULES` in `src/mc.js`; `test/mc.test.js` covers it. Players and crews are called by name. The music drops to 30% under a line and the crowd to 55%. `tools/mc.py` records the lines, so run it after changing any words.
+- [ ] Playtest the MC and the crowd with people: does either get tiresome over a whole City tour, and is the balance with the music right? The levels were set by measurement, not by ear.
+- [x] Replace the generated tunes with real recordings. Hip-hop tracks by Alex-Productions (CC BY 3.0), and since then five from ccMixter, are cut into seamless loops by `tools/loops.py`; tempo and length are in `TRACKS` in `src/audio.js`. The license needs the credit in `assets/CREDITS.md` and on the help screen to stay. For more tracks, use CC BY or CC0, not NC, ND or SA.
+- [x] Expand the music and vary crowd responses by game situation. The four loops already held nearly everything in their originals, so five more CC BY tracks were added instead and every court has its own. `src/stands.js` decides what the crowd does: the locals back the home crew, groan at the visitors, stamp at game point and hold their breath on a shot that could win it. Trash talk and the MC wait for each other. New noises come from `tools/stands.py`.
 
 ## Historical notes
 
