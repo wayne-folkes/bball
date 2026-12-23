@@ -6,11 +6,11 @@ import { TOUR_KEY, activeCrew, decodeTour, newTour, opponent, playerKey, players
 
 const reload = tour => decodeTour(JSON.stringify(tour));
 
-test('every starting crew can complete four stops and keep exactly one recruit per win across reloads', () => {
+test('every starting crew can visit every rival and keep exactly one recruit per win across reloads', () => {
   for (const home of CREWS) {
     let tour = reload(newTour(home.id));
     const faced = new Set();
-    for (let stop = 0; stop < 4; stop++) {
+    for (let stop = 0; stop < CREWS.length - 1; stop++) {
       const rival = opponent(tour);
       assert.notEqual(rival.id, home.id);
       assert.ok(!faced.has(rival.id));
@@ -30,9 +30,21 @@ test('every starting crew can complete four stops and keep exactly one recruit p
       assert.equal(roster(tour).length, 4 + stop);
     }
     assert.equal(opponent(tour), undefined);
-    assert.equal(roster(tour).length, 7);
+    assert.equal(roster(tour).length, 3 + CREWS.length - 1);
     assert.throws(() => winStop(tour));
   }
+});
+
+test('a tour saved before a crew joined the game keeps its own stops and still finishes', () => {
+  const old = CREWS.slice(1, 5).map(c => c.id);
+  let tour = reload({ version: 1, run: 'saved-earlier', home: CREWS[0].id, order: old, recruits: [], starters: CREWS[0].players.map(p => playerKey(CREWS[0], p)), recruiting: false });
+  for (const id of old) {
+    const rival = opponent(tour);
+    assert.equal(rival.id, id);
+    tour = reload(recruit(winStop(tour), playerKey(rival, rival.players[0])));
+  }
+  assert.equal(opponent(tour), undefined);
+  assert.equal(roster(tour).length, 7);
 });
 
 test('invalid saves and substitutions cannot put duplicate or unearned players on the court', () => {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CREWS } from '../src/teams.js';
 import { registerHooks } from 'node:module';
 
 const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href;
@@ -18,7 +19,7 @@ function setup() {
 }
 
 test('the first court listed for each crew is its own, because that is where City tour goes', () => {
-  assert.deepEqual([0, 1, 2, 3, 4].map((home) => COURTS.find((c) => c.home === home).id), ['bridge', 'piers', 'roof', 'west4', 'pool']);
+  assert.deepEqual(CREWS.map((_, home) => COURTS.find((c) => c.home === home).id), ['bridge', 'piers', 'roof', 'west4', 'pool', 'deck']);
   assert.equal(new Set(COURTS.map((c) => c.id)).size, COURTS.length);
 });
 

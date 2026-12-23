@@ -8,6 +8,7 @@ import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
 import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL, SIGNATURE, signature } from './sim.js';
 import { THAW } from './finale.js';
+import { carry, mannerFor, settle, tempo } from './manner.js';
 import { BONES as MOVERS, CLIPS, sample, flipSides, bounce, gait } from './moves.js';
 
 // Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
@@ -248,11 +249,11 @@ export class Baller {
     }
     if (p.state === 'down' || p.state === 'stumble') return null;
     if (this.inb) { const name = gait(p, false, false, this.name), c = CLIPS[name]; if (name !== this.name) this.u = 0; this.name = name; this.u = (this.u + dt / c.t) % 1; return { core: 0.6, legs: 1, arms: 0, head: 0.3 }; }
-    const set = g.phase === 'tip' && g.phaseT > INTRO, guarding = set || !has && g.phase === 'play' && g.offense !== p.team, name = gait(p, has, guarding || p.state === 'steal', this.name), c = CLIPS[name];
+    const set = g.phase === 'tip' && g.phaseT > INTRO, guarding = set || !has && g.phase === 'play' && g.offense !== p.team, name = gait(p, has, guarding || p.state === 'steal', this.name), c = CLIPS[name]; this.guarding = guarding;
     const moving = c.v > 0.8, from = CLIPS[this.name];
     if (name !== this.name && !(moving && from?.loop && from.v > 0.8)) this.u = Math.random() * 0.2;      // otherwise keep the stride
     this.name = name;
-    this.u = (((this.u + (name === 'back' ? -1 : 1) * dt / c.t * (moving ? clamp(sp / c.v, 0.75, 1.85) : 1)) % 1) + 1) % 1;
+    this.u = (((this.u + (name === 'back' ? -1 : 1) * dt / c.t * (moving ? clamp(sp / c.v, 0.75, 1.85) * tempo(this.def, this.manner) : 1)) % 1) + 1) % 1;
     if (g.lineup || g.podium && !still || (g.phase === 'tip' && !set)) return { core: 0.4, legs: 0.35, arms: 0, head: 0.4 };
     if (p.state === 'steal') return { core: 0.35, legs: 0.6, arms: 0, head: 0 };
     if (this.says || !has && (g.phase === 'over' || (g.phase === 'scored' && g.scorer?.team === p.team))) return { core: still ? 0.15 : 0.8, legs: still ? 0 : 1, arms: 0, head: 0 };
@@ -264,9 +265,10 @@ export class Baller {
 
   // Lay the recording over the hand-made pose, then carry over whatever motion was already there.
   blend(p, g, dt) {
-    const w = this.choose(p, g, dt), b = this.b, c = CLIPS[this.name], key = p.state + (w ? this.name + (this.flipped(p) ? 'L' : '') : this.sizing ? 'size' : '') + (this.plan ? 'p' : '') + (p.slammed ? 1 : 0) + (this.says || (g.phase === 'scored' && g.scorer?.team === p.team ? 's' : '')) + (p.state === 'dunk' && signature(p) ? 'own' : '') + (p.state === 'trick' ? p.trickN : '');
+    const w = this.choose(p, g, dt), b = this.b, c = CLIPS[this.name], has = g.ball.holder === p, way = this.manner = mannerFor(p, g, this.name, this.guarding, !w || this.plan || this.inb || g.lineup || g.podium), key = p.state + (way === 'run' || way === 'guard' ? '' : way) + (w ? this.name + (this.flipped(p) ? 'L' : '') : this.sizing ? 'size' : '') + (this.plan ? 'p' : '') + (p.slammed ? 1 : 0) + (this.says || (g.phase === 'scored' && g.scorer?.team === p.team ? 's' : '')) + (p.state === 'dunk' && signature(p) ? 'own' : '') + (p.state === 'trick' ? p.trickN : '');
     const hip = P3.set(b.body.position.x, b.body.position.y - J.body, b.body.position.z);
-    if (w) { const m = sample(c, this.u, Q).multiplyScalar(LEG / 0.85); if (this.flipped(p)) flipSides(Q, m); hip.lerp(m, w.legs); MOVERS.forEach((n, i) => b[n].quaternion.slerp(Q[i], w[GROUP[n] || 'legs'])); if (this.low > 0.002) this.bend(this.low, hip); }
+    this.set = settle(this.set || 0, way, this.name, this.guarding, dt);
+    if (w) { const m = sample(c, this.u, Q).multiplyScalar(LEG / 0.85); if (this.flipped(p)) flipSides(Q, m); hip.lerp(m, w.legs); MOVERS.forEach((n, i) => b[n].quaternion.slerp(Q[i], w[GROUP[n] || 'legs'])); carry(b, hip, this.def, way, this.name, w, p, has, this.hand === 1, this.set); if (this.low > 0.002) this.bend(this.low, hip); }
     if (key !== this.key) {                    // new move: remember how far we are from it, and let that fade
       this.easeT = { shoot: 0.14, trick: 0.12, dunk: 0.16, steal: 0.1, jump: 0.12, down: 0.1, stumble: 0.12 }[p.state] || (this.key ? 0.24 : 0.001); this.ease = 0; this.key = key;
       EASED.forEach((n, i) => this.gap[i].copy(this.last[i]).multiply(QT.copy(b[n].quaternion).invert())); this.hipGap.copy(this.hipAt).sub(hip);

@@ -18,6 +18,7 @@ const CLOTHS = {
 // Long track pants, from just above the knee down. A tube that wraps the leg to the ankle can't hang free like shorts: it
 // trails and settles a little over the knee and shin, while the hem stays round the shoe.
 const PANTS = { hold: 230, air: 1.2, damp: 7, slack: 0.86, sag: 0.5, pants: true };
+const GIVE = [0, 0.014, 0.03, 0.06];      // how far a shirt may fall in towards the body, row by row
 // Row by row below the seam (knee, shin, hem): how firmly it holds, and how far it may stray and slide along the leg.
 const FIRM = [0, 2.4, 1, 3], ROAM = [0, 0.028, 0.045, 0.014], SLIDE = [0, 0.02, 0.022, 0.007];
 const weave = (def, name) => {
@@ -104,11 +105,13 @@ export class Drape {
     if (d < 1 && d > 1e-4 && lx * (e[0] * p.to[a] + e[4] * p.to[a + 1] + e[8] * p.to[a + 2] + e[12]) + lz * (e[2] * p.to[a] + e[6] * p.to[a + 1] + e[10] * p.to[a + 2] + e[14]) > 0) { const k = 1 / d - 1, h = this.hips, mx = lx * k, mz = lz * k; x[a] += h[0] * mx + h[8] * mz; x[a + 1] += h[1] * mx + h[9] * mz; x[a + 2] += h[2] * mx + h[10] * mz; }
   }
 
-  // A shirt cut short ends above the hips, where waist() has no say. Each point may swing out as it likes, but hardly in
-  // past where the body holds it, or high-waisted shorts would show through the back.
+  // Above the hips waist() has no say. Each point of a shirt may swing out as it likes, but only so far in past where the
+  // body holds it, or the stomach would show through: less near the ribs, where the two lie close, than at the hem. A shirt
+  // cut short hardly gives at all, or high-waisted shorts would show through the back.
   stand(p, k) {
-    const { x, to, was } = p, give = 0.008 * this.size;
+    const { x, to, was } = p, cut = this.def.wear?.hem;
     for (let r = COLS; r < p.n; r += COLS) {
+      const give = (cut ? 0.008 : GIVE[r / COLS]) * this.size;
       let cx = 0, cy = 0, cz = 0; for (let i = r; i < r + COLS; i++) { cx += to[i * 3] / COLS; cy += to[i * 3 + 1] / COLS; cz += to[i * 3 + 2] / COLS; }
       for (let i = r; i < r + COLS; i++) {
         const a = i * 3, ox = to[a] - cx, oy = to[a + 1] - cy, oz = to[a + 2] - cz, l = Math.hypot(ox, oy, oz) || 1, at = (q) => x[a + q] - was[a + q] - (to[a + q] - was[a + q]) * k;
@@ -175,7 +178,7 @@ export class Drape {
           else { const r = 0.08 * this.k * s; this.clear(p, i, C[0], C[1], r, r * 0.8); }
         }
       }
-      if (p.shirt && this.def.wear?.hem) this.stand(p, k);
+      if (p.shirt) this.stand(p, k);
       // However hard the player whips round, cloth only strays so far from where the body holds it.
       for (let i = COLS; i < p.n; i++) { const a = i * 3, far = p.pants ? ROAM[i / COLS | 0] * s : (i >= p.n - COLS && p.shirt && c.band || 1) * 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
       // Air under a jump lifts the shorts, but they don't slide up the leg like a sleeve.

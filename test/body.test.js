@@ -47,7 +47,7 @@ test('a closed collar covers the base of the neck', () => {
 });
 
 test('players who leave the screen leave memory', () => {
-  everyone.forEach(({ c, d }) => makeParts(d, c)); assert.equal(builtParts().length, 15);
+  everyone.forEach(({ c, d }) => makeParts(d, c)); assert.equal(builtParts().length, everyone.length);
   const gone = makeParts(everyone[14].d, everyone[14].c).moods.cool.image; assert.ok(gone.width);
   keepParts(new Set(CREWS[0].players.map((d) => d.name)));
   assert.deepEqual(builtParts().sort(), CREWS[0].players.map((d) => d.name).sort()); assert.equal(gone.width, 0);

@@ -2,6 +2,7 @@
 // World: x runs hoop to hoop, z is depth (+z toward the camera), y is up. Units are metres.
 import { think } from './ai.js';
 import { hitTimes } from './finale.js';
+import { mark } from './between.js';
 
 export const DT = 1 / 60;
 export const HL = 13, HW = 7;             // half length / half width of the painted court
@@ -113,6 +114,7 @@ export function step(g, inputs = []) {
   if (g.phase === 'play' && g.frontAt == null && g.ball.holder && g.ball.holder.x * hoopX(g.offense) >= 0) g.frontAt = g.possT;
   g.protect = Math.max(0, g.protect - DT);
   for (const o of [...g.players, g.ball]) { o.px = o.x; o.py = o.y; o.pz = o.z; }
+  g.players.forEach(mark);
 
   if (g.phase === 'tip' && g.phaseT < INTRO) for (const p of g.players) p.face = Math.sign(p.x) * 0.25;      // face the camera
   for (const team of [0, 1]) if (g.party[team] > 0) {

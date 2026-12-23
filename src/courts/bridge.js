@@ -25,11 +25,11 @@ export function build() {
   k.ground(lam('#ffffff', { map: cobble }), 130, 92, -0.03, -26, 0, { gloss: 0.25, puddle: 0.84, rough: 1.2 });
 
   k.floor({
-    base: '#17212c', key: '#1e5660', keyInk: '#38707a', line: '#ffefde', shine: { gloss: 0.22, puddle: 0.74, rough: 1.2 },
+    base: '#36475b', key: '#2b7480', keyInk: '#4a8f99', line: '#ffefde', shine: { gloss: 0.22, puddle: 0.74, rough: 1.2 },
     mural: (c) => {          // the bridge itself, laid across the whole slab: cables as a fan of stripes
-      c.fillStyle = '#222e39'; c.fillRect(-17, -9.5, 34, 19);
+      c.fillStyle = '#415368'; c.fillRect(-17, -9.5, 34, 19);
       const cable = (x, o) => { const u = Math.abs(((x + 34) % 17) - 8.5) / 8.5; return 7.6 - o - u * u * 13.5; };
-      ['#294357', '#222e39', '#376078', '#222e39', '#9f4329', '#222e39', '#bd6435', '#222e39', '#bc894e', '#222e39'].forEach((col, i) => {
+      ['#4d6f8a', '#415368', '#5a8ba8', '#415368', '#9f4329', '#415368', '#bd6435', '#415368', '#bc894e', '#415368'].forEach((col, i) => {
         c.fillStyle = col; c.beginPath(); c.moveTo(-17, 9.5); for (let x = -17; x <= 17.01; x += 0.2) c.lineTo(x, cable(x, 6.4 - i * 0.78)); c.lineTo(17, 9.5); c.fill();
       });
       c.strokeStyle = 'rgba(255,240,220,.16)'; c.lineWidth = 0.06; for (let x = -16.5; x < 17; x += 1) { c.beginPath(); c.moveTo(x, -9.5); c.lineTo(x, cable(x, 6.4)); c.stroke(); }
@@ -100,7 +100,7 @@ export function build() {
   makeCrowd(k, [...row(k, 36, -15.5, 15.5, -9.5), ...row(k, 36, -15.5, 15.5, -10.5, { y: 0.4 }), ...row(k, 34, -12.4, 12.4, -11.6, { y: 0.8 }), ...row(k, 30, -12, 12, -12.8, { y: 1.2 }), ...row(k, 8, -23, -16.5, -8.4), ...row(k, 5, 16.5, 21, -8)], { tint: ['#233345', '#d49e70'], rim: '#ff8a3c' });
   k.box(31, 0.8, 2.6, lam('#192433'), 0, 0.35, -11.9);
   return {
-    kit: k, sun: [-9, 14, 13], sunColor: '#ffdbad', sunPower: 1.62, hemi: ['#91b6dc', '#bd8974', 0.88], fog: ['#755152', 55, 230],
+    kit: k, sun: [-9, 14, 13], sunColor: '#ffdbad', sunPower: 1.85, hemi: ['#91b6dc', '#bd8974', 0.88], fog: ['#755152', 55, 230],
     bounceLight: 1, rim: ['#ff993e', '#6edcff'], grade: { sat: 1.08, shadow: [0.92, 0.97, 1.04], light: [1.04, 1, 0.94], bloom: 0.14, bloomCut: 1.5, vig: 0.86 },
   };
 }

@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#6d7f92}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
+<script type="module">
+// Head check: each player (across) from the front, three-quarters, the side and behind (down). ?only=Padlock,Carpool,Tugboat or ?crew=2
+import * as THREE from 'three';
+import { CREWS } from '../src/teams.js';
+import { Baller } from '../src/players.js';
+import { rimLight } from '../src/body.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, names = q.get('only')?.split(',');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(devicePixelRatio); r.setSize(W, H); document.body.appendChild(r.domElement); r.setScissorTest(true);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#6d7f92');
+scene.add(new THREE.HemisphereLight('#ffeedf', '#584a66', 1.6)); const sun = new THREE.DirectionalLight('#fff1df', 2.3); scene.add(sun, sun.target);
+rimLight.rimL.value.set('#ffcd80'); rimLight.rimR.value.set('#74dfff'); rimLight.rimPx.value = H / 900;
+const who = CREWS.flatMap((c, i) => c.players.map((p) => [p, c, i])).filter(([p, , i]) => (names ? names.includes(p.name) : i === +(q.get('crew') || 0)));
+const TURNS = [0, 0.75, 1.5, 2.5], w = W / who.length, h = H / TURNS.length, cam = new THREE.PerspectiveCamera(16, w / h, 0.05, 10), at = new THREE.Vector3();
+who.forEach(([p, crew], i) => {
+  const b = new Baller(p, crew); scene.add(b.root); b.root.updateMatrixWorld(true); b.b.head.localToWorld(at.set(0, 0.17, 0.01)); const far = 1.75 * b.root.scale.y;
+  TURNS.forEach((a, j) => {
+    cam.position.set(at.x + Math.sin(a) * far, at.y + 0.04, at.z + Math.cos(a) * far); cam.lookAt(at); sun.target.position.copy(at); sun.position.copy(cam.position).add(new THREE.Vector3(Math.cos(a) * -1.2, 1.2, Math.sin(a) * 1.2));
+    r.setViewport(i * w, H - (j + 1) * h, w, h); r.setScissor(i * w, H - (j + 1) * h, w, h); r.render(scene, cam);
+  });
+  scene.remove(b.root);
+});
+document.title = 'ready';
+</script></body></html>

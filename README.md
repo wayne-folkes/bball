@@ -1,6 +1,6 @@
 # Got Next
 
-Fast 3-on-3 street basketball in the browser. Nine New York courts, five crews, play to 21 and win by two.
+Fast 3-on-3 street basketball in the browser. Nine New York courts, six crews, play to 21 and win by two.
 
 ## Run it
 
@@ -36,7 +36,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 
 ## City tour
 
-Select your crew and choose **City tour** for a solo run against the other four crews on their home courts. After a win, sign one opponent. Select a bench player and then a starter to swap them before the next game. A loss lets you retry that stop.
+Select your crew and choose **City tour** for a solo run against every other crew on its home court. After a win, sign one opponent. Select a bench player and then a starter to swap them before the next game. A loss lets you retry that stop.
 
 Open **City tour** again in the same browser to resume. Recruitment and lineup changes save as you make them. Leaving during a match restarts that matchup at tip-off. **Start over** replaces the saved tour with a new one for the crew you have picked. **Run it** still starts a separate pickup game.
 
