@@ -27,7 +27,7 @@ const weave = (def, name) => {
   if (!leg && def.wear?.baggy) c.hold *= 0.72;
   if (name === 'shirt' && def.wear?.hem) c.band = 0.2;      // cut short, there is little cloth to fly up
   if (leg) { const spare = Math.max(0, Math.min(1, (0.78 - def.fit.short) / 0.2)); c.hold *= 3.2 - 2.2 * spare; c.slack = c.slack * spare + 0.88 * (1 - spare); }      // short shorts sit on the thigh, with no cloth to fall
-  if (name.endsWith('Sleeve')) { c.hold *= 1.7; c.damp *= 1.3; c.sag = 0.45; }      // a raised arm keeps most of its sleeve
+  if (name.endsWith('Sleeve')) { const short = !def.wear?.baggy && def.fit.top !== 'sailor'; c.hold *= short ? 4 : 1.7; c.damp *= 1.3; c.sag = short ? 0.3 : 0.45; if (short) c.slack = 0.9; }      // a raised arm keeps most of its sleeve, and a short one has little cloth to sag
   return c;
 };
 

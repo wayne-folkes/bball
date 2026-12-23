@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canvasTex, toon } from './toon.js';
 import { PANELS, COLS, ROWS, clothPars, clothMove, clothLean } from './fabric.js';
 import { armSwell, legSwell, armUV, legUV, inkMap } from './anatomy.js';
-import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS, tankLine, TANK, RIB_V, hairline, LINES } from './face.js';
+import { paintFace, paintKit, headPoint, uOf, beardAt, MOODS, tankLine, strapLines, TANK, RIB_V, hairline, LINES } from './face.js';
 
 // Parts are authored against J0; build() stretches them onto J, which gives longer legs and a shorter trunk.
 const J0 = { body: 0.96, torso: 1.06, neck: 1.66, sh: 1.54, elbow: 0.31, wrist: 0.285, hip: 0.93, knee: 0.44, ankle: 0.41 };
@@ -168,7 +168,7 @@ const bump = (a, at, w) => { let d = Math.abs(a - at); d = Math.min(d, TAU - d);
 
 // ---------------------------------------------------------------- body parts
 function torso(m, d) {
-  const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.wear?.crop ? 1 : d.fit.top === 'tank' ? 1.03 : d.wear?.baggy ? 1.16 : 1.09, waist = fem ? 0.9 : 1, bull = 1 + 1.3 * Math.max(0, w - 1.05);        // big players' shoulders slope up into the neck
+  const { w, m: mu, belly, fem } = d.body, dp = 0.6 + mu * 0.4, loose = d.wear?.crop || d.wear?.tuck ? 1 : d.fit.top === 'tank' ? 1.03 : d.wear?.baggy ? 1.16 : 1.09, waist = fem ? 0.9 : 1, bull = 1 + 1.3 * Math.max(0, w - 1.05);        // big players' shoulders slope up into the neck
   // Profiles by angle (0 = front, ±π = back, +π/2 = the player's left). Pecs with a sternum groove between them, collarbones
   // either side of the throat notch, traps rising behind the neck, shoulder blades and lats that flare the back into a V.
   const B2 = (a, at, w) => bump(a, at, w) + bump(a, -at, w);
@@ -186,12 +186,17 @@ function torso(m, d) {
     [1.29, 0.176 * w * waist, 0.113 * dp, 0.006, 2.4, gut(0.2, 0.05)], [1.19, 0.161 * w * waist, 0.107 * dp, 0.004, 2.3, gut(0.42, 0.06)], [1.09, 0.164 * w ** 0.8, 0.112 * dp, 0, 2.3, gut(0.46)],
     [1.02, 0.156 * w ** 0.7, 0.108 * dp, 0, 2.3, gut(0.3)], [0.96, 0.148 * w ** 0.7, 0.1 * dp, 0, 2.3, gut(0.2)], [0.965, 0.12 * w ** 0.7, 0.08 * dp, 0, 2.3],
   ];
+  if (d.wear?.crop && d.wear.rise) for (const r of R) if (r[0] < d.wear.rise) { r[1] *= 0.9; r[2] *= 0.92; }      // a bare waist narrows inside high-waisted pants
   let cloth = null;
-  if (!d.wear?.crop && !d.street) {
+  // Tucked in: the shirt blouses a little over the waistband, then goes down inside it.
+  if (d.wear?.tuck) {
+    const top = d.wear.rise || 1.12, full = (y, width, depth, k) => [y, width * w ** 0.8 * waist, depth * dp, 0.003, 2.35, (a) => gut(0.3)(a) + k * (Math.sin(7 * a + 1) + 0.6 * Math.cos(11 * a - y * 30)) + 0.03 * B2(a, 1.3, 0.35)];
+    R.splice(-6, 6, full(1.29, 0.18, 0.115, 0.004), full(top + 0.065, 0.177, 0.114, 0.009), full(top + 0.032, 0.18, 0.118, 0.016), full(top + 0.012, 0.178, 0.117, 0.018), full(top - 0.004, 0.16, 0.105, 0.006), full(top - 0.03, 0.14, 0.09, 0));
+  } else if (!d.wear?.crop && !d.street) {
     // Jerseys drop over the hips. Hoodies pool just above a snug ribbed band.
     // Gather the fabric at one side seam, leaving the opposite corner hanging.
     const hoodie = d.fit.top === 'hoodie', oversized = d.wear?.baggy;
-    const short = d.wear?.hem, hem = short || (hoodie ? 1.0 : oversized ? 0.926 : d.fit.top === 'tank' ? 0.982 : 0.955);
+    const short = d.wear?.hem, hem = short || (hoodie ? 1.0 : oversized ? 0.975 : d.fit.top === 'tank' ? 0.982 : 0.955);
     cloth = { name: 'shirt', top: short ? Math.max(1.27, hem + 0.13) : 1.27, hem };
     const side = d.num % 2 ? -1 : 1, volume = oversized ? 1.11 : 1;
     const drape = (y, width, depth, fold) => {
@@ -228,8 +233,10 @@ function arm(m, d, s, crew) {
   const side = s > 0 ? 'l' : 'r', S = s > 0 ? 'L' : 'R', x = s * (0.214 * d.body.w + 0.016), mu = d.body.m * (d.body.fem ? 0.9 : 1), gear = d.fit.gear, top = d.fit.top;
   const [sh, el, wr, fi, ix] = ['Sh', 'El', 'Wr', 'Fi', 'Ix'].map((b) => side + b), k = Math.sqrt(mu) * 1.16;
   const sleeve = gear.includes('sleeve' + S) ? crew.trim : null, wrist = gear.includes('wrist' + S) ? (crew.trim === '#17131f' ? crew.main : crew.trim) : null;
+  // Ordinary short sleeves stop a little past halfway to the elbow and hang close; baggy ones and sailors' are longer and wider.
+  const roomy = d.wear?.baggy || top === 'sailor', drop = roomy ? 0.234 : 0.19;
   const under = top === 'tank' && d.wear?.under, sl = d.fit.sleeve || (top === 'tee' || top === 'hoodie' || under ? 'short' : 'none');
-  const cloth = sl === 'none' ? null : under || crew.main, sail = top === 'sailor', reach = sl === 'long' ? -0.535 : -0.17;
+  const cloth = sl === 'none' ? null : under || crew.main, sail = top === 'sailor', reach = sl === 'long' ? -0.535 : 0.064 - drop;
   // Deltoid cap on the outside, biceps in front and triceps behind, an elbow point, then a forearm that swells near the elbow and tapers.
   const y = J0.sh, M = (d.body.fem ? 0.5 : 0.35) + mu * 0.75;
   // The top of the shoulder stays with the torso and the outside gives way slowly, so a lifted arm rounds over instead of making a corner.
@@ -242,14 +249,14 @@ function arm(m, d, s, crew) {
     if (sleeve && o <= -0.1 && o > -0.55) c = sleeve;
     if (sail && o > -0.2) c = i % 2 ? crew.main : crew.trim;
     if (cloth && o > reach) c = cloth;
-    if ((cloth || sail) && sl !== 'long' && o > -0.19) r *= 0.9;      // out of the way of the sleeve
+    if ((cloth || sail) && sl !== 'long' && o > (roomy ? 0.044 : 0.01) - drop) r *= roomy ? 0.9 : 0.86;      // out of the way of the sleeve
     return { x: inset(o), y: y + o, z: -0.006, rx: r * k * (0.94 - 0.13 * smooth01((-o - 0.44) / 0.12)), rz: r * k, f: (a) => armSwell(a * s, o, M), p: 2.1, c, b: o > -0.12 ? cap(o) : o < -0.53 ? [el, wr, o < -0.57 ? 0.6 : 0.2] : [sh, el, bend] };
   }), { seg: 36, uv: (q, u) => armUV((u - 0.5) * TAU * s, q.y - y) });
   if (sl === 'long') m.loft([[-0.47, 0.05], [-0.48, 0.056], [-0.535, 0.05], [-0.54, 0.04]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: crew.trim, b: el })), { seg: 16 });     // ribbed cuff
   else if (cloth || sail) {     // loose sleeve: cloth from the top of the shoulder down, so it has no edge where it meets the shirt
     const c = cloth || crew.main, hem = crew.trim;
-    const cut = [[0.056, 0.014], [0.047, 0.044], [0.026, 0.066], [-0.006, 0.079], [-0.04, 0.084], [-0.075, 0.087], [-0.11, 0.09], [-0.145, 0.0935], [-0.18, 0.097], [-0.212, 0.1, hem], [-0.234, 0.101, hem], [-0.228, 0.078, shade(c, 0.5)]];
-    m.loft(cut.map(([o, r, cc], i) => { const fold = 0.006 * Math.max(0, i - 3); return { x: inset(o), y: y + o, z: -0.006, rx: r * Math.max(k, 0.95), c: cc || (sail && i % 2 ? crew.trim : c), b: o > -0.12 ? cap(o) : sh, f: (a) => 1 + fold * (Math.sin(5 * a + s * o * 9) + 0.5 * Math.cos(8 * a)), surf: i === cut.length - 1 ? INSIDE : undefined }; }), { seg: 36, cloth: { name: side + 'Sleeve', top: y - 0.05, hem: y - 0.234 } });
+    const cut = [[0.056, 0.014], [0.047, 0.044], [0.026, 0.066], [-0.006, 0.079], [-0.04, 0.084], [-0.075, 0.087], [-0.11, 0.09], [-0.145, 0.0935], [-0.18, 0.097], [-0.212, 0.1, hem], [-0.234, 0.101, hem], [-0.228, 0.078, shade(c, 0.5)]].map(([o, r, cc]) => (roomy || o > -0.05 ? [o, r, cc] : [-0.04 + (o + 0.04) * (drop - 0.04) / 0.194, r > 0.08 ? 0.084 + (r - 0.084) * 0.3 : 0.07, cc]));
+    m.loft(cut.map(([o, r, cc], i) => { const fold = 0.006 * Math.max(0, i - 3); return { x: inset(o), y: y + o, z: -0.006, rx: r * Math.max(k, roomy ? 0.95 : 0.89), c: cc || (sail && i % 2 ? crew.trim : c), b: o > -0.12 ? cap(o) : sh, f: (a) => 1 + fold * (Math.sin(5 * a + s * o * 9) + 0.5 * Math.cos(8 * a)), surf: i === cut.length - 1 ? INSIDE : undefined }; }), { seg: 36, cloth: { name: side + 'Sleeve', top: y - (roomy ? 0.05 : 0.035), hem: y - drop } });
   }
   if (wrist) m.loft([[-0.5, 0.034], [-0.505, 0.043], [-0.545, 0.042], [-0.55, 0.03]].map(([o, r]) => ({ x, y: y + o, z: -0.006, rx: r * k, c: wrist, b: el })), { seg: 16 });
   // A beekeeper's gloves: leather to halfway up the forearm, flaring over the sleeve.
@@ -357,7 +364,7 @@ function leg(m, d, s, crew) {
   m.loft(cloth, { seg: clothSeg(d), mat: CLOTH, cloth: { name: side + 'Leg', top: pants ? ky + 0.17 : Math.min(0.83, hem + 0.34), hem }, ink: crotchInk(d), uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
   // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
   // and a white midsole on a dark rubber outsole.
-  const sc = d.fit.shoe, f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
+  const sc = d.fit.shoe, f = (1.16 - 0.07 * smooth01((1.1 - d.body.leg) / 0.15)) * k ** 0.35 * (d.fit.foot || 1), A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
   col.set(sc); const lum = col.r * 0.3 + col.g * 0.59 + col.b * 0.11, accent = sc === crew.main ? crew.trim : crew.main;
   const capC = lum > 0.7 ? '#cfd2db' : shade(sc, 0.72), tongue = lum > 0.7 ? '#eceef3' : shade(sc, 0.82), lace = lum > 0.7 ? '#2a2a33' : '#ffffff';
   // Padding from the collar in to the sock, so a lifted heel doesn't open a hole behind the ankle.
@@ -426,7 +433,7 @@ function trouser(d, s, { x, ky, hip, kn, an, seat, dp, width, follow }) {
 
 // Ribbed binding round the neck and armholes: a raised lip that samples the knit-rib strip of the kit texture.
 function binding(m, d, T) {
-  const top = d.fit.top, lines = top === 'tee' ? [Array.from({ length: 33 }, (_, i) => [i / 32 * TAU - Math.PI, 1.642])] : top === 'hoodie' ? [] : [tankLine(0, TANK.front), tankLine(Math.PI, TANK.back)];
+  const top = d.fit.top, lines = top === 'tee' ? [Array.from({ length: 33 }, (_, i) => [i / 32 * TAU - Math.PI, 1.642])] : top === 'hoodie' ? [] : d.wear?.tuck ? strapLines() : [tankLine(0, TANK.front), tankLine(Math.PI, TANK.back)];
   for (const L of lines) {
     const pts = L.map(([a, y]) => hug(T, y, a, 0.0022)), run = [0];
     for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(...pts[i].map((v, k) => v - pts[i - 1][k])));
@@ -437,23 +444,24 @@ function binding(m, d, T) {
 // Match the last waist ring and the first leg rings vertex for vertex.
 // Pin their shared boundary to the body before blending into the hips.
 function seatRing(d) {
-  const radius = 0.198 * d.body.w ** 0.7, depth = 0.132 * (0.6 + d.body.m * 0.4), y = seatY(d);
+  const radius = 0.198 * (d.body.hip || 1) * d.body.w ** 0.7, depth = 0.132 * (0.6 + d.body.m * 0.4), y = seatY(d);
   const shape = (v) => Math.abs(v) < 1e-8 ? 0 : Math.sign(v) * Math.abs(v) ** (2 / 2.45);
   return { y, c: '#ffffff', b: 'body', point: (a) => [radius * shape(Math.sin(a)), y, depth * shape(Math.cos(a))] };
 }
 
 function pelvis(m, d) {
-  const k = d.body.w ** 0.7, dp = 0.6 + d.body.m * 0.4;
+  const k = d.body.w ** 0.7, dp = 0.6 + d.body.m * 0.4, hip = d.body.hip || 1;
   const seat = seatRing(d), low = 1.0 - seat.y, sides = (y) => (a) => sway(d, y, a, Math.sin(a) > 0 ? 'lHip' : 'rHip');
   // High-waisted shorts carry on up over the hips and close in on the waist. The band and drawcord painted for the usual height
   // slide up with them, and what lies between is stretched plain cloth.
   const rise = d.wear?.rise, wst = d.body.w ** 0.3 * (d.body.fem ? 0.9 : 1);
-  const slide = rise ? [[0.93, 0.93], [rise - 0.085, 0.985], [rise - 0.036, 1.03], [rise, 1.068]] : [];       // [height on her, height in the painting]
+  const band = d.wear?.tuck ? 0.052 : 0.036;      // worn over a tucked shirt the waistband is on show, so it's a deep one
+  const slide = rise ? [[0.93, 0.93], [rise - 0.085, 0.985], [rise - band, 1.03], [rise, 1.068]] : [];       // [height on her, height in the painting]
   const high = (y) => { const i = slide.findIndex(([at]) => y <= at); if (i < 1) return y; const [a, p] = slide[i - 1], [b, q] = slide[i]; return mix(p, q, (y - a) / (b - a)); };
   const waist = (rise ? [[rise - 0.008, 0.15 * wst, 0.1], [rise, 0.169 * wst, 0.114], [rise - 0.012, 0.172 * wst, 0.116], [rise - 0.036, 0.172 * wst, 0.116], [rise - 0.044, 0.169 * wst, 0.115], [rise - 0.085, mix(0.17 * wst, 0.174, 0.4), 0.118], [1.045, 0.173, 0.122], [1.0, 0.176, 0.125]] : [[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125]])
     // A belly fills the front only, like the jersey's, so the back stays under it.
-    .map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp, p: 2.3, f: (a) => 1 + d.body.belly * 0.18 * bump(a, 0, 0.95), c: '#ffffff', b: y > 1.2 ? 'torso' : rise && y > 1.0 ? ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)] : 'body' }));
-  m.loft([...waist, ...[[0.2, 0.183, 0.127], [0.42, 0.189, 0.129], [0.62, 0.194, 0.131], [0.82, 0.197, 0.132]].map(([t, rx, rz]) => ({ y: 1.0 - low * t, rx: rx * k, rz: rz * dp, p: 2.4, c: '#ffffff', b: sides(1.0 - low * t) })), { ...seat, b: sides(seat.y) }], { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, high(r.y))] });
+    .map(([y, rx, rz]) => ({ y, rx: rx * k * (1 + 0.7 * (hip - 1) * smooth01((1.14 - y) / 0.14)), rz: rz * dp, p: 2.3, f: (a) => 1 + d.body.belly * 0.18 * bump(a, 0, 0.95), c: '#ffffff', b: y > 1.2 ? 'torso' : rise && y > 1.0 ? ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)] : 'body' }));
+  m.loft([...waist, ...[[0.2, 0.183, 0.127], [0.42, 0.189, 0.129], [0.62, 0.194, 0.131], [0.82, 0.197, 0.132]].map(([t, rx, rz]) => ({ y: 1.0 - low * t, rx: rx * k * (1 + (hip - 1) * (0.7 + 0.3 * t)), rz: rz * dp, p: 2.4, c: '#ffffff', b: sides(1.0 - low * t) })), { ...seat, b: sides(seat.y) }], { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, high(r.y))] });
 }
 
 // ---------------------------------------------------------------- hair
@@ -661,15 +669,17 @@ function hair(m, d, crew, at, hs) {
       ponytail([0, 0.072, -0.118], { len: 0.25 });
       flyaways(4, { seed: 21, t0: 0.1, t1: 0.35 });
       break;
-    case 'puffs':
+    case 'puffs': {
+      const big = d.puffs || 1, px = 0.084 + 0.02 * (big - 1), py = 0.112 + 0.055 * (big - 1);
       cap(0.006, H, { f: (a) => 0.002 * Math.sin(a * 14), fray: 0.016 });
       edges(line0, { n: 50, len: 0.022, seed: 6, swirl: 1.2 });
       for (const s of [-1, 1]) {
-        puff(s * 0.084, 0.112, -0.03, 0.062, 0.06, 0.062, { seed: s > 0 ? 3 : 8, n: 26, amp: 0.2, size: 0.5, rows: 22, seg: 36 });
-        sprigs(s * 0.084, 0.112, -0.03, 0.062, 0.06, 0.062, 26, { seed: s > 0 ? 5 : 15, r: 0.0042 });
-        m.tube(Array.from({ length: 13 }, (_, i) => { const a = i / 12 * TAU, c0 = [s * 0.058, 0.07, -0.024], ax = v3.norm([s * 0.55, -0.8, 0]), e1 = [0, 0, 1], e2 = v3.cross(ax, e1); return { p: at(v3.add(c0, v3.add(v3.mul(e1, Math.cos(a) * 0.027), v3.mul(e2, Math.sin(a) * 0.027)))), r: 0.0055 * hs, c: crew.trim, b: 'head' }; }), { seg: 6, ink: 0.003 });
+        puff(s * px, py, -0.03, 0.062 * big, 0.06 * big, 0.062 * big, { seed: s > 0 ? 3 : 8, n: Math.round(26 * big), amp: 0.2, size: 0.5, rows: 22, seg: 36 });
+        sprigs(s * px, py, -0.03, 0.062 * big, 0.06 * big, 0.062 * big, Math.round(26 * big), { seed: s > 0 ? 5 : 15, r: 0.0042 });
+        m.tube(Array.from({ length: 13 }, (_, i) => { const a = i / 12 * TAU, c0 = [s * 0.058, 0.07, -0.024], ax = v3.norm([s * 0.55, -0.8, 0]), e1 = [0, 0, 1], e2 = v3.cross(ax, e1); return { p: at(v3.add(c0, v3.add(v3.mul(e1, Math.cos(a) * 0.027), v3.mul(e2, Math.sin(a) * 0.027)))), r: 0.0055 * big * hs, c: d.wear?.band || crew.trim, b: 'head' }; }), { seg: 6, ink: 0.003 });
       }
       break;
+    }
     case 'afro': {
       cap(0.012, H, { fray: 0.018 });
       edges(line0, { n: 30, len: 0.016, seed: 7 });
@@ -940,7 +950,7 @@ function head(m, d, crew) {
   hair(m, d, crew, at, hs);
 
   const has = (g) => d.fit.gear.includes(g), hoop = (y, w, r, c, tilt = 0) => m.loft([[w, r - 0.012], [w * 0.8, r], [-w * 0.8, r], [-w, r - 0.012]].map(([o, q]) => { const p = at([0, y + o, -0.008]); return { y: p[1], z: p[2], rx: q * hs * 0.85, rz: q * hs * 1.03, c, b: 'head' }; }), { seg: 30 });
-  if (has('band')) hoop(0.06, 0.015, 0.106, crew.trim === '#ffffff' ? '#ffffff' : crew.trim);
+  if (has('band')) hoop(0.06, 0.015, 0.106, d.wear?.band || crew.trim);
   const lens = (s, y, c, rim, rx = 0.03, ry = 0.02) => { m.blob('head', ...at([s * 0.034, y, 0.107]), rx * hs, ry * hs, 0.012 * hs, rim, { p: 2.8, seg: 18 }); m.blob('head', ...at([s * 0.034, y, 0.1125]), rx * 0.78 * hs, ry * 0.74 * hs, 0.011 * hs, c, { p: 2.8, seg: 18, ink: 0 }); };
   // Whatever holds them on goes over the tops of the ears: a strap round the back of the head, or a pair of arms that hook down behind.
   const ear = 1 + 0.18 * (F.nose - 1), over = 0.006 + 0.03 * (F.ear ?? ear), rise = (a, y) => mix(y, Math.max(y, over), smooth01((a - 0.75) / 0.75));
