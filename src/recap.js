@@ -121,7 +121,7 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
   const awards = [];
   const setter = most((p) => p.stats.ast, 2); if (setter) awards.push(['TABLE SETTER', setter, `${plural(setter.stats.ast, 'assist')}. Somebody buy them a slice.`]);
   const thief = most((p) => p.stats.steals, 2); if (thief) awards.push(['PICKPOCKET OF THE NIGHT', thief, `${plural(thief.stats.steals, 'steal')}. Check your pockets.`]);
-  const wall = most((p) => p.stats.blocks, 3); if (wall && awards.length < 2) awards.push(['DOORMAN OF THE NIGHT', wall, `${wall.stats.blocks} blocks. Not on the list.`]);
+  const wall = most((p) => p.stats.blocks, 3); if (wall && awards.length < 2) awards.push(['LANDLORD OF THE NIGHT', wall, `${wall.stats.blocks} blocks. Everybody out.`]);
   const brick = most((p) => p.stats.fga - p.stats.fgm, 3);
   if (brick) awards.push(['BRICKLAYER OF THE NIGHT', brick, `${brick.stats.fgm} for ${brick.stats.fga}. The rim filed a complaint.`, true]);
 

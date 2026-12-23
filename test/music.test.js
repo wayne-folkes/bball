@@ -28,7 +28,7 @@ test('every tune is as long as its loop says, with a bar to spare at each end', 
 
 test('courts, files and tunes agree, and no old tune is left behind', () => {
   const used = [...read('src/courts.js').toString().matchAll(/track: '(\w+)'/g)].map((m) => m[1]);
-  assert.equal(used.length, 6);
+  assert.equal(used.length, 9);
   assert.deepEqual([...new Set(used)].sort(), [...names].sort());
   assert.deepEqual(readdirSync(new URL('../assets/music', import.meta.url)).filter((f) => f.endsWith('.mp3')).sort(), names.map((n) => `${n}.mp3`).sort());
 });

@@ -2,7 +2,7 @@
 // Everything is worked out from the game state (g.finale, g.phaseT and each loser's p.hit), so a replay shows the same thing as the live game.
 import * as THREE from 'three';
 import { HL, HW, RIM_Y, TARGET, clamp, hoopX } from './sim.js';
-import { forTheWin } from './finale.js';
+import { forTheWin, THAW } from './finale.js';
 
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const LAVA = ['#fff3a0', '#ffb52e', '#ff5a1f', '#ff3310'], ICE = ['#ffffff', '#d9f6ff', '#8fdcff'], VOLT = ['#ffffff', '#bfe4ff', '#6fb6ff'], GOLD = ['#fff3c4', '#ffd23d', '#ffa51f'];
@@ -13,7 +13,7 @@ const SHELLS = ['#ffd23d', '#ff4fa0', '#4fd8ff', '#7dff6a', '#c58bff', '#ff6a3d'
 const TRAIL = 1.5;      // seconds the contrail hangs in the air
 const LOOK = { volcano: [0.62, 0.44, 0.42], lightning: [0.26, 0.31, 0.46], freeze: [0.7, 0.86, 1.04], fireworks: [0.27, 0.27, 0.4] };      // what the rest of the picture is tinted while it plays
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), O = new THREE.Object3D();
 
 // A strip that always turns its face to the camera: a hot core with a coloured edge. Colours over 1 glow.
 class Ribbon {
@@ -71,12 +71,30 @@ function iceBlock() {
     p.setXYZ(i, x * k + (hash(s) - 0.5) * 0.13, y + 0.5 + (y > -0.49 ? (hash(s + 1) - 0.5) * 0.09 : 0), z * k + (hash(s + 2) - 0.5) * 0.13);
   }
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true,
-    vertexShader: 'varying vec3 n, e, l; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = normalize(-p.xyz); l = position; gl_Position = projectionMatrix * p; }',
-    fragmentShader: `varying vec3 n, e, l; void main(){
-      float f = pow(1. - abs(dot(normalize(n), normalize(e))), 1.6), up = normalize(n).y, s = l.x * .7 + l.y * 1.1 + l.z * .4, glint = smoothstep(.04, .02, abs(fract(s * 1.3) - .5)) + .6 * smoothstep(.015, .005, abs(fract(s * 1.3) - .58));
-      gl_FragColor = vec4(mix(vec3(.32, .68, .92), vec3(.88, .98, 1.08), clamp(f + max(0., up) * .6, 0., 1.)) + glint * .3, .2 + .45 * f + .3 * max(0., up) + glint * .22); }` }));
+  const m = new THREE.Mesh(g, iceMat());
   m.visible = false; m.renderOrder = 3; return m;
+}
+// crack: how far the white lines have run through it, 0 to 1. solid: how much less see-through it is.
+function iceMat(solid = 0) {
+  return new THREE.ShaderMaterial({ transparent: true, uniforms: { crack: { value: 0 }, solid: { value: solid } },
+    vertexShader: `varying vec3 n, e, l; void main(){
+      vec4 q = vec4(position, 1.); vec3 m = normal;
+      #ifdef USE_INSTANCING
+        q = instanceMatrix * q; m = mat3(instanceMatrix) * m;
+      #endif
+      vec4 p = modelViewMatrix * q; n = normalize(normalMatrix * m); e = normalize(-p.xyz); l = position; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: `uniform float crack, solid; varying vec3 n, e, l;
+    float line(vec3 d, float at){ float w = dot(l, d) + .05 * sin(dot(l, d.zxy) * 23. + at * 40.) + .03 * sin(dot(l, d.yzx) * 51.) - at; return smoothstep(.016, .005, abs(w)); }
+    void main(){
+      float f = pow(1. - abs(dot(normalize(n), normalize(e))), 1.6), up = normalize(n).y, s = l.x * .7 + l.y * 1.1 + l.z * .4, glint = smoothstep(.04, .02, abs(fract(s * 1.3) - .5)) + .6 * smoothstep(.015, .005, abs(fract(s * 1.3) - .58));
+      gl_FragColor = vec4(mix(vec3(.32, .68, .92), vec3(.88, .98, 1.08), clamp(f + max(0., up) * .6, 0., 1.)) + glint * .3, .2 + .45 * f + .3 * max(0., up) + glint * .22 + solid);
+      if (crack > 0.) { float k = max(max(line(vec3(.8, .6, .2), .3), line(vec3(-.7, .7, .3), .42)), max(line(vec3(.3, .4, -.9), .16), line(vec3(.2, .95, .5), .74))) * smoothstep(0., .25, crack * 1.25 - distance(l, vec3(.1, .55, .3))); gl_FragColor = mix(gl_FragColor, vec4(1.25, 1.35, 1.45, .95), k); } }` });
+}
+// What is left of the blocks: CHUNKS pieces for each of the three, all drawn at once.
+const CHUNKS = 46;
+function iceChunks() {
+  const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const s = Math.round(p.getX(i) * 9) * 7 + Math.round(p.getY(i) * 9) * 31 + Math.round(p.getZ(i) * 9) * 101, k = 0.6 + hash(s) * 0.75; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, p.getZ(i) * k * 0.62); }
+  g.computeVertexNormals(); const m = new THREE.InstancedMesh(g, iceMat(0.3), CHUNKS * 3); m.frustumCulled = false; m.visible = false; m.renderOrder = 3; return m;
 }
 
 export class Spectacle {
@@ -85,8 +103,8 @@ export class Spectacle {
     this.vapor = new Ribbon(scene, 140); this.core = new Ribbon(scene, 140); this.path = [];
     this.bolts = Array.from({ length: 12 }, () => { const r = new Ribbon(scene, 16); r.mat.uniforms.hot.value.setRGB(7, 8, 11); r.mat.uniforms.edge.value.setRGB(0.7, 1.6, 6); return r; });
     this.floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 18).rotateX(-Math.PI / 2), floorMat()); this.floor.position.y = 0.036; this.floor.renderOrder = 1; this.floor.visible = false; scene.add(this.floor);
-    this.ice = Array.from({ length: 3 }, () => { const m = iceBlock(); scene.add(m); return m; });
-    this.bombs = []; this.seen = new Set(); this.dyed = new Set(); this.live = false;
+    this.ice = Array.from({ length: 3 }, () => { const m = iceBlock(); scene.add(m); return m; }); this.chunks = iceChunks(); scene.add(this.chunks);
+    this.bombs = []; this.seen = new Set(); this.broke = new Set(); this.dyed = new Set(); this.live = false;
   }
 
   // Get the shaders ready during the tip, or the first winning shot would stutter while they compile.
@@ -102,7 +120,7 @@ export class Spectacle {
   }
   off() {
     if (!this.live) return;
-    this.live = false; this.seen.clear(); this.floor.visible = false;
+    this.live = false; this.seen.clear(); this.broke.clear(); this.chunks.visible = false; this.floor.visible = false;
     for (const o of [...this.bolts.map((b) => b.mesh), ...this.ice]) o.visible = false;
     for (const m of this.dyed) { m.color.set('#ffffff'); m.emissive.set('#000000'); } this.dyed.clear();
     this.s.post.mood(1, 1, 1); this.s.setLamps(this.s.game?.lineup || this.s.game?.podium);
@@ -119,7 +137,8 @@ export class Spectacle {
     const u = g.phaseT;
     if (!this.live) {      // coming back from the replay it is well under way, so nothing goes off a second time
       this.live = true; this.fresh = u < 0.25; this.was = this.fresh ? -1 : u;
-      for (const p of g.players) if (p.hit > 0.25) this.seen.add(p.id);
+      for (const p of g.players) { if (p.hit > 0.25) this.seen.add(p.id); if (p.hit > THAW + 0.25) this.broke.add(p.id); }
+      if (g.finale === 'freeze') g.players.filter((p) => p.team !== g.winner).forEach((p, i) => { if (p.hit >= THAW) this.encase(p, this.ice[i]); });      // the pieces need to know where the block stood
     }
     const hx = hoopX(g.winner), losers = g.players.filter((p) => p.team !== g.winner), ease = Math.min(1, u / 0.35), look = LOOK[g.finale], deep = g.replay ? 0.5 : 1;      // a replay is graded darker already
     const f = this.floor.material.uniforms; this.floor.visible = true; f.hoop.value.set(hx, 0); f.t.value = u; f.lava.value = +(g.finale === 'volcano'); f.pool.value = 0; f.ring.value = u * 15;
@@ -203,24 +222,47 @@ export class Spectacle {
     forks.forEach((r, q) => { const from = 4 + q * 4, a = pts[from], way = hash(j + q * 9) < 0.5 ? -1 : 1, arm = Array.from({ length: 6 }, (_, m) => ({ x: a.x + way * m * 0.42 + (hash(j + q * 50 + m) - 0.5) * 0.5 * Math.min(1, m), y: a.y - m * 0.5, z: a.z + (hash(j + q * 70 + m) - 0.5) * 0.4 * Math.min(1, m) })); r.draw(arm, (m) => 0.11 * (1 - m / 6), () => k, eye); });
   }
 
-  // Cold pours out of the hoop, frost runs across the floor, and the losers are caught in blocks of ice.
+  // Cold pours out of the hoop, frost runs across the floor, and the losers are caught in blocks of ice, which crack and then shatter.
   freeze(g, u, dt, hx, losers, f) {
     const s = this.s; f.pool.value = Math.min(15, u * 14); f.wave.value.setRGB(1.5, 2, 2.4);
     if (this.fresh) { this.jolt(0.6); s.puff(hx, RIM_Y, 0, 130, { colors: ICE, speed: 8, up: 4, size: 0.24, life: 1.1, grav: 6, glow: 1.6, fx: true }); }
     this.spray(u < 1 ? 60 : 16, dt, hx, RIM_Y, 0, { colors: ['#e8f8ff', '#c4ebff'], speed: 1.6, up: 0.4, size: 0.5, life: 1.3, grav: 3.2, grow: 0.8, alpha: 0.32, spread: 0.3 });
     this.spray(120, dt, hx - Math.sign(hx) * 5, 5.5, 1, { colors: ['#ffffff', '#e4f7ff'], speed: 0.6, up: 0, size: 0.09, life: 3, grav: 0.7, spread: 13, flat: true });
+    this.chunks.visible = false;
     losers.forEach((p, i) => {
-      const m = this.ice[i]; m.visible = p.hit > 0; if (!m.visible) return;
-      const b = s.ballers[p.id], r = b.root, k = clamp(p.hit / 0.16, 0, 1), pop = k < 1 ? k * (2.4 - 1.4 * k) : 1;
-      // Cut to fit whatever shape they were caught in, flat on their back included.
-      A.set(-0.3, 0.6, -0.3); B.set(0.3, 0.6, 0.3); r.updateMatrixWorld(true);
-      for (const n of ['head', 'body', 'lAn', 'rAn', 'lWr', 'rWr']) { r.worldToLocal(b.b[n].getWorldPosition(C)); A.min(C); B.max(C); }
-      const z = r.scale.y; C.addVectors(A, B).multiplyScalar(z / 2).setY(0).applyQuaternion(r.quaternion).add(r.position); m.position.copy(C); m.quaternion.copy(r.quaternion);
-      m.scale.set((B.x - A.x) * z + 0.42, B.y * z + 0.42, (B.z - A.z) * z + 0.42).multiplyScalar(pop);
+      const m = this.ice[i]; m.visible = p.hit > 0 && p.hit < THAW; if (p.hit >= THAW) return this.shatter(p, i, m); this.scatter(i, 0, m); if (!m.visible) return;
+      const k = clamp(p.hit / 0.16, 0, 1); this.encase(p, m); m.scale.multiplyScalar(k < 1 ? k * (2.4 - 1.4 * k) : 1);
+      const give = clamp((p.hit - THAW + 0.55) / 0.5, 0, 1); m.material.uniforms.crack.value = give; if (give) { m.position.x += Math.sin(p.hit * 71) * 0.022 * give; m.rotateZ(Math.sin(p.hit * 57) * 0.014 * give); }      // it creaks first
       if (this.first(p)) { this.jolt(0.35); s.puff(p.x, 1, p.z, 34, { colors: ICE, speed: 4, up: 3, size: 0.18, life: 0.7, grav: 8, glow: 1.6, fx: true }); }
       this.dye(p, [0.42, 0.68, 0.95], [0, 0.02, 0.06]);
     });
     this.lamp(hx - Math.sign(hx) * 3, 4, 3, '#a8e4ff', 60 * Math.min(1, u * 4));
+  }
+
+  // Cut the block to fit whatever shape they were caught in, flat on their back included.
+  encase(p, m) {
+    const b = this.s.ballers[p.id], r = b.root; A.set(-0.3, 0.6, -0.3); B.set(0.3, 0.6, 0.3); r.updateMatrixWorld(true);
+    for (const n of ['head', 'body', 'lAn', 'rAn', 'lWr', 'rWr']) { r.worldToLocal(b.b[n].getWorldPosition(C)); A.min(C); B.max(C); }
+    const z = r.scale.y; C.addVectors(A, B).multiplyScalar(z / 2).setY(0).applyQuaternion(r.quaternion).add(r.position); m.position.copy(C); m.quaternion.copy(r.quaternion);
+    m.scale.set((B.x - A.x) * z + 0.42, B.y * z + 0.42, (B.z - A.z) * z + 0.42);
+  }
+  // The block goes to pieces and they get their colour back.
+  shatter(p, i, m) {
+    const s = this.s, t = p.hit - THAW, k = Math.min(1, t / 0.5); this.scatter(i, t, m); this.dye(p, [0.42 + 0.58 * k, 0.68 + 0.32 * k, 0.95 + 0.05 * k], [0, 0.02 * (1 - k), 0.06 * (1 - k)]);
+    if (this.broke.has(p.id)) return; this.broke.add(p.id); this.jolt(0.5); this.sound?.('shatter');
+    s.puff(p.x, 1.1, p.z, 60, { colors: ICE, speed: 5.5, up: 3.5, size: 0.13, life: 0.8, grav: 9, glow: 1.6, fx: true }); s.puff(p.x, 0.9, p.z, 14, { colors: ['#e8f8ff', '#c4ebff'], speed: 1.8, up: 0.6, size: 0.6, life: 0.9, grav: 0.6, grow: 1, alpha: 0.35, fx: true });
+  }
+  // Where block i's pieces are t seconds after it broke: thrown out from where they were in it, then one small bounce and still.
+  scatter(i, t, m) {
+    const mesh = this.chunks, G = 13; if (t > 0) mesh.visible = true;
+    for (let j = 0; j < CHUNKS; j++) {
+      const n = i * CHUNKS + j, h = (q) => hash(n * 3.7 + q * 19.1 + 1), size = t > 0 ? 0.07 + h(0) ** 2 * 0.21 : 0, floor = size * 0.42;
+      C.set(h(1) - 0.5, h(2) * 0.96 + 0.02, h(3) - 0.5).multiply(m.scale); A.copy(C).setY(0).multiplyScalar(2.6).applyQuaternion(m.quaternion); C.applyQuaternion(m.quaternion).add(m.position); C.y = Math.max(floor, C.y);
+      const vx = A.x + (h(4) - 0.5) * 2.4, vz = A.z + (h(5) - 0.5) * 2.4, vy = 0.6 + h(6) * 3.4, land = (vy + Math.sqrt(vy * vy + 2 * G * (C.y - floor))) / G, hop = 0.9 + h(7) * 0.9, rest = land + 2 * hop / G, u = Math.max(0, t - land);
+      const go = Math.min(t, land) + Math.min(u, rest - land) * 0.45, y = t < land ? C.y + vy * t - G / 2 * t * t : floor + Math.max(0, hop * u - G / 2 * u * u), spin = Math.min(t, rest);
+      O.position.set(C.x + vx * go, y, C.z + vz * go); O.rotation.set(h(8) * 6 + spin * (h(9) - 0.5) * 16, h(10) * 6 + spin * 3, h(11) * 6 + spin * (h(12) - 0.5) * 16); O.scale.setScalar(size); O.updateMatrix(); mesh.setMatrixAt(n, O.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   // Rockets out of the hoop and up behind the court, bursting in the winners' colour and a few others, while firecrackers go off under the losers.

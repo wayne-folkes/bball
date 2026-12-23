@@ -57,6 +57,8 @@ const glowPicture = () => canvasTex(128, 128, (c) => {
   light.addColorStop(1, '#ff810000'); c.fillStyle = light; c.fillRect(0, 0, 128, 128);
 });
 
+const CREW = 3, calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+
 export class Stage {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', depth: false });      // the scene is drawn into post's own buffers
@@ -214,14 +216,33 @@ export class Stage {
     this.backdrop.visible = lineup;
     if (lineup) {
       g.featured ??= 0;
-      g.players.forEach((p) => Object.assign(p, { x: 0, z: 8.7, px: 0, pz: 8.7, face: -0.025 }));
+      Object.assign(this, { turn: g.featured, turnV: 0, star: null, toss: null, lineT: g.crews[0] === this.shown ? 1 : 0, shown: g.crews[0] }); this.ring(g, 0);
     }
     for (const b of this.ballers) b?.dispose();
     this.spent = [...(this.spent || []), ...keepParts(new Map(g.players.map((p) => [p.def.name, g.crews[p.team].name])))];
     this.game = g; this.ballers = g.players.map(() => null);
-    // The crew screen shows one player, so the others wait until they're picked.
+    // The crew screen builds its star now and the other two a moment later, so flicking through the crews stays quick.
     g.players.forEach((_, i) => { if (!lineup || i === g.featured) this.baller(i); });
     if (!lineup) this.spectacle.warm();
+  }
+
+  // The crew screen's turntable: the pick stands at the front, and the other two wait in the dark behind either shoulder.
+  ring(g, dt) {
+    const v = this.portrait(g), deep = 1.3, back = v.far + deep * 1.5, wide = v.span * this.camera.aspect * v.lane / 2 * back / v.far;      // as wide as the gap between the panels
+    const rx = clamp((wide - 0.2) / 0.866, 0.6, 1.6), way = ((g.featured - this.turn) % CREW + CREW * 1.5) % CREW - CREW / 2;      // the short way round
+    if (calm?.matches) { this.turn += way; this.turnV = 0; } else { this.turnV += (way * 90 - 19 * this.turnV) * dt; this.turn += this.turnV * dt; }
+    for (let i = 0; i < CREW; i++) {
+      const p = g.players[i], a = (i - this.turn) * Math.PI * 2 / CREW, x = Math.sin(a) * rx, z = 8.7 - (1 - Math.cos(a)) * deep;
+      Object.assign(p, { x, z, px: x, pz: z, face: -0.025 - Math.sin(a) * 0.45 }); this.ballers[i]?.shade(clamp((Math.cos(a) + 0.5) / 1.5, 0, 1) ** 1.5);
+    }
+  }
+
+  // How the crew screen is framed: the height the camera sits at, how much it sees at the star, how far off it is, and the share of the width that is clear.
+  portrait(g) {
+    const tall = innerWidth <= 640 && innerHeight > 520, top = tall ? 110 : 0, bottom = tall ? 250 : innerWidth <= 900 || innerHeight <= 640 ? 120 : 166;
+    const height = Math.max(2.4, g.players[g.featured].def.h * SIZE + 0.32), lane = tall ? 0.92 : 0.36;
+    const span = Math.max(height * innerHeight / Math.max(160, innerHeight - top - bottom), 1.76 / (lane * this.camera.aspect));
+    return { span, lane, y: height / 2 - 0.14 + (top - bottom) * span / (2 * innerHeight), far: span / (2 * Math.tan(this.camera.fov * Math.PI / 360)) };
   }
 
   baller(i) {
@@ -342,9 +363,15 @@ export class Stage {
     for (const f of k.ticks) f(t, dt, this.hype, fx);
     for (const n of k.nets) { n.kick = Math.max(0, n.kick - dt * 2.2); const s = Math.sin(n.kick * 14) * n.kick; n.mesh.scale.set(1 - s * 0.25, 1 + s * 0.55, 1 - s * 0.25); }
 
-    let dribble = null;
+    let dribble = null, built = false;
+    if (g.lineup) {
+      const had = this.ballers[g.featured], star = this.baller(g.featured); this.lineT += dt; this.ring(g, dt);      // picked before their turn to be built: build them now
+      if (this.star && star !== this.star) {       // the ball goes to the new pick while the table turns
+        this.star.keepPose(); if (had) star.keepPose(); this.star.bow(); if (!calm?.matches) this.toss = { from: this.ball.position.clone(), t: 0 };
+      }
+    }
     g.players.forEach((p, i) => {
-      if (g.lineup && i !== g.featured) return;
+      if (g.lineup && !this.ballers[i] && i !== g.featured) { if (i >= CREW || built || this.lineT < 0.2) return; built = true; this.baller(i); this.ring(g, 0); }
       (g.lineup ? this.baller(i) : this.ballers[i]).update(p, g, dt, t, alpha);
       if (p.fire && Math.random() < dt * 40) this.puff(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 1, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.6, up: 1.6, size: 0.3, life: 0.5, grav: -2, spread: 0.6 });
       else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
@@ -353,8 +380,9 @@ export class Stage {
     if (!g.lineup && !g.podium) apart(this.ballers, g, dt);
 
     if (g.lineup) {
-      const star = this.ballers[g.featured]; if (this.star !== star) { if (this.ballers.includes(this.star)) this.star.bow(); this.star = star; }
+      const star = this.star = this.ballers[g.featured], T = this.toss;
       star.root.updateMatrixWorld(true); star.root.localToWorld(this.ball.position.copy(star.showBall));
+      if (T) { const k = T.t = Math.min(1, T.t + dt / 0.45), e = k * k * (3 - 2 * k); this.ball.position.lerpVectors(T.from, V.copy(this.ball.position), e).y += Math.sin(Math.PI * k) * 0.45; if (k === 1) this.toss = null; }
       this.ball.rotation.x = t * 1.8;
     }
     this.halo.visible = !g.lineup && !g.podium && !!(b.mode === 'shot' || b.mode === 'lob' ? b.partyShot
@@ -448,15 +476,9 @@ export class Stage {
     let rate = 3.6;
     const zoom = mode === 'menu' ? 0.85 : mode === 'replay' ? 0.7 : 1; if (zoom !== this.zoom) { this.zoom = zoom; this.resize(); }      // use a longer lens for portraits
     if (mode === 'menu') {
-      const portrait = innerWidth <= 640 && innerHeight > 520;
-      const top = portrait ? 110 : 0;
-      const bottom = portrait ? 250 : innerWidth <= 900 || innerHeight <= 640 ? 120 : 166;
-      const height = Math.max(2.4, g.players[g.featured].def.h * SIZE + 0.32);
-      const lane = portrait ? 0.92 : 0.36;
-      const span = Math.max(height * innerHeight / Math.max(160, innerHeight - top - bottom),
-        1.76 / (lane * this.camera.aspect));
-      const y = height / 2 - 0.14 + (top - bottom) * span / (2 * innerHeight);
-      pos.set(0, y, 8.7 + span / (2 * Math.tan(this.camera.fov * Math.PI / 360)));
+      const { y, far } = this.portrait(g), s = (far + 3.1) / (far + 1.15);
+      // The scrim hangs behind the whole crew, drawn larger to look just as it did right behind the star.
+      this.backdrop.scale.setScalar(s); this.backdrop.position.set(0, y + (4 - y) * s, 5.6); pos.set(0, y, 8.7 + far);
       look.set(0, y, 8.7); rate = 12;
     } else if (g.phase === 'over' && !g.podium) {
       // The finale: stand back far enough to see the hoop go up and the losers go down. A replay's longer lens stands further back.
@@ -499,7 +521,7 @@ export class Stage {
     this.camera.position.set(this.camPos.x + (Math.random() - 0.5) * s, this.camPos.y + (Math.random() - 0.5) * s, this.camPos.z);
     this.camera.lookAt(this.camLook); this.camera.updateMatrixWorld();
     // A replay lens sits down among the players: anyone right on top of it would fill the screen, so they step out of shot.
-    for (const bl of this.ballers) if (bl) bl.root.visible = g.lineup ? bl === this.ballers[g.featured] : mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
+    for (const bl of this.ballers) if (bl) bl.root.visible = g.lineup || mode !== 'replay' || bl.root.position.distanceTo(V.set(this.camera.position.x, bl.root.position.y + 1, this.camera.position.z)) > 1.6;
     this.camera.getWorldDirection(this.aim ??= new THREE.Vector3()).add(this.camera.position);
   }
 
@@ -532,7 +554,7 @@ export class Stage {
 function dispose(root) {
   const mats = new Set();
   root.traverse((o) => {
-    o.geometry?.dispose();
+    o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose();      // its list of places and colours
     for (const m of [o.material].flat()) if (m) { mats.add(m); if (!m.userData.shared) { m.map?.dispose(); m.emissiveMap?.dispose(); } }      // shared: its picture is used by every court
   });
   return mats;

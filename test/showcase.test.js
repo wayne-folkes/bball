@@ -47,3 +47,15 @@ test('on the bones: no pops, planted feet, and a palm that stays on a ball that 
   }
   assert.deepEqual(worst, []);
 });
+
+test('stepping into the spotlight starts from the pose they were standing in and ends on the routine', async () => {
+  const { Baller } = await import('../src/players.js');
+  for (const { def, slot } of everyone) {
+    const b = Object.create(Baller.prototype), ball = new THREE.Vector3(); Object.assign(b, { def, setMood() {} }); b.rig(def);
+    b.b.torso.rotation.set(0.3, 0.6, 0); b.b.rSh.rotation.set(-1.2, 0, -0.4); const stood = b.b.rSh.quaternion.clone();
+    b.keepPose(); let before = stood.clone(), most = 0, first;
+    for (let t = 1 / 60; b.was; t += 1 / 60) { show(b, slot, t, ball); b.settle(1 / 60); const q = b.b.rSh.quaternion, turn = 2 * Math.acos(Math.min(1, Math.abs(q.dot(before)))); first ??= turn; most = Math.max(most, turn); before = q.clone(); }
+    assert.ok(first < 0.05, `${def.name} starts where they stood: ${first}`); assert.ok(most < 0.35, `${def.name} never snaps: ${most}`);
+    const end = before.clone(); show(b, slot, 0.5 + 1 / 60, ball); assert.ok(Math.abs(end.dot(b.b.rSh.quaternion)) > 0.99, `${def.name} ends on the routine`);
+  }
+});

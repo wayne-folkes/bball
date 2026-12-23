@@ -22,7 +22,7 @@ export const PARTIES = {
   horn: (t) => ({ ...arms([-1.0, 0.1, 0.9, -1.5], [-2.85 + Math.max(0, S(t * 7)) * 0.7, 0.2, 0, -0.35 - Math.max(0, S(t * 7)) * 1.2]), rc: 1, lc: 1, hx: -0.3, by: -0.04 - Math.max(0, S(t * 7)) * 0.08 }),
   dust: (t) => ({ ...arms([0.1, 0.25, 0.2, -0.3], [-1.35, -0.1, 1.15, -1.95 + S(t * 13) * 0.22]), hy: 0.55, hx: -0.12, lx: -0.12, rc: 0.1, lc: 0.4 }),
   up: (t) => ({ ...arms([-2.95, 0.12, 0, -0.1], [-2.95, 0.12, 0, -0.1]), lc: 1, rc: 1, li: 0, ri: 0, hx: -0.35, by: Math.abs(S(t * 8)) * 0.32, lkx: 0.5, rkx: 0.5 }),
-  wag: (t) => ({ ...arms([0.45, 0.12, 0.9, -0.8], [-1.05, 0.25, -0.1, -1.75]), rwz: S(t * 11) * 0.45, rc: 1, ri: 0, hz: S(t * 5.5) * 0.12, hx: 0.08 }),
+  rent: (t) => ({ ...arms([0.45, 0.12, 0.9, -0.8], [-0.85, 0.12, 0, -0.75]), rwy: -1.5, rc: 0.4 + S(t * 9) * 0.35, ri: 0.4 + S(t * 9) * 0.35, hz: S(t * 4.5) * 0.08, hx: 0.12, lx: 0.06 }),      // palm out: pay up
   taxi: (t) => ({ ...arms([-0.2, 0.2, 0.9, -1.4], [-2.75 + S(t * 9) * 0.12, 0.35, 0, -0.08]), rc: 0.2, lx: 0.08, by: Math.abs(S(t * 9)) * 0.07, lhx: -0.35, rhx: 0.12, lkx: 0.3, rkx: 0.2, hx: -0.1 }),
   rattle: (t) => ({ ...arms([-1.75 + S(t * 26) * 0.07, 0.35, 0, -0.9 + S(t * 26) * 0.14]), lc: 0.9, rc: 0.9, hx: -0.1 + S(t * 26) * 0.08, lx: 0.12 }),
   lock: (t, u) => ({ ...arms([-1.05, -0.05, 0.75, -1.35], [-1.05, -0.05, 0.75, -1.35]), lc: 1, rc: 1, rwy: S(Math.min(u * 5, 1.57)) * 1.2, lx: 0.06, hx: 0.12, lhz: 0.2, rhz: -0.2 }),
@@ -42,7 +42,7 @@ export const SORES = {
   stomp: (t, u) => { const k = Math.max(0, S(u * 8)); return { ...arms([-0.5 + k * 0.5, 0.45, 0.2, -1.5 + k * 0.7]), lx: 0.25, hx: 0.2, lc: 1, rc: 1, lhx: -0.24 - k * 0.75, lkx: 0.34 + k * 1, by: -0.05 - k * 0.03 }; },
   shades: (t, u) => ({ ...arms([0.35, 0.7, 1, -1.55], [-1.5, 0.02, 0.85, -2.05 + S(go(u, 0.5) * Math.PI) * 0.12]), rc: 1, ri: 0, hy: 0.75 * go(u, 0.4), hx: -0.12, lx: -0.1, ty: 0.3, lkx: 0.1, rkx: 0.4, rhx: -0.22 }),      // pushes his glasses up and looks at the view
   squat: (t, u) => { const k = go(u, 0.35); return { ...arms([-2.35, 0.75, 0.6, -2.2]), by: -0.05 - 0.42 * k, lx: 0.45 * k, hx: 0.3, lhx: -0.24 - 1.35 * k, rhx: -0.24 - 1.35 * k, lkx: 0.34 + 1.75 * k, rkx: 0.34 + 1.75 * k, lhz: 0.3, rhz: -0.3 }; },      // straight down to the basement
-  cuffs: (t, u) => ({ ...arms([-0.85, -0.02, 0.8, -1.35], [-0.95, -0.02, 0.85, -1.25]), rwy: S(u * 6) * 0.45, hx: 0.38, lx: -0.05, lc: 0.6, rc: 0.4, lhx: 0, rhx: 0, lkx: 0.03, rkx: 0.03, by: 0 }),      // straightens a glove as if nothing happened
+  bill: (t, u) => { const k = u % 1.6 > 1.1 ? 1 : 0; return { ...arms([-0.85, -0.02, 0.8, -1.35], [-0.95, 0.02, 0.85, -1.3 + (k ? 0 : S(u * 23) * 0.07)]), lwy: 1.3, rwz: k ? 0 : S(u * 11) * 0.3, lc: 0.1, rc: 0.8, ri: 0.5, hx: k ? -0.02 : 0.42, lx: 0.02, lhx: 0, rhx: 0, lkx: 0.03, rkx: 0.03, by: 0 }; },      // adds it to your bill, looking up now and then to be sure you saw
   outrage: (t, u) => { const k = Math.abs(S(u * 6)); return { ...arms([-0.95 - k * 0.35, 0.95, -0.5, -0.5]), lx: 0.32, hx: -0.3, lc: 0, rc: 0, lhx: -0.7, lkx: 0.6, rhx: 0.3, rkx: 0.2, by: -0.06 }; },      // both arms out: are you kidding me
   hood: (t) => ({ ...arms([-2.75, 0.5, 0.5, -2.35]), hx: -0.45, hz: S(t * 1.6) * 0.12, lx: -0.12, lc: 0.8, rc: 0.8 }),      // hands behind his neck, talking to the sky
   fist: (t, u) => { const k = Math.max(0, S(u * 7)); return { ...arms([-0.95, -0.02, 0.6, -1.15], [-0.9 - k * 0.25, 0.02, 0.75, -1.5 + k * 0.3]), lc: 0, rc: 1, hx: 0.22, lx: 0.1, lhz: 0.2, rhz: -0.2 }; },      // grinds a fist into his palm

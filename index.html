@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Got Next</title>
-<meta name="claude:search" content="A fast 3-on-3 street basketball video game in 3D, in the spirit of NBA Jam and NBA Street. Pick a crew and one of six New York courts, from West 4th to the deck of the Intrepid, then play the computer or a friend with keyboard or gamepad. Cel-shaded players, dunks, alley-oops, tricks, a subway-sign interface.">
+<meta name="claude:search" content="A fast 3-on-3 street basketball video game in 3D, in the spirit of NBA Jam and NBA Street. Pick a crew and one of nine New York courts, from West 4th to the deck of the Intrepid, then play the computer or a friend with keyboard or gamepad. Cel-shaded players, dunks, alley-oops, tricks, a subway-sign interface.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 @font-face { font-family: Bungee; src: url(vendor/fonts/bungee.woff2); font-display: swap; }
@@ -49,7 +49,7 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 #roster button { display: flex; align-items: center; text-align: left; gap: .6em; padding: .45em .7em .45em .5em;
   font: 400 min(2.32vw, 4.1vh)/1 var(--big); background: #191923e6; transform: skewX(-6deg); border-left: .2em solid #ffffff42; }
 #roster span { font-size: .7em; width: 1.6em; text-align: center; color: var(--go); }
-#roster button:hover { background: #373744; }
+#roster button:hover:not([aria-pressed=true]) { background: #373744; }
 #roster [aria-pressed=true] { color: #100f14; background: var(--go); border-color: white; }
 #roster [aria-pressed=true] span { color: inherit; }
 #profile { align-self: center; text-align: right; }
@@ -63,7 +63,7 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 #base { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock); background: var(--plate); display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 25vw, 380px); gap: 0 clamp(12px, 2vw, 32px); padding: 16px clamp(12px, 2.4vw, 40px) 12px; }
 #base::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 3px; background: #fff; }
 #where { font: 400 clamp(17px, 2.8vh, 26px)/1 var(--big); color: var(--go); padding: 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#stops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; } #stops::before { content: ""; position: absolute; left: 8.3%; right: 8.3%; top: 15px; height: 9px; background: var(--go); }
+#stops { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); position: relative; } #stops::before { content: ""; position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 15px; height: 9px; background: var(--go); }
 .stop { position: relative; display: grid; justify-items: center; align-content: start; gap: 3px; padding: 6px 2px 4px; color: var(--dim); } .stop > i { width: 26px; height: 26px; border-radius: 50%; background: #111; border: 6px solid #fff; transition: transform .15s; }
 .stop b { font-size: 16px; line-height: 1.1; } .stop:hover > i { transform: scale(1.15); } .stop[aria-pressed=true] { color: #fff; } .stop[aria-pressed=true] > i { background: #e3262e; border-color: var(--go); transform: scale(1.45); }
 .stop .rt { display: flex; gap: 2px; justify-content: center; font-size: 12px; }

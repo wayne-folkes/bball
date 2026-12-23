@@ -5,12 +5,12 @@ import { CREWS } from './teams.js';
 import { SLAMS } from './dunks.js';
 import { recap, portrait, wire } from './recap.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
-import { FINALES, forTheWin } from './finale.js';
+import { FINALES, THAW, forTheWin } from './finale.js';
 import { createGame, step, TARGET, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
 import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip, tipButtons } from './guide.js';
-import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
+import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, shatter, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 import { tourMenu } from './tour-menu.js';
 import { saveWin } from './tour.js';
 
@@ -49,6 +49,7 @@ function drawMenu() {
     <p class="own">Signature <b>${slamOf(player)}</b></p>
     <div id="ratings">${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${player[k] * 10}%"></i><b>${player[k]}</b></div>`).join('')}</div>`;
   $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
+  $('#stops').style.setProperty('--n', COURTS.length);
   $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><i></i><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div></button>`).join('');
   $('#where').textContent = court.name;
   drawControls();
@@ -484,7 +485,8 @@ function frame(now) {
     if (game.phase === 'over') {
       if (endT <= 1.2 && endT + dt > 1.2) call('Game!', 0, game.crews[game.winner]);      // the finale gets a moment to itself first
       endT += dt;
-      if (screen === 'play' && endT > 2.6 && !cue && !cine) showEnd();
+      const icy = game.finale === 'freeze' && game.players.some((p) => p.team !== game.winner && p.hit < THAW + 1);      // nobody leaves before the ice has shattered
+      if (screen === 'play' && endT > 2.6 && !icy && !cue && !cine) showEnd();
     }
   }
   if (cine) stage.update(cine.v, paused ? 0 : cine.dt, cine.alpha, 'replay', null);
@@ -524,7 +526,7 @@ async function boot() {
   await Promise.race([Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
   loadStep(2); await paint();
   try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
-  stage.spectacle.sound = (what) => { if (screen === 'play') (what === 'rocket' ? rocket : burstBang)(); };
+  stage.spectacle.sound = (what) => { if (screen === 'play') ({ rocket, burst: burstBang, shatter })[what](); };
   watchCard($('#view'));
   watchKeys(onKey);
   for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, awake, { passive: true });
