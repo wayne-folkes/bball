@@ -34,7 +34,7 @@ test('every loser is reached, and lightning never strikes more than three times 
 
 // A whole computer-against-computer game, and two seconds after it.
 const games = FINALES.map((finale, i) => {
-  const g = createGame(CREWS[i], CREWS[i + 1], [], i + 3), rec = new Recorder(); g.finale = finale;
+  const g = createGame(CREWS[i], CREWS[(i + 1) % CREWS.length], [], i + 3), rec = new Recorder(); g.finale = finale;
   let key = -1, s, e;
   while (g.phase !== 'over' && g.time < 900) { step(g); const evs = g.events.splice(0); rec.push(g, evs); const x = evs.find((v) => v.type === 'score'); if (x && g.phase === 'over') { e = x; s = describe(g, x, rec); key = rec.n - 1; } }
   const score = [...g.score], struck = [];
@@ -61,15 +61,15 @@ test('the replay holds the finale too', () => {
 
 test('every finale draws from the tape and leaves nothing behind', () => {
   for (const { g, rec, key, e } of games) {
-    const lampLog = [], stage = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ball: new THREE.Object3D(), parts: [], shake: 0, game: g, post: { mood: (...m) => { stage.tint = m; } }, lamps: Array.from({ length: 6 }, () => new THREE.PointLight()), setLamps: () => lampLog.push(1),
+    const lampLog = [], stage = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ball: new THREE.Object3D(), parts: [], shake: 0, game: g, post: { mood: (...m) => { stage.tint = m; }, wet: (w) => { stage.wet = w; stage.soaked ||= w > 0; } }, lamps: Array.from({ length: 6 }, () => new THREE.PointLight()), setLamps: () => lampLog.push(1),
       puff: (x, y, z, n, o) => { assert.ok([x, y, z].every(Number.isFinite) && n > 0); stage.parts.push(o); },
       ballers: g.players.map((p) => { const b = Object.create(Baller.prototype); b.rig(p.def); b.root.scale.setScalar(1.1); b.parts = { mats: [0, 1, 2].map(() => new THREE.MeshToonMaterial()) }; return b; }) };
     stage.camera.position.set(0, 5, 16);
     const show = new Spectacle(stage), v = standIn(g); v.forWin = e.p.id; let trail = 0;
     for (let i = key - 90; i < rec.n; i++) { rec.fill(v, i); stage.ball.position.set(v.ball.x, v.ball.y, v.ball.z); show.update(v, DT); if (i < key) trail = Math.max(trail, show.path.length); }
-    assert.ok(trail > 5, 'the ball left a trail'); assert.ok(stage.parts.length > 50 && stage.tint[0] < 1 && show.dyed.size === 9);
+    assert.ok(trail > 5, 'the ball left a trail'); assert.ok((g.finale === 'splash' ? show.water.on && show.water.flood.visible : stage.parts.length > 50) && stage.tint[0] < 1 && show.dyed.size === 9);
     stage.parts.push({ fx: false }); show.clear();
-    assert.equal(stage.parts.length, 1, 'only its own sparks go'); assert.deepEqual(stage.tint, [1, 1, 1]); assert.equal(lampLog.length, 1);
+    assert.equal(stage.parts.length, 1, 'only its own sparks go'); assert.deepEqual(stage.tint, [1, 1, 1]); assert.ok(stage.wet < 0, 'the lens is dry'); assert.equal(!!stage.soaked, g.finale === 'splash'); assert.ok(!show.water.on); assert.equal(lampLog.length, 1);
     assert.ok(stage.ballers.every((b) => b.parts.mats.every((m) => m.color.getHex() === 0xffffff && m.emissive.getHex() === 0)));
     assert.ok(show.group.children.every((m) => !m.visible));
   }
@@ -77,7 +77,7 @@ test('every finale draws from the tape and leaves nothing behind', () => {
 
 test('the ice holds for a couple of seconds, then every block shatters and its player gets their colour back', () => {
   const { g } = games.find((x) => x.finale === 'freeze'), broke = [], losers = g.players.filter((p) => p.team !== g.winner);
-  const stage = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ball: new THREE.Object3D(), parts: [], shake: 0, game: g, post: { mood() {} }, lamps: Array.from({ length: 6 }, () => new THREE.PointLight()), setLamps() {}, puff() {},
+  const stage = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ball: new THREE.Object3D(), parts: [], shake: 0, game: g, post: { mood() {}, wet() {} }, lamps: Array.from({ length: 6 }, () => new THREE.PointLight()), setLamps() {}, puff() {},
     ballers: g.players.map((p) => { const b = Object.create(Baller.prototype); b.rig(p.def); b.parts = { mats: [new THREE.MeshToonMaterial()] }; return b; }) }, show = new Spectacle(stage), at = new THREE.Matrix4();
   show.sound = (what) => broke.push([what, losers.filter((p) => p.hit >= THAW).length]);
   for (const p of g.players) p.hit = 0; for (const p of losers) p.hitAt = 0.3 + losers.indexOf(p) * 0.3; g.phaseT = 0;

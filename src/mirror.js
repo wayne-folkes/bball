@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { packed } from './post.js';
 
-const shared = { tMirror: { value: null }, mirrorMat: { value: new THREE.Matrix4() } };
+export const reflection = { tMirror: { value: null }, mirrorMat: { value: new THREE.Matrix4() } };
 
 // Make a ground material reflective. gloss: overall sheen, puddle: extra shine in patches, rough: blur.
 export function wet(mat, { gloss = 0.3, puddle = 0.5, rough = 1 }) {
   mat.userData.keep = true;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { wetness: { value: new THREE.Vector3(gloss, puddle, rough) } });
+    Object.assign(s.uniforms, reflection, { wetness: { value: new THREE.Vector3(gloss, puddle, rough) } });
     s.vertexShader = 'uniform mat4 mirrorMat; varying vec4 vMir; varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWp = (modelMatrix * vec4(transformed, 1.)).xyz; vMir = mirrorMat * vec4(vWp, 1.);');
     s.fragmentShader = `uniform sampler2D tMirror; uniform vec3 wetness; varying vec4 vMir; varying vec3 vWp;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
@@ -33,7 +33,7 @@ export class Mirror {
   constructor(renderer) {
     this.r = renderer; this.cam = new THREE.PerspectiveCamera(); this.look = new THREE.Vector3();
     this.target = new THREE.WebGLRenderTarget(4, 4, packed(renderer));
-    shared.tMirror.value = this.target.texture;
+    reflection.tMirror.value = this.target.texture;
   }
   lose() { this.target.dispose(); }
   size(w, h) { this.target.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
@@ -43,7 +43,7 @@ export class Mirror {
     c.position.copy(camera.position); c.position.y *= -1;
     c.up.set(0, 1, 0); c.lookAt(this.look.set(look.x, -look.y, look.z));
     c.far = camera.far; c.near = camera.near; c.updateMatrixWorld(); c.projectionMatrix.copy(camera.projectionMatrix);
-    shared.mirrorMat.value.copy(bias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    reflection.mirrorMat.value.copy(bias).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
     // Tilt the near plane onto the floor so nothing underneath it leaks in.
     const p = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0).applyMatrix4(c.matrixWorldInverse), n = new THREE.Vector4(p.normal.x, p.normal.y, p.normal.z, p.constant), m = c.projectionMatrix.elements;
     const q = new THREE.Vector4((Math.sign(n.x) + m[8]) / m[0], (Math.sign(n.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]);

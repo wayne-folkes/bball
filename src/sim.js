@@ -155,7 +155,7 @@ function strike(g) {
     if (g.finale === 'freeze') setState(p, 'run');
     else {
       setState(p, 'down');
-      const dx = p.x - g.ball.x, d = Math.max(0.1, Math.hypot(dx, p.z)), v = g.finale === 'volcano' ? 6 : 2.5;      // blown away from the hoop
+      const dx = p.x - g.ball.x, d = Math.max(0.1, Math.hypot(dx, p.z)), v = { volcano: 6, splash: 7 }[g.finale] ?? 2.5;      // blown or washed away from the hoop
       p.vx = dx / d * v; p.vz = p.z / d * v;
       if (g.finale !== 'lightning') p.vy = 3.4;
     }
