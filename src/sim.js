@@ -403,7 +403,7 @@ const DUNK = { block: 0.15, skill: 0.025, clank: 0.065 };
 // lift: how much longer and higher it goes, which is the price, since anyone who reads it has time to go up too. Near the top of
 // their jump (float: how fast they may still be moving) they get to it `timed` times as often, on the way down only `late`.
 export const SIGNATURE = { kind: 5, hold: 0.14, by: 0.34, oopBy: 0.42, hang: 1.24, lift: 0.28, float: 2.4, timed: 2.1, late: 0.5, clank: 1.35, style: 18, oopStyle: 26, rimT: 0.58 };
-export const signature = (p) => p.kind === SIGNATURE.kind && !p.partyShot;
+export const signature = (p) => p.state === 'dunk' && p.kind === SIGNATURE.kind && !p.partyShot;
 function startDunk(g, p, oop) {
   const hx = hoopX(p.team), d = Math.max(hoopDist(p), 0.01);
   const T = 0.44 + d * 0.066;
@@ -427,7 +427,8 @@ const showsOff = (g, p) => (openness(g, p) > 2.4 ? 0.55 : 0.12) + (p.fire ? 0.25
 function goBig(g, p) {
   const s = (p.t - p.wait) / p.T, S = SIGNATURE, human = humanOf(g, p);
   if (human) p.keep = p.oop ? p.keep || p.press.shoot : p.keep && p.inp.shoot;      // off the dribble it is one long press. For a lob the ball is in the air, so any press will do
-  if (signature(p) || p.partyShot || p.slammed || !p.keep || p.t < S.hold || s < 0 || s > (p.oop ? S.oopBy : S.by)) return;
+  const coming = g.ball.holder === p || (g.ball.mode === 'lob' && g.ball.target === p);      // a lob can be picked off on the way
+  if (!coming || signature(p) || p.partyShot || p.slammed || !p.keep || p.t < S.hold || s < 0 || s > (p.oop ? S.oopBy : S.by)) return;
   p.kind = S.kind; p.sigK = s;
   p.plainT = p.T; p.plainLift = p.lift; p.sigT = 0;
   emit(g, 'signature', { p });
@@ -450,9 +451,9 @@ function updateDunk(g, p) {
     p.y = Math.max(0, top * s + 4 * p.lift * s * (1 - s));
     if (has && s > 0.3 && s < 0.92) for (const q of g.players) {
       if (q.team === p.team || q.y < 0.25 || p.tried.has(q.id) || dist(p, q) > 1.25) continue;
-      if (big && q.vy > SIGNATURE.float && s < 0.86) continue;      // still on their way up to it
+      if (big && !p.oop && q.vy > SIGNATURE.float && s < 0.86) continue;      // still on their way up to it. A lob is in hand too briefly to wait
       p.tried.add(q.id);
-      const read = big ? (Math.abs(q.vy) <= SIGNATURE.float ? SIGNATURE.timed : SIGNATURE.late) : 1;
+      const read = !big || q.vy > SIGNATURE.float ? 1 : q.vy < -SIGNATURE.float ? SIGNATURE.late : SIGNATURE.timed;
       if (g.rand() < clamp(DUNK.block + (q.def.def - p.def.dnk) * DUNK.skill - (p.fire ? 0.1 : 0), 0.03, 0.4) * read) {
         block(g, q, p);
         setState(p, 'down');

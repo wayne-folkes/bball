@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { createGame, step, NO_INPUT, DT, SIZE, HOOP_X, RIM_Y } from '../src/sim.js';
+import { createGame, step, NO_INPUT, DT, SIZE, HOOP_X, RIM_Y, signature } from '../src/sim.js';
 import { CREWS } from '../src/teams.js';
 import { Recorder, standIn } from '../src/replay.js';
 
@@ -29,6 +29,7 @@ function dunk(crew, slot, { kind, party = false, own = false, wide = 1, team = 0
     const dx = hx - p.x, far = Math.hypot(dx, p.z) || 1; p.px = p.x; p.py = p.y; p.pz = p.z;
     step(g, [{ ...NO_INPUT, x: dx / far, z: -p.z / far, turbo: true, shoot: (p.state === 'run' || own) && far < near }]);
     if (p.state === 'dunk' && !party && !own) p.kind = kind;
+    if (p.slammed && own && p.state === 'dunk') assert.ok(signature(p), `${p.def.name} did their own dunk`);
     b.update(p, g, DT, t += DT, 1);
     const held = g.ball.holder === p; if (held) b.ballAt(p, DT, ball);
     if (p.state === 'dunk') { b.root.updateMatrixWorld(true); look(b, p, held ? ball : null, hx); }

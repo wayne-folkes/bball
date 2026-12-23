@@ -12,6 +12,7 @@ const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href
 registerHooks({ resolve: (name, ctx, next) => (name === 'three' ? { url: THREE_URL, format: 'module', shortCircuit: true } : next(name, ctx)) });
 const THREE = await import('three');
 const { Baller, apart } = await import('../src/players.js');
+const { Stage } = await import('../src/stage.js');
 const everyone = CREWS.flatMap((c) => c.players);
 
 // Player 2 of the first crew with the ball, on the way to an empty rim.
@@ -120,4 +121,48 @@ test('whoever got beaten shows it, but never with the ball or on the run', () =>
   assert.equal(b.gesture(p, g, 5, false), null); assert.equal(b.gesture(p, g, 0, true), null); b.act = null;
   Object.assign(g, { phase: 'scored', phaseT: 0.5, scorer: g.players[3], inbounder: g.players[1] }); assert.equal(b.gesture(p, g, 0, false), 'sore'); assert.equal(b.gesture(g.players[1], g, 0, false), null);
   Object.assign(g, { phase: 'over', winner: 1 }); assert.equal(b.gesture(p, g, 0, false), 'sore'); g.winner = 0; assert.equal(b.gesture(p, g, 0, false), null);
+});
+
+test('a dunk that was stopped leaves nothing behind for the next shot', () => {
+  const def = everyone.find((d) => SLAMS[d.swag.slam].left), crew = CREWS.find((c) => c.players.includes(def)), g = createGame(crew, CREWS.find((c) => c !== crew), [], 1), p = g.players[crew.players.indexOf(def)], b = bones(def);
+  g.phase = 'play'; Object.assign(g.ball, { mode: 'held', holder: p });
+  Object.assign(p, { state: 'dunk', kind: SIGNATURE.kind, sigK: 0.2, T: 0.8, wait: 0, t: 0.2, slammed: false }); b.update(p, g, DT, 1, 1); assert.equal(b.hand, 1, 'the dunk itself starts in the left hand');
+  Object.assign(p, { state: 'shoot', t: 0.1 }); b.update(p, g, DT, 1, 1); assert.equal(b.hand, 0);
+});
+
+test('gestures and leans do not carry over a replay cut or into the end screen', () => {
+  const g = createGame(CREWS[0], CREWS[1], [], 1), dirty = () => g.players.map(() => ({ act: { way: 'sore', t: 0.5 }, shy: { x: 0.4, z: 0 }, update() {} }));
+  const cut = { ballers: dirty(), time: 0 }; Stage.prototype.animate.call(cut, g, DT); assert.ok(cut.ballers.every((b) => b.act && b.shy), 'ordinary frames keep them');
+  Stage.prototype.animate.call(cut, g, DT, true); assert.ok(cut.ballers.every((b) => !b.act && !b.shy));
+  const end = { ballers: dirty(), ball: {}, setLamps() {}, cut() {} }; g.winner = 0; g.mvp = 0; Stage.prototype.podium.call(end, g); assert.ok(end.ballers.every((b) => !b.act && !b.shy));
+});
+
+test('a replay knows who is inbounding, so they do not sulk in it when they did not live', () => {
+  const g = createGame(CREWS[0], CREWS[1], [], 1), tape = new Recorder(), v = standIn(g); g.inbounder = g.players[4]; tape.push(g); tape.push(g); tape.fill(v, 1);
+  assert.equal(v.inbounder, v.players[4]); g.inbounder = null; tape.push(g); tape.push(g); tape.fill(v, 3); assert.equal(v.inbounder, null);
+});
+
+test('no ball on the way, no signature: a lob that was picked off just ends', () => {
+  const g = createGame(CREWS[0], CREWS[1], [0], 5), p = g.players[0], q = g.players[2]; g.phase = 'play'; g.offense = 0; g.humans[0].pid = 0; g.rand = () => 0.9;
+  g.players.forEach((o, i) => Object.assign(o, { x: -10, z: i - 2.5 })); Object.assign(p, { x: HOOP_X - 7, z: 0 }); Object.assign(q, { x: HOOP_X - 2.4, z: 1 }); Object.assign(g.ball, { mode: 'held', holder: p });
+  const seen = [];
+  for (let i = 0; i < 60; i++) { step(g, [{ ...NO_INPUT, pass: i === 0, turbo: i === 0, shoot: i >= 14 }]); if (i === 5) { assert.equal(q.state, 'dunk'); Object.assign(g.ball, { mode: 'held', holder: g.players[4] }); } seen.push(...g.events.splice(0).map((e) => e.type)); }
+  assert.ok(!seen.includes('signature'));
+});
+
+test('a defender going up early has a fair go at a lob signature', () => {
+  for (const [vy, want] of [[4, 1], [0, 1], [-5, 0]]) {
+    const g = createGame(CREWS[0], CREWS[1], [], 1), p = g.players[2], q = g.players[5]; g.phase = 'play'; g.offense = 0; Object.assign(g.ball, { mode: 'held', holder: p });
+    g.players.forEach((o, i) => Object.assign(o, { x: -10, z: i - 2.5 })); Object.assign(p, { state: 'dunk', oop: true, kind: SIGNATURE.kind, sigK: 0.2, sigT: 1, plainT: 0.6, plainLift: 0.8, lift: 1, T: 0.6, wait: 0.2, t: 0.2 + 0.6 * 0.76, slammed: false, partyShot: false, tried: new Set(), from: { x: HOOP_X - 2, z: 0 }, to: { x: HOOP_X - 0.5, z: 0 } });
+    const chance = 0.15 + (q.def.def - p.def.dnk) * 0.025; g.rand = () => chance * 0.75; Object.assign(p, { x: HOOP_X - 0.9, z: 0 }); Object.assign(q, { x: HOOP_X - 0.6, z: 0.5, y: 1, vy, state: 'jump', t: 0 }); step(g);
+    assert.equal(+g.events.some((e) => e.type === 'block'), want, `moving at ${vy}`);
+  }
+});
+
+test('a flip or spin already under way eases into the signature instead of snapping back', () => {
+  for (const kind of [3, 4]) for (const out of [1.6, 3.4]) {
+    const { g, p } = drive(out), b = bones(p.def); let last = null, worst = 0, swapped = false;
+    fly(g, p, 1, (i) => { if (p.state === 'dunk' && !signature(p)) p.kind = kind; b.update(p, g, DT, i * DT, 1); if (signature(p)) swapped = true; const r = b.b.body.quaternion.clone(); if (last && p.state === 'dunk') worst = Math.max(worst, last.angleTo(r)); last = r; });
+    assert.ok(swapped); assert.ok(worst < 0.26, `kind ${kind} from ${out} m: ${(worst * 57.3).toFixed(0)} degrees in a frame`);
+  }
 });

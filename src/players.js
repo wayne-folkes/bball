@@ -6,7 +6,7 @@ import { IDLES, PARTIES, SORES, TRIPS, FALLS, arms } from './poses.js';
 import { SLAMS, slamPose } from './dunks.js';
 import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
-import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL, signature } from './sim.js';
+import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL, SIGNATURE, signature } from './sim.js';
 import { BONES as MOVERS, CLIPS, sample, flipSides, bounce, gait } from './moves.js';
 
 // Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
@@ -122,6 +122,7 @@ export class Baller {
     for (const j of JOINTS) T[j] = 0;
     Object.assign(T, { by: -0.045, lx: W.lean, lhx: -0.24, rhx: -0.24, lkx: 0.34, rkx: 0.34, lhz: 0.1, rhz: -0.1, lsx: -0.1, rsx: -0.1, lsz: 0.2, rsz: -0.2, lex: -0.35, rex: -0.35, lc: 0.4, rc: 0.4 });
     if (g.lineup || (g.phase === 'tip' && !(Math.abs(p.x) < 2))) Object.assign(T, IDLES[W.idle](t));
+    if (p.state !== 'dunk' || (p.kind < 3)) this.wound = null;
     switch (p.state) {
       case 'run':
         if (this.inb) Object.assign(T, { ...arms([-1.05, 0.32, 0.55, -1.25]), lwy: -0.5, rwy: 0.5, lc: 0.25, rc: 0.25 });      // two hands on it, looking for a cutter
@@ -176,9 +177,11 @@ export class Baller {
         const turn = clamp((k - 0.16) / 0.84, 0, 1) * Math.PI * 2;      // not straight away: held on, it becomes a signature instead
         if (p.kind === 3) T.spin = turn;
         if (p.kind === 4) T.flip = -turn;
+        if (p.kind >= 3 && p.kind !== SIGNATURE.kind) this.wound = { spin: T.spin, flip: T.flip };      // how far round they had got, to come out of it smoothly
         const own = signature(p);
         if (own) {
           const m = clamp((k - p.sigK) / (0.72 - p.sigK), 0, 1), move = slamPose(this.def, m); Object.assign(T, move);
+          if (this.wound) { const w = 1 - THREE.MathUtils.smoothstep(m, 0, 0.55); T.spin += this.wound.spin * w; T.flip += this.wound.flip * w; }
           if (p.oop && g.ball.holder !== p) Object.assign(T, { rsx: -2.7, rsz: -0.15, rtw: 0, rex: -0.25 });      // hand up for the lob, whatever the rest is doing
         } else if (!p.slammed) {              // gather, stretch, then whip the arm through
           const load = Math.sin(clamp(k / 0.55, 0, 1) * Math.PI / 2), hang = Math.sin(k * Math.PI);
@@ -208,7 +211,7 @@ export class Baller {
   handle(p, g, dt) {
     const has = g.ball.holder === p, sp = Math.hypot(p.vx, p.vz), live = has && g.phase === 'play' && !g.lineup && !g.podium;
     this.plan = null; this.sizing = false;
-    if (!has) { this.hand = 0; this.side = 0; this.ballMode = ''; } else if (p.state !== 'run' && p.state !== 'trick') this.hand = +(signature(p) && !p.slammed && (((p.t - p.wait) / p.T - p.sigK) / (0.72 - p.sigK)) < (SLAMS[this.def.swag.slam].left || 0));
+    if (!has) { this.hand = 0; this.side = 0; this.ballMode = ''; } else if (p.state !== 'run' && p.state !== 'trick') this.hand = +(p.state === 'dunk' && signature(p) && !p.slammed && (((p.t - p.wait) / p.T - p.sigK) / (0.72 - p.sigK)) < (SLAMS[this.def.swag.slam].left || 0));
     if (has && p.state === 'trick' && this.trick !== p.trickN) this.from = this.froms[p.trickN] ??= this.hand;      // remembered, so a replay starts from the same hand
     // Standing with a live dribble: size the defender up.
     this.sizeT = live && p.state === 'run' && sp < 0.6 ? this.sizeT + dt : 0;

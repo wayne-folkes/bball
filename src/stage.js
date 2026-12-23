@@ -5,6 +5,7 @@ import { COURTS } from './courts.js';
 import { Baller, apart } from './players.js';
 import { rimLight, keepParts, makeParts } from './body.js';
 import { MOODS } from './face.js';
+import { SLAMS } from './dunks.js';
 import { Post } from './post.js';
 import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
@@ -188,7 +189,7 @@ export class Stage {
     b.parts = makeParts(b.def, b.crew);
     const [body, shell] = b.root.children.filter((o) => o.isSkinnedMesh);
     body.geometry = b.parts.g; body.material = b.parts.mats; shell.geometry = b.parts.shell;
-    if (!this.game.lineup) MOODS.forEach((k) => b.parts.face(k));
+    if (!this.game.lineup) this.paintFaces(b);
     const mood = b.mood; b.mood = null; b.setMood(mood);
   }
 
@@ -223,12 +224,16 @@ export class Stage {
 
   baller(i) {
     const g = this.game, p = g.players[i];
-    if (!this.ballers[i]) { const b = this.ballers[i] = new Baller(p.def, g.crews[p.team]); if (!g.lineup) MOODS.forEach((k) => b.parts.face(k)); this.scene.add(b.root); }
+    if (!this.ballers[i]) { const b = this.ballers[i] = new Baller(p.def, g.crews[p.team]); if (!g.lineup) this.paintFaces(b); this.scene.add(b.root); }
     return this.ballers[i];
   }
 
   // End screen: winners up front with the best player in the middle, losers sulking behind.
+  // Every face a player pulls in a game, painted up front so none is drawn mid-play.
+  paintFaces(b) { MOODS.forEach((k) => b.parts.face(k)); const own = SLAMS[b.def.swag.slam].face; if (own) b.parts.face(own); }
+
   podium(g) {
+    for (const b of this.ballers) if (b) b.shy = b.act = null;
     g.podium = true; this.ball.visible = false; this.setLamps(true);
     let mate = 0, rest = 0;
     for (const p of g.players) {
@@ -491,7 +496,7 @@ export class Stage {
   // Pose everyone from a game state without drawing, so a replay starts with the rigs already in step.
   // `fresh` says the rigs are jumping to another moment, so velocity-driven springs (lean, landing dip) shouldn't kick.
   animate(g, dt, fresh = false) {
-    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), sunk: undefined, landed: undefined, rimW: undefined, ballMode: '', trick: null }); b.update(p, g, dt, this.time, 1); });
+    g.players.forEach((p, i) => { const b = this.ballers[i]; if (fresh) b.cloth?.reset(); if (fresh) Object.assign(b, { pvx: p.vx, pvz: p.vz, wasUp: Math.max(0, p.y), sunk: undefined, landed: undefined, rimW: undefined, ballMode: '', trick: null, act: null, shy: null, wound: null }); b.update(p, g, dt, this.time, 1); });
   }
 
   // Skip the glide when jumping between the menu and a game.
