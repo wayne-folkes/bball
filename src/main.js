@@ -8,7 +8,8 @@ import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
 import { FINALES, THAW, forTheWin } from './finale.js';
 import { createGame, step, TARGET, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
 import { Meter } from './meter.js';
-import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
+import { watchKeys, clearTaps, readHumans, padNav, padCount, onGlass } from './input.js';
+import { touch, watchTouch, showTouch, nameButtons, letGo } from './touch.js';
 import { guide, strip, tipButtons } from './guide.js';
 import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, shatter, splash, lens, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 import { tourMenu } from './tour-menu.js';
@@ -48,15 +49,26 @@ function drawMenu() {
     <p>${player.tag}</p>
     <p class="own">Signature <b>${slamOf(player)}</b></p>
     <div id="ratings">${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${player[k] * 10}%"></i><b>${player[k]}</b></div>`).join('')}</div>`;
-  $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
+  $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}"${i && alone() ? ' disabled title="Connect a gamepad for two players"' : ''}>${n}</button>`).join('');
   $('#stops').style.setProperty('--n', COURTS.length);
   $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><i></i><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div></button>`).join('');
   $('#where').textContent = court.name;
   drawControls();
   markRow();
 }
+// A phone on its own has room for one player.
+const alone = () => touch.on && !padCount();
+const seats = () => (tourMatch ? 1 : MODES[pick.mode][1].length);
+// The devices in play have changed.
+function regrip() {
+  document.body.classList.toggle('touch', touch.on);
+  if (screen === 'menu' && alone()) pick.mode = 0;
+  document.querySelectorAll('[data-mode]').forEach((b, i) => { b.disabled = i > 0 && alone(); b.setAttribute('aria-pressed', i === pick.mode); });
+  drawControls();
+}
+const syncTouch = () => showTouch(screen === 'play' && !paused && onGlass(seats()));
 let padsSeen = -1;
-function drawControls() { padsSeen = padCount(); const teams = tourMatch ? [0] : MODES[pick.mode][1], n = teams.length; $('#tip-keys').innerHTML = tipButtons(teams); $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1); }); }
+function drawControls() { syncTouch(); padsSeen = padCount(); const teams = tourMatch ? [0] : MODES[pick.mode][1], n = teams.length; $('#tip-keys').innerHTML = tipButtons(teams); $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1, onGlass(n)); }); }
 function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
 
 function change(row, d, to) {
@@ -95,6 +107,7 @@ function show(name) {
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
   $('#mute').hidden = $('#howto').hidden = name === 'play'; $('#how').hidden = true;
+  syncTouch();
   setMusicLevel(name === 'play' ? 0.24 : 0.34);
 }
 
@@ -121,9 +134,9 @@ function startMatch(match = null) {
   bubble = null; intro = -1; callT = -9;
 }
 function toMenu() { tourMatch = null; show('menu'); attract(); drawMenu(); }
-function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; awake(); if (cine) cine.armed = false; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
+function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; awake(); if (cine) cine.armed = false; $('#pause').hidden = !v; syncTouch(); if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
-const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: () => startMatch(tourMatch), tourResult, menu: toMenu };
+const act = { how: () => showHow(true), back: () => showHow(false), pause: () => setPause(true), resume: () => setPause(false), rematch: () => startMatch(tourMatch), tourResult, menu: toMenu };
 
 function nav(k) {
   if (dark) return;
@@ -303,6 +316,8 @@ function chatter(dt) {
 }
 
 function drawHud() {
+  const me = game.humans[0] && game.players[game.humans[0].pid];
+  if (me) nameButtons(game.ball.holder === me || game.ball.target === me, game.style[me.team] >= 100 && !(game.party[me.team] > 0));
   document.querySelectorAll('.pt').forEach((el, t) => { if (el.textContent !== String(game.score[t])) el.textContent = game.score[t]; });
   const b = game.ball;
   const shooter = b.mode === 'lob' ? b.target : b.mode === 'shot' ? b.shooter : b.holder;
@@ -414,7 +429,7 @@ function startReplay(hold = false) {
   const crew = game.crews[q.team], who = game.players[q.pid].def.name, el = $('#cine');
   el.style.setProperty('--c', crew.main); el.style.setProperty('--t', crew.text);
   el.querySelector('.what').innerHTML = `${crewBullet(crew)}<b>${who}</b><span>${PLAYS[q.kind]}${q.kind === 'deep' ? ` \u00b7 ${q.s.far.toFixed(1)} m` : ''}</span>`;
-  el.querySelector('.skip').textContent = 'Shoot or pass to skip';
+  el.querySelector('.skip').textContent = onGlass(seats()) ? 'Tap to skip' : 'Shoot or pass to skip';
   document.body.classList.add('replay'); flash();
   clearTaps(); setMusicLevel(0.12); sfx('swipe');
 }
@@ -465,7 +480,7 @@ function frame(now) {
   const real = (now - last) / 1000 || 0, dt = Math.min(0.05, real); last = now;
   if (!away) stage.tune(real);
   padNav(nav);
-  if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } drawControls(); }
+  if (padCount() !== padsSeen) { if (padsSeen >= 0 && padCount() > padsSeen) { sfx('ok'); sub('Gamepad connected'); } regrip(); }
   const pace = screen === 'play' ? PACE : 1;
   if (!paused && cine) runReplay(dt);
   else if (!paused && screen !== 'menu') {
@@ -528,9 +543,10 @@ async function boot() {
   try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
   stage.spectacle.sound = (what) => { if (screen === 'play') ({ rocket, burst: burstBang, shatter, lens })[what](); };
   watchCard($('#view'));
-  watchKeys(onKey);
+  watchKeys(onKey); watchTouch($('#touch'), regrip, () => !!cine); regrip();
   for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, awake, { passive: true });
   addEventListener('blur', () => setPause(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); setPause(true); } });      // phones switch apps without a blur
   const venue = COURTS.findIndex(c => c.id === new URLSearchParams(location.search).get('court'));
   if (venue >= 0) {
     pick.court = venue;

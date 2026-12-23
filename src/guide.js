@@ -1,9 +1,11 @@
 // The controls, drawn: a gamepad with its buttons labelled, a key table, and the strip shown before tip-off.
 import { PARTY_TIME } from './sim.js';
-import { MOVES, COMBOS, padFaces, padCount } from './input.js';
+import { MOVES, COMBOS, padFaces, padCount, onGlass } from './input.js';
 
 const TONE = { A: '#3ddc6a', B: '#ff4b45', X: '#3fa2ff', Y: '#ffd91f' }, by = Object.fromEntries(MOVES.map((m) => [m.id, m]));
-const chip = (id, col, pad) => { const m = by[id]; if (!pad) return `<kbd>${m.keys[col]}</kbd>`; const f = padFaces(); return TONE[m.pad] ? `<i class="pb" style="--b:${TONE[m.pad]}">${f[m.pad] || m.pad}</i>` : `<i class="pb wide">${f[m.pad] || (m.pad === 'L' ? 'Stick' : m.pad)}</i>`; };
+const GLASS = { move: 'Left thumb', shoot: 'Shoot', pass: 'Pass', trick: 'Trick', special: 'Party', turbo: 'Past the ring', jump: 'Jump' };
+// pad: 'touch' for the buttons on the screen, true for a gamepad, false for keys.
+const chip = (id, col, pad) => { const m = by[id]; if (pad === 'touch') return `<i class="pb wide"${TONE[m.pad] ? ` style="--b:${TONE[m.pad]};color:#0d0d14"` : ''}>${GLASS[id]}</i>`; if (!pad) return `<kbd>${m.keys[col]}</kbd>`; const f = padFaces(); return TONE[m.pad] ? `<i class="pb" style="--b:${TONE[m.pad]}">${f[m.pad] || m.pad}</i>` : `<i class="pb wide">${f[m.pad] || (m.pad === 'L' ? 'Stick' : m.pad)}</i>`; };
 
 function padArt() {
   const f = padFaces(), n = (k) => f[k] || k;
@@ -24,9 +26,11 @@ function padArt() {
 }
 
 const table = (duo) => `<table class="ctl"><tr><th>${duo ? 'P1' : 'Key'}</th>${duo ? '<th>P2</th>' : ''}<th>With the ball</th><th>On defense</th></tr>${MOVES.map((m) => `<tr><td>${chip(m.id, duo ? 1 : 0)}</td>${duo ? `<td>${chip(m.id, 2)}</td>` : ''}<td>${m.on}</td><td>${m.off}</td></tr>`).join('')}</table>`;
+const glassTable = () => `<table class="ctl"><tr><th>Touch</th><th>With the ball</th><th>On defense</th></tr>${MOVES.map((m) => `<tr><td>${chip(m.id, 0, 'touch')}</td><td>${m.on}</td><td>${m.off}</td></tr>`).join('')}</table>`;
 const combos = (col, pad) => COMBOS.map(([a, b, what]) => `<span>${chip(a, col, pad)}<em>+</em>${chip(b, col, pad)}${what}</span>`).join('');
 
-export const guide = (duo) => `<div class="cols"><div><h3>Gamepad</h3>${padArt()}<div class="combo">${combos(0, true)}</div></div><div><h3>Keyboard</h3>${table(duo)}<div class="combo">${combos(duo ? 1 : 0, false)}</div></div></div>
+const glassCols = () => `<div class="cols"><div><h3>Touch</h3>${glassTable()}</div><div><h3>Together</h3><div class="combo">${combos(0, 'touch')}</div><p>The stick appears wherever your left thumb lands. Push it past the ring for Turbo.</p><p>Party lights up when your meter is full. Two players need a gamepad.</p></div></div>`;
+export const guide = (duo, glass = false) => `${glass ? glassCols() : `<div class="cols"><div><h3>Gamepad</h3>${padArt()}<div class="combo">${combos(0, true)}</div></div><div><h3>Keyboard</h3>${table(duo)}<div class="combo">${combos(duo ? 1 : 0, false)}</div></div></div>`}
   <p><b>Tip-off</b> · Tap Shoot when JUMP! appears. Each team gets one try. Either teammate can tap in co-op.</p>
   <p><b>Shoot</b> · Hold to jump, and a slim meter fills beside you. Let go while its white marker is in the colored zone. Below the zone is early, above it is late. Better shooters get a longer zone, and a defender in your face makes it shorter. Hit it and the shot is far more likely to drop. From behind the backboard there is no zone, because nothing goes in from there.</p>
   <p><b>Pass</b> · Tap for a quick pass. Hold, and the same meter shows up beside your target: let go in the zone for a faster pass that is much harder to steal. Hold too long and the defense reads it.</p>
@@ -39,15 +43,17 @@ export const guide = (duo) => `<div class="cols"><div><h3>Gamepad</h3>${padArt()
 function buttons(humans, draw) {
   const n = padCount();
   return Array.from({ length: humans }, (_, i) => {
-    const pad = humans === 1 ? n > 0 : n > 1 || (n === 1 && i === 1), col = humans === 1 ? 0 : i + 1;
+    const pad = i === 0 && onGlass(humans) ? 'touch' : humans === 1 ? n > 0 : n > 1 || (n === 1 && i === 1), col = humans === 1 ? 0 : i + 1;
     return draw(i, (id) => chip(id, col, pad));
   });
 }
 
 export function tipButtons(teams) {
-  return buttons(teams.length, (i, key) => `${teams.length > 1 ? 'P' + (i + 1) + ' ' : ''}${key('shoot')}`).join(teams[0] === teams[1] ? ' or ' : ' · ');
+  // On the screen that button says Jump until somebody has the ball.
+  const jump = (i, key) => (i === 0 && onGlass(teams.length) ? key('shoot').replace(GLASS.shoot, GLASS.jump) : key('shoot'));
+  return buttons(teams.length, (i, key) => `${teams.length > 1 ? 'P' + (i + 1) + ' ' : ''}${jump(i, key)}`).join(teams[0] === teams[1] ? ' or ' : ' · ');
 }
 
 export function strip(humans) {
-  return buttons(humans, (i, key) => `<div>${humans > 1 ? `<b>P${i + 1}</b>` : ''}${['move', 'shoot', 'pass', 'trick', 'turbo'].map((id) => `<span>${key(id)}${{ shoot: 'Shoot / block', pass: 'Pass / switch', trick: 'Trick / steal' }[id] || by[id].on}</span>`).join('')}</div>`).join('');
+  return buttons(humans, (i, key) => `<div>${humans > 1 ? `<b>P${i + 1}</b>` : ''}${(i === 0 && onGlass(humans) ? ['move', 'turbo'] : ['move', 'shoot', 'pass', 'trick', 'turbo']).map((id) => `<span>${key(id)}${{ shoot: 'Shoot / block', pass: 'Pass / switch', trick: 'Trick / steal' }[id] || by[id].on}</span>`).join('')}</div>`).join('') + (onGlass(humans) ? '<p class="turn">Turn sideways to see more court</p>' : '');
 }

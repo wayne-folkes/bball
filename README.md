@@ -23,6 +23,8 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 | Turbo | Shift | Left Shift | Right Shift | Triggers |
 | Block Party | I | T | M | Y |
 
+On a phone or tablet, controls appear on the screen. The stick shows up wherever your left thumb lands, and pushing it past the ring is Turbo. Shoot, Pass and Trick sit under your right thumb and change to Jump, Switch and Steal on defense. Party appears when your meter is full. Hold the phone sideways to see more of the court. Two players need a gamepad: player 1 takes the screen and player 2 the pad.
+
 - Baskets count for one, or two beyond the arc. The arc lights up when one drops from out there. You can block shots even on the way down.
 - Hold shoot to jump. A ring closes in around the ball; let go when it meets the colored band, at the top of the jump. If the ring stops outside the band you were early, inside it you were late. Better shooters get a wider band.
 - Turbo at the rim dunks. Turbo and pass throws the lob. Turbo and steal is a shove.
@@ -57,7 +59,7 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `src/stage.js`, `post.js`, `mirror.js` | Camera, lighting, ink outlines, glow and wet floors |
 | `src/arc.js` | The glow round the arc when a shot from beyond it drops |
 | `src/finale.js`, `spectacle.js`, `water.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice, fireworks and water |
-| `src/main.js`, `input.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
+| `src/main.js`, `input.js`, `touch.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
 | `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
 
 If a computer can't keep up, the game lowers its own resolution until it can.

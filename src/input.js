@@ -1,5 +1,6 @@
-// Keyboard and gamepad to the input struct the sim expects.
+// Keyboard, gamepad and touch to the input struct the sim expects.
 import { NO_INPUT } from './sim.js';
+import { touch, readTouch, clearTouchTaps } from './touch.js';
 
 const SOLO = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   shoot: ['KeyJ', 'Space'], pass: ['KeyK'], trick: ['KeyL'], special: ['KeyI'], turbo: ['ShiftLeft', 'ShiftRight'] };
@@ -28,12 +29,14 @@ export function watchKeys(onKey) {
   addEventListener('keyup', (e) => held.delete(e.code));
   addEventListener('blur', () => held.clear());
 }
-export const clearTaps = () => tapped.clear();
+export const clearTaps = () => { tapped.clear(); clearTouchTaps(); };
 
 function pads() {
   try { return [...navigator.getGamepads()].filter((p) => p && p.connected); } catch { return []; }   // some embeds forbid gamepads
 }
 export const padCount = () => pads().length;
+// Is player 1 on the touch controls? Gamepads go to player 2 first, so only when there are fewer of them than people.
+export const onGlass = (humans) => touch.on && padCount() < humans;
 // PlayStation pads carry shapes, everything else gets letters.
 export const padFaces = () => (/054c|dualsense|dualshock|playstation/i.test(pads()[0]?.id || '') ? { X: '□', A: '✕', B: '○', Y: '△', RT: 'R2', LT: 'L2', LB: 'L1', RB: 'R1' } : {});
 
@@ -56,7 +59,8 @@ export function readHumans(count) {
   const list = pads();
   return Array.from({ length: count }, (_, i) => {
     const pad = count === 1 ? list[0] : list.length === 1 ? (i === 1 ? list[0] : null) : list[i];
-    return merge(readKeys(count === 1 ? SOLO : DUO[i]), pad ? readPad(pad) : NO_INPUT);
+    const own = merge(readKeys(count === 1 ? SOLO : DUO[i]), pad ? readPad(pad) : NO_INPUT);
+    return i === 0 && touch.on ? merge(own, readTouch()) : own;
   });
 }
 
