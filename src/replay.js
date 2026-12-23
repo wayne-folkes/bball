@@ -8,11 +8,11 @@ const STATES = ['run', 'jump', 'shoot', 'dunk', 'steal', 'trick', 'stumble', 'do
 const PHASES = ['tip', 'play', 'scored', 'inbound', 'over'];
 const MODES = ['dead', 'held', 'shot', 'pass', 'lob', 'loose'];
 // Everything the renderer and the Baller rig read off a player, as plain numbers.
-const NUM = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 't', 'wait', 'T', 'kind', 'hangT', 'trickN', 'turbo', 'sigK'];
+const NUM = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 't', 'wait', 'T', 'kind', 'hangT', 'trickN', 'turbo', 'sigK', 'hit'];
 const FLAGS = ['oop', 'slammed', 'fire', 'sprint', 'shove', 'partyShot'];
 const PS = NUM.length + 2;                  // + state code + flag bits
 const GS = 14;                              // phase, phaseT, scorer, offense, winner, ball x y z, mode, holder, shooter, time, partyShot, inbounder
-const KEEP = new Set(['release', 'lob', 'dunkStart', 'signature', 'dunk', 'oop', 'swish', 'rim', 'block', 'score', 'land', 'bounce', 'catch', 'steal', 'shove', 'ankles']);
+const KEEP = new Set(['release', 'lob', 'dunkStart', 'signature', 'dunk', 'oop', 'swish', 'rim', 'block', 'score', 'land', 'bounce', 'catch', 'steal', 'shove', 'ankles', 'finale', 'struck']);
 
 export const LONG = ARC + 1.6;              // a 2 from this far out is worth seeing again whenever it drops
 const GAP = { winner: 0, party: 0, oop: 6, big: 7, dunk: 14, deep: 10 };     // game seconds since the last replay
@@ -79,7 +79,7 @@ export function standIn(g) {
     players: g.players.map((p) => ({ id: p.id, team: p.team, idx: p.idx, def: p.def, inp: p.inp, px: p.x, py: p.y, pz: p.z, stats: p.stats })),
     ball: { x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, mode: 'dead', holder: null, shooter: null },
     crews: g.crews, humans: [], party: [0, 0], score: g.score, style: g.style, events: [], log: [], mvp: g.mvp,
-    phase: 'play', phaseT: 0, scorer: null, offense: 0, winner: -1, time: 0, lineup: false, podium: false, replay: true,
+    phase: 'play', phaseT: 0, scorer: null, offense: 0, winner: -1, finale: g.finale, forWin: -1, time: 0, lineup: false, podium: false, replay: true,
   };
 }
 
@@ -103,8 +103,8 @@ export function describe(g, e, rec) {
 }
 
 // How to show it: which frames, where to slow down, who the camera follows. key is the frame the bucket counted on.
-// Returns null when the tape doesn't hold enough of the play.
-export function plan(rec, key, pid, how) {
+// tail: seconds to keep rolling after it. Returns null when the tape doesn't hold enough of the play.
+export function plan(rec, key, pid, how, tail = how === 'shot' ? 0.95 : 0.85) {
   const S = 1 / DT, mine = (type, by = 'pid') => (x) => x.type === type && x[by] === pid;
   let start, slow, focusFrom = -1;
   if (how === 'shot') {
@@ -122,7 +122,7 @@ export function plan(rec, key, pid, how) {
     slow = [[key - 0.5 * S, key + 0.45 * S]];
   }
   start = Math.max(rec.oldest + 1, Math.round(start));
-  const end = Math.min(rec.n - 1, Math.round(key + (how === 'shot' ? 0.95 : 0.85) * S));
+  const end = Math.min(rec.n - 1, Math.round(key + tail * S));
   if (!(key > start && end - start >= S)) return null;
   return { start, end, key, pid, how, slow, focusFrom, hx: rec.g[(key % N) * GS + 5] };
 }

@@ -1,6 +1,7 @@
 // Game rules and physics. No rendering, no DOM: runs headless in Node for tests.
 // World: x runs hoop to hoop, z is depth (+z toward the camera), y is up. Units are metres.
 import { think } from './ai.js';
+import { hitTimes } from './finale.js';
 
 export const DT = 1 / 60;
 export const HL = 13, HW = 7;             // half length / half width of the painted court
@@ -76,7 +77,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
       id: players.length, team, idx: i, def,
       x: spot[0] * side, y: 0, z: spot[1] * side, px: 0, py: 0, pz: 0,
       vx: 0, vy: 0, vz: 0, face: side * Math.PI / 2,
-      state: 'run', t: 0, passT: null, cool: 0, setT: 0, flatT: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
+      state: 'run', t: 0, hit: 0, hitAt: Infinity, passT: null, cool: 0, setT: 0, flatT: 0, turbo: 1, fire: false, fireMakes: 0, streak: 0,
       inp: NO_INPUT, press: {}, ai: { think: 0, spotT: 0, seenX: 0, seenZ: 0 },
       stats: { pts: 0, dunks: 0, blocks: 0, steals: 0, fga: 0, fgm: 0, deep: 0, deepA: 0, reb: 0, ast: 0, tov: 0, long: 0 },
     });
@@ -88,7 +89,7 @@ export function createGame(crewA, crewB, humanTeams = [], seed = (Math.random() 
     })),
     ball: { x: 0, y: 1.4, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, mode: 'dead', partyShot: false, holder: null, t: 0, speed: 15, risk: 1, tried: new Set() },
     score: [0, 0], style: [0, 0], party: [0, 0], tricks: 0,
-    tipPress: [null, null], phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
+    tipPress: [null, null], phase: 'tip', phaseT: 0, protect: 0, offense: 0, possT: 0, winner: -1, finale: 'volcano', events: [], time: 0, log: [], run: { team: -1, pts: 0, told: false }, assist: null, lead: -1,
   };
 }
 
@@ -142,6 +143,24 @@ export function step(g, inputs = []) {
   separate(g);
   for (const p of g.players) if (p.state === 'shoot' && p.fair && noAngle(p)) stayFair(p);
   updateBall(g);
+  if (g.phase === 'over') strike(g);
+}
+
+// The winning bucket's finale reaches the losers one by one. p.hit is how long ago it got to them, 0 for not yet.
+function strike(g) {
+  for (const p of g.players) {
+    if (p.hit > 0) p.hit += DT;
+    if (p.hit || !(g.phaseT >= p.hitAt)) continue;
+    p.hit = DT; p.vx = p.vz = 0;
+    if (g.finale === 'freeze') setState(p, 'run');
+    else {
+      setState(p, 'down');
+      const dx = p.x - g.ball.x, d = Math.max(0.1, Math.hypot(dx, p.z)), v = g.finale === 'volcano' ? 6 : 2.5;      // blown away from the hoop
+      p.vx = dx / d * v; p.vz = p.z / d * v;
+      if (g.finale !== 'lightning') p.vy = 3.4;
+    }
+    emit(g, 'struck', { p, kind: g.finale });
+  }
 }
 
 // The first fresh tap on JUMP wins. Each crew gets one attempt, including in co-op.
@@ -274,7 +293,7 @@ function updatePlayer(g, p) {
       }
       break;
     case 'stumble': if (p.t > 0.95) setState(p, 'run'); break;
-    case 'down': if (p.t > 1.25) setState(p, 'run'); break;
+    case 'down': if (p.hit > 0) p.t = Math.min(p.t, 0.7); else if (p.t > 1.25) setState(p, 'run'); break;      // the finale keeps them on the floor
   }
   if (p.state !== 'dunk') move(g, p);
 }
@@ -836,5 +855,11 @@ function score(g, p, pts) {
   g.inSpot = { x: Math.sign(hoopX(team)) * (HL + 0.5), z: g.inbounder.z < 0 ? -1.8 : 1.8 };
   g.phase = 'scored'; g.phaseT = 0;
   emit(g, 'score', { p, team, pts, swing, stolen });
-  if (won) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); }
+  if (won) { g.phase = 'over'; g.winner = team; emit(g, 'over', { team }); startFinale(g, p); }
+}
+
+function startFinale(g, p) {
+  const losers = g.players.filter((q) => q.team !== p.team), times = hitTimes(g.finale, losers.map((q) => dist(q, g.ball)));
+  losers.forEach((q, i) => { q.hitAt = times[i]; });
+  emit(g, 'finale', { p, team: p.team, kind: g.finale });
 }

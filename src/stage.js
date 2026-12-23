@@ -10,11 +10,12 @@ import { Post } from './post.js';
 import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
 import { cheer } from './crowd.js';
-import { HOOP_X, INTRO, TIP_TIME, RIM_Y, SIZE, clamp } from './sim.js';
+import { Spectacle } from './spectacle.js';
+import { HOOP_X, hoopX, INTRO, TIP_TIME, RIM_Y, SIZE, clamp } from './sim.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 const MARK = ['#ffe23d', '#3df0ff'];
-const MAX_P = 700;
+const MAX_P = 2200;
 // Where the camera sits during play: metres up and back from the middle of the floor, and how much of the ball's run up and
 // down the court it follows. High and far enough to keep all six players in the picture most of the time.
 const VIEW = { up: 8.6, back: 17, follow: 0.57 };
@@ -76,7 +77,7 @@ export class Stage {
     this.hype = 0; this.shake = 0; this.time = 0;
     this.ballers = [];
     this.makeBackdrop();
-    this.makeBall(); this.makeMarkers(); this.makeParticles(); this.contacts = new Contacts(this.scene);
+    this.makeBall(); this.makeMarkers(); this.makeParticles(); this.contacts = new Contacts(this.scene); this.spectacle = new Spectacle(this);
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -163,7 +164,7 @@ export class Stage {
   // The browser took the graphics card away, and everything on it. Let go of it all now, while there is nothing to delete:
   // the pictures can't be sent again, their canvases were emptied, so restore() paints them afresh.
   lose() {
-    this.lost = true;
+    this.lost = true; this.spectacle.warmed = false;
     if (this.next) { dispose(this.next.c.kit.group).forEach((m) => m.dispose()); this.next = null; }
     if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group).forEach((m) => m.dispose()); this.court = null; }
     this.spent?.forEach((m) => m.dispose()); this.spent = null;
@@ -182,7 +183,7 @@ export class Stage {
     if (i != null) this.setCourt(i);
     this.ball.material.map = ballPicture(); this.halo.material.map = glowPicture(); this.backdrop.material.map = scrimPicture();
     for (const b of this.ballers) if (b) this.reskin(b);
-    this.resize(); this.pace = 0.016; this.wait = 3;
+    this.resize(); this.pace = 0.016; this.wait = 3; if (!this.game?.lineup) this.spectacle.warm();
   }
 
   reskin(b) {
@@ -220,6 +221,7 @@ export class Stage {
     this.game = g; this.ballers = g.players.map(() => null);
     // The crew screen shows one player, so the others wait until they're picked.
     g.players.forEach((_, i) => { if (!lineup || i === g.featured) this.baller(i); });
+    if (!lineup) this.spectacle.warm();
   }
 
   baller(i) {
@@ -240,7 +242,7 @@ export class Stage {
       const best = p.id === g.mvp, side = mate ? 1 : -1;
       const [x, z] = best ? [1.6, 5] : p.team === g.winner ? [1.6 + side * 1.3, 4.3] : [0.2 + rest++ * 2, 0.6];
       if (p.team === g.winner && !best) mate++;
-      Object.assign(p, { x, z, y: 0, px: x, pz: z, py: 0, vx: 0, vy: 0, vz: 0, state: 'run', t: 0, face: (1.6 - x) * 0.1 });
+      Object.assign(p, { x, z, y: 0, px: x, pz: z, py: 0, vx: 0, vy: 0, vz: 0, state: 'run', t: 0, hit: 0, hitAt: Infinity, face: (1.6 - x) * 0.1 });      // thawed out and back on their feet
     }
     this.cut();
   }
@@ -283,13 +285,16 @@ export class Stage {
     this.parts = []; this.color = new THREE.Color();
   }
 
-  puff(x, y, z, n, { colors, speed = 2, up = 1, size = 0.18, life = 0.6, grav = 4, spread = 0.1 }) {
+  // round: burst in every direction. drag: how fast it slows down. tail: smaller sparks strung out behind each one, which draw a streak. glow: over 1 it lights up. grow: metres wider each second. flat: spread sideways only. fx: part of a finale, wiped when the scene jumps.
+  puff(x, y, z, n, { colors, speed = 2, up = 1, size = 0.18, life = 0.6, grav = 4, spread = 0.1, glow = 1, grow = 0, alpha = 1, flat = false, fx = false, round = false, drag = 0, tail = 0 }) {
     for (let i = 0; i < n && this.parts.length < MAX_P; i++) {
-      const a = Math.random() * 6.28, v = speed * (0.3 + Math.random() * 0.7);
+      const a = Math.random() * 6.28, h = round ? Math.random() * 2 - 1 : 0, out = round ? speed * (0.82 + Math.random() * 0.18) : speed * (0.3 + Math.random() * 0.7), v = out * Math.sqrt(1 - h * h);
       this.color.set(colors[Math.floor(Math.random() * colors.length)]);
-      this.parts.push({ x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * spread, z: z + (Math.random() - 0.5) * spread,
-        vx: Math.cos(a) * v, vy: up * (0.4 + Math.random()), vz: Math.sin(a) * v, r: this.color.r, g: this.color.g, b: this.color.b,
+      this.parts.push({ x: x + (Math.random() - 0.5) * spread, y: y + (Math.random() - 0.5) * (flat ? 1 : spread), z: z + (Math.random() - 0.5) * spread,
+        vx: Math.cos(a) * v, vy: round ? h * out : up * (0.4 + Math.random()), vz: Math.sin(a) * v, r: this.color.r * glow, g: this.color.g * glow, b: this.color.b * glow, grow, alpha, fx, drag,
         size: size * (0.6 + Math.random() * 0.8), life, t: life * (0.6 + Math.random() * 0.4), grav });
+      const lead = this.parts[this.parts.length - 1];
+      for (let j = 1; j <= tail && this.parts.length < MAX_P; j++) { const q = 1 - j * 0.085; this.parts.push({ ...lead, vx: lead.vx * q, vy: lead.vy * q, vz: lead.vz * q, size: lead.size * (1 - j / (tail + 1.5)), alpha: alpha * (1 - j / (tail + 2)) }); }
     }
   }
 
@@ -320,7 +325,7 @@ export class Stage {
     else if (e.type === 'land') this.puff(p.x, 0.05, p.z, 5, dust);
     else if (e.type === 'fire') { this.hype = 1; this.puff(p.x, 1, p.z, 60, { colors: hot, speed: 3, up: 4, size: 0.3, life: 0.8, grav: -2 }); }
     else if (e.type === 'party') { this.hype = 1; this.confetti(120, g.crews[e.team]); }
-    else if (e.type === 'over') { this.hype = 1; this.confetti(320, g.crews[e.team]); }
+    else if (e.type === 'over') { this.hype = 1; this.confetti(140, g.crews[e.team]); }      // the finale has the floor
   }
 
   confetti(n, crew) {
@@ -387,7 +392,7 @@ export class Stage {
       m.arc.material.color.set(p.turbo < 0.25 ? '#ff4a3d' : '#ffffff');
     });
 
-    this.updateParticles(dt);
+    this.spectacle.update(g, dt); this.updateParticles(dt);
     this.moveCamera(g, dt, mode);
     this.draw();
   }
@@ -406,8 +411,9 @@ export class Stage {
     this.parts = this.parts.filter((p) => (p.t -= dt) > 0);
     this.pCol.fill(0);
     this.parts.forEach((p, i) => {
+      if (p.drag) { const k = Math.exp(-p.drag * dt); p.vx *= k; p.vy *= k; p.vz *= k; }
       p.vy -= p.grav * dt; p.x += p.vx * dt; p.y = Math.max(0.04, p.y + p.vy * dt); p.z += p.vz * dt;
-      this.pPos.set([p.x, p.y, p.z], i * 3); this.pCol.set([p.r, p.g, p.b, Math.min(1, p.t / p.life * 1.8)], i * 4); this.pSize[i] = p.size;
+      this.pPos.set([p.x, p.y, p.z], i * 3); this.pCol.set([p.r, p.g, p.b, p.alpha * Math.min(1, p.t / p.life * 1.8)], i * 4); this.pSize[i] = p.size += p.grow * dt;
     });
     const a = this.points.geometry.attributes;
     a.position.needsUpdate = a.tint.needsUpdate = a.size.needsUpdate = true;
@@ -452,13 +458,17 @@ export class Stage {
       const y = height / 2 - 0.14 + (top - bottom) * span / (2 * innerHeight);
       pos.set(0, y, 8.7 + span / (2 * Math.tan(this.camera.fov * Math.PI / 360)));
       look.set(0, y, 8.7); rate = 12;
+    } else if (g.phase === 'over' && !g.podium) {
+      // The finale: stand back far enough to see the hoop go up and the losers go down. A replay's longer lens stands further back.
+      const hx = hoopX(g.winner), lost = g.players.filter((p) => p.team !== g.winner), lx = lost.reduce((s, p) => s + p.x, 0) / lost.length, mid = clamp(hx * 0.6 + lx * 0.4, -10, 10), far = mode === 'replay' ? 21 : 15.5;
+      pos.set(mid * 0.9, 4.4, far); look.set(mid, g.finale === 'fireworks' ? 4.3 : 3.3, 0); rate = 3.4;
     } else if (mode === 'replay' && this.cine) {
       // Replays: a long lens down low on the court side, drifting round whoever made the play.
       const c = this.cine, r = this.ballers[c.pid].root.position, side = Math.sign(c.hx) || 1, ball = this.ball.position;
       const rim = (this.cineRim ??= new THREE.Vector3()).set(c.hx, RIM_Y, 0), chest = this.cineAim ??= new THREE.Vector3();
       const follow = c.how === 'shot' && c.h >= c.focusFrom ? V2.copy(ball).lerp(rim, 0.2) : V2.set(r.x, r.y + 1.5, r.z).lerp(rim, c.how === 'shot' ? 0 : 0.28);
       chest.lerp(follow, this.snap ? 1 : 1 - Math.exp(-dt * 5));
-      const a = side * (0.95 - 0.75 * c.u), R = c.how === 'shot' ? 9 : 7;      // in front of the play, swinging round toward the court
+      const a = side * (c.winner ? -0.35 - 0.3 * c.u : 0.95 - 0.75 * c.u), R = c.winner ? 11 : c.how === 'shot' ? 9 : 7;      // in front of the play, swinging round toward the court. The winner is shot from the court side, to see the contrail come in
       pos.set(clamp(chest.x + Math.sin(a) * R, -HOOP_X - 1, HOOP_X + 1), Math.max(0.55, chest.y - 0.75), clamp(chest.z + Math.cos(a) * R, 1.5, 11));
       look.copy(chest); rate = 4;
     } else if (g.phase === 'over') {
@@ -500,7 +510,7 @@ export class Stage {
   }
 
   // Skip the glide when jumping between the menu and a game.
-  cut() { this.snap = true; }
+  cut() { this.snap = true; this.spectacle.clear(); }
 
   // Screen position of a point in the world, for DOM drawn over it.
   at(v) { V.copy(v).project(this.camera); return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight]; }
