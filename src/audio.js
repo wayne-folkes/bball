@@ -101,6 +101,11 @@ export function ice(first) {
   (first ? [2093, 1760, 1568, 1319, 1047] : [2637, 3136, 3520]).forEach((f, i) => tone(t + i * (first ? 0.07 : 0.03), 0.5, 'triangle', f, f * 0.985, 0.13));
   noise(t, 0.09, 'highpass', 5000, 2500, 0.7, 0.5, [[0.05, 1], [1, 0]]);
 }
+export function shatter() {
+  if (!loud()) return; const t = ac.currentTime;
+  noise(t, 0.5, 'highpass', 3600, 1800, 0.7, 0.8, [[0.02, 1], [0.25, 0.35], [1, 0]]); tone(t, 0.12, 'square', 420, 90, 0.16);
+  for (let i = 0; i < 12; i++) tone(t + 0.02 + i * i * 0.0055 + Math.random() * 0.03, 0.16 + Math.random() * 0.2, 'triangle', 2300 + Math.random() * 3400, 2100 + Math.random() * 1200, 0.1 * (1 - i / 14));
+}
 export function rocket() { if (loud()) { const f = 700 + Math.random() * 300; tone(ac.currentTime, 0.45, 'sine', f, f * 2.6, 0.06); } }
 export function burstBang() {
   if (!loud()) return; const t = ac.currentTime, v = 0.7 + Math.random() * 0.3;

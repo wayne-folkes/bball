@@ -1,6 +1,6 @@
 # Got Next
 
-Fast 3-on-3 street basketball in the browser. Six New York courts, five crews, play to 21 and win by two.
+Fast 3-on-3 street basketball in the browser. Nine New York courts, five crews, play to 21 and win by two.
 
 ## Run it
 
@@ -42,7 +42,7 @@ Open **City tour** again in the same browser to resume. Recruitment and lineup c
 
 ## Courts
 
-Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street, an empty pool, and the flight deck of the Intrepid.
+Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street, an empty pool, the flight deck of the Intrepid, Liberty Island on the Fourth of July, the Botanical Garden in spring, and Yankee Stadium under the lights.
 
 ## How it's put together
 

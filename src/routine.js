@@ -31,7 +31,7 @@ const MOVES = {
   combo: { hands: 'RLRRLLR', via: 'll.b.x.' },
 };
 // Celebrations led by the right arm. That hand has the ball here, so the left one does them.
-const RIGHT_LED = new Set(['gate', 'stop', 'horn', 'dust', 'wag', 'taxi', 'marco', 'whistle']);
+const RIGHT_LED = new Set(['gate', 'stop', 'horn', 'dust', 'rent', 'taxi', 'marco', 'whistle']);
 // Free arm at rest: [shoulder swing, open, twist, elbow]. Guards each carry it their own way.
 const GUARD = { taxi: [-0.71, 0.56, 0.62, -1.13], gate: [-0.44, 0.88, 0.25, -0.48], wave: [-0.28, 0.63, 0.2, -1.38], dust: [0.1, 0.49, 0.55, -1.1], marco: [-0.85, 0.67, 0.52, -0.6] };
 
@@ -40,7 +40,7 @@ const GUARD = { taxi: [-0.71, 0.56, 0.62, -1.13], gate: [-0.44, 0.88, 0.25, -0.4
 const CARRY = {
   gate: [0.045, 0.08, -0.34, 1.16, 0.07, 0.03], drive: [-0.005, -0.03, 0.06, 0.98, 0.02, 0.05], stop: [0.03, -0.1, -0.12, 1.2, 0, 0],
   wave: [0.03, 0.05, 0.3, 1.08, 0.11, 0.07], guns: [0.02, -0.07, -0.24, 1.1, 0.06, 0.06], horn: [0.04, 0.17, 0.1, 1.16, 0.03, 0],
-  dust: [0.01, -0.09, -0.36, 1.02, 0.08, 0.08], up: [-0.045, 0.1, 0.22, 0.86, 0.09, 0.02], wag: [0.02, 0.0, -0.14, 0.9, 0, 0.05],
+  dust: [0.01, -0.09, -0.36, 1.02, 0.08, 0.08], up: [-0.045, 0.1, 0.22, 0.86, 0.09, 0.02], rent: [0.02, 0.0, -0.14, 0.9, 0, 0.05],
   taxi: [0.05, 0.13, -0.34, 1.14, 0.08, 0.02], rattle: [0.02, 0.22, 0.28, 1.04, 0.1, 0.04], lock: [0.045, 0.05, -0.16, 1.2, 0.02, 0],
   marco: [0.045, 0.06, 0.32, 1.12, 0.06, 0.06], tuck: [0.035, 0.2, -0.26, 1.1, 0.05, 0.02], whistle: [0.0, -0.05, 0.08, 0.96, 0.05, 0.07],
 };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { createGame, step, TARGET, DT } from '../src/sim.js';
 import { CREWS } from '../src/teams.js';
-import { FINALES, forTheWin, hitTimes } from '../src/finale.js';
+import { FINALES, THAW, forTheWin, hitTimes } from '../src/finale.js';
 import { Recorder, standIn, describe, plan } from '../src/replay.js';
 
 const THREE_URL = new URL('../vendor/three.module.min.js', import.meta.url).href;
@@ -73,6 +73,22 @@ test('every finale draws from the tape and leaves nothing behind', () => {
     assert.ok(stage.ballers.every((b) => b.parts.mats.every((m) => m.color.getHex() === 0xffffff && m.emissive.getHex() === 0)));
     assert.ok(show.group.children.every((m) => !m.visible));
   }
+});
+
+test('the ice holds for a couple of seconds, then every block shatters and its player gets their colour back', () => {
+  const { g } = games.find((x) => x.finale === 'freeze'), broke = [], losers = g.players.filter((p) => p.team !== g.winner);
+  const stage = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), ball: new THREE.Object3D(), parts: [], shake: 0, game: g, post: { mood() {} }, lamps: Array.from({ length: 6 }, () => new THREE.PointLight()), setLamps() {}, puff() {},
+    ballers: g.players.map((p) => { const b = Object.create(Baller.prototype); b.rig(p.def); b.parts = { mats: [new THREE.MeshToonMaterial()] }; return b; }) }, show = new Spectacle(stage), at = new THREE.Matrix4();
+  show.sound = (what) => broke.push([what, losers.filter((p) => p.hit >= THAW).length]);
+  for (const p of g.players) p.hit = 0; for (const p of losers) p.hitAt = 0.3 + losers.indexOf(p) * 0.3; g.phaseT = 0;
+  for (let i = 0; i < 4 / DT; i++) {
+    step(g); g.events.length = 0; show.update(g, DT);
+    losers.forEach((p, j) => assert.equal(show.ice[j].visible, p.hit > 0 && p.hit < THAW)); assert.equal(show.chunks.visible, losers.some((p) => p.hit > THAW));
+  }
+  assert.deepEqual(broke, [['shatter', 1], ['shatter', 2], ['shatter', 3]], 'one at a time, once each');
+  for (let n = 0; n < show.chunks.count; n++) { show.chunks.getMatrixAt(n, at); assert.ok(at.elements.every(Number.isFinite)); assert.ok(at.elements[13] >= 0 && at.elements[13] < 0.2, 'every piece ends up on the floor'); }
+  for (const p of losers) assert.equal(stage.ballers[p.id].parts.mats[0].color.getHex(), 0xffffff);
+  show.clear(); assert.ok(show.group.children.every((m) => !m.visible));
 });
 
 test('nobody is still frozen on the end screen', async () => {

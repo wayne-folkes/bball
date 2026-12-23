@@ -54,6 +54,13 @@ export class Kit {
   cyl(r1, r2, h, mat, x, y, z, parent, seg = 14) { return this.add(new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat), x, y, z, parent); }
   tick(fn) { this.ticks.push(fn); }
 
+  // A curved surface: at(u, v) gives the point for u and v from 0 to 1, over nu by nv patches. It faces the way u runs right and v runs up.
+  surf(nu, nv, at, mat, parent, x = 0, y = 0, z = 0) {
+    const g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, ...at(uv.getX(i), uv.getY(i)));
+    g.computeVertexNormals(); return this.add(new THREE.Mesh(g, mat), x, y, z, parent);
+  }
+
   // A straight bar between two points: cables, braces, railings.
   bar(a, b, r, mat, parent) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), m = this.cyl(r, r, A.distanceTo(B), mat, 0, 0, 0, parent, 6);

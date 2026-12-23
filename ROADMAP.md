@@ -21,7 +21,7 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - **Tricks** each have a job. Numbers are in `TRICKS` in `src/sim.js`. Crossover: quick and cheap, but easier to steal. Spin: goes through a body, costs a third of the turbo bar. Behind the back: can't be stolen, leaves them flat-footed for 0.3 s and opens about 2.1 m of room, seldom drops anyone. Between the legs: weak alone, makes the next move 2.3 times likelier to drop a defender if it comes within 1.5 s and before the ball changes hands. CPU handlers choose in `pickMove` in `src/ai.js`. Not yet playtested by people.
 - **Feet** are planted by `Baller.plant()`, and `src/ground.js` draws a soft dark patch under each shoe, body and ball in one call.
 - **Camera**: `Stage.keepIn()` slides, then pulls back, to hold the ball and its handler or receiver in the picture in every corner. `test/camera.test.js` covers all corners at three screen shapes.
-- **Game-winning shot** (new): `forTheWin()` in `src/finale.js` spots an attempt that would end the game, and the ball trails a contrail whether or not it goes in. The bucket then sets off `game.finale`: volcano, lightning, freeze or fireworks, in turn. The sim knocks down or freezes each loser (`p.hit` is the seconds since it reached them), so the tape has it and the replay matches. `src/spectacle.js` draws it all from the game state. To add another, put its name in `FINALES`, its timing in `hitTimes`, its tint in `LOOK`, a method of the same name on `Spectacle`, and a sound in `FINALE_SOUND`. See one at `/#winner-volcano`, `/#winner-lightning`, `/#winner-freeze` or `/#winner-fireworks`, with `-dunk` to win it that way. Global flashes stay at three a second or fewer, and reduced motion turns off the shake and flashes. Not yet playtested.
+- **Game-winning shot** (new): `forTheWin()` in `src/finale.js` spots an attempt that would end the game, and the ball trails a contrail whether or not it goes in. The bucket then sets off `game.finale`: volcano, lightning, freeze or fireworks, in turn. The sim knocks down or freezes each loser (`p.hit` is the seconds since it reached them), so the tape has it and the replay matches. The ice shatters `THAW` seconds after it forms, which falls just after the replay, and the end screen waits for the last block to go. `src/spectacle.js` draws it all from the game state. To add another, put its name in `FINALES`, its timing in `hitTimes`, its tint in `LOOK`, a method of the same name on `Spectacle`, and a sound in `FINALE_SOUND`. See one at `/#winner-volcano`, `/#winner-lightning`, `/#winner-freeze` or `/#winner-fireworks`, with `-dunk` to win it that way. Global flashes stay at three a second or fewer, and reduced motion turns off the shake and flashes. Not yet playtested.
 - **Lost graphics context** no longer reloads the page. After 10 seconds without it, a Reload button appears. Browsing courts builds the next one behind the old one.
 
 ## Current priorities · 22 December 2026
@@ -65,7 +65,8 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 
 - [x] Save a local solo tour. City tour visits the four rival crews at home. The winning basket saves the recruitment choice as pending, signing adds one player to the bench, and lineup swaps persist before the next stop. A loss retries the same opponent. Reopening an unfinished game restarts that stop.
 - [ ] Create a player with appearance, clothing, attributes, skills and earned upgrades that persist across games.
-- [ ] Expand beyond the six NYC venues with rival crews and unlockable original legends.
+- [x] Add three courts: Liberty Island, the Botanical Garden and Yankee Stadium. They are extra places to play; City tour still visits each crew's own home court.
+- [ ] Give the newer venues rival crews of their own, and add unlockable original legends.
 
 ### P2 · On-court choices
 
@@ -143,7 +144,7 @@ All 15 players share the body code in `src/body.js`, so fix a fault at its share
 Memory is the total `/tools/perf.html` counts, not what the browser reports. If the browser pane is hidden it runs at about one frame a second, so time work with `perf.gpu()` or step the game by hand.
 
 - `canvasTex` in `src/toon.js` empties its canvas once uploaded. Pass `{ keep: true }` for any texture that is redrawn or cloned.
-- `keepParts` frees every player outside the current game. On team select `stage.ballers` holds nulls for players not yet shown.
+- `keepParts` frees every player outside the current game. Team select shows all three of your crew, with the two you haven't picked standing dimmed at the back. They are built just after the star, so `stage.ballers` can hold nulls for a moment. This costs about 29 MB at boot and nothing extra after browsing.
 - `sharpness()` in `src/stage.js` caps drawing at 3.6 million pixels.
 - After 60 seconds without input, menus draw every other frame. Matches and replays don't.
 

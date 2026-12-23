@@ -38,7 +38,7 @@ export function beardAt(B, x, y) {
 }
 
 // Hairline height by how far round the head it is (0 = face, 1 = back). LINES holds the styles that differ from the usual one.
-export const LINES = { hightop: { side: 0.045 }, capback: { front: 0.05, side: 0, back: -0.07 }, beanie: { front: 0.03, side: -0.01, back: -0.075 }, doorcap: { front: 0.05, side: 0, back: -0.06 } };
+export const LINES = { hightop: { side: 0.045 }, capback: { front: 0.05, side: 0, back: -0.07 }, beanie: { front: 0.03, side: -0.01, back: -0.075 } };
 export function hairline(q, { front = 0.074, side = 0.03, back = -0.055 } = {}) {
   const mix = (a, b, t) => a + (b - a) * Math.min(1, t);
   return q < 0.36 ? mix(front, side, (q / 0.36) ** 3) : q < 0.56 ? side : mix(side, back, (q - 0.56) / 0.2);
@@ -248,6 +248,10 @@ export function paintKit(c, cw, ch, d, crew) {
       const n = 40, q = cw / n, h = Y(1) - Y(1.027), y0 = Y(1.412);
       c.fillStyle = W.alt2 || '#ffffff'; c.fillRect(0, y0, cw, h * 2); c.fillStyle = trim; c.fillRect(0, y0 - 9, cw, 9); c.fillRect(0, y0 + h * 2, cw, 9);
       for (let i = 0; i < n; i++) c.fillRect(i * q, y0 + (i % 2) * h, q, h);
+    }
+    if (print === 'zip') {       // a track jacket: a zip down the front under a thick and a thin stripe round the chest
+      c.fillStyle = tone(main, 0.4); c.fillRect(X(0) - 5, 0, 10, split); c.fillStyle = tone(main, 1.25, 40); for (let y = 0; y < split; y += 9) c.fillRect(X(0) - 3, y, 6, 4);
+      c.fillStyle = trim; c.fillRect(0, Y(1.42), cw, 30); c.fillRect(0, Y(1.42) + 42, cw, 10);
     }
     if (print === 'check') { c.fillStyle = trim; for (let y = 0; y < split; y += 64) for (let x = (y / 64 % 2) * 64; x < cw; x += 128) c.fillRect(x, y, 64, 64); }
   };

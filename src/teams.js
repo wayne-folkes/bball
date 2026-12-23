@@ -5,7 +5,7 @@
 // face:  jaw, nose (length), nw (nose width), lip, chin, brow (weight), eye (openness), beard, plus extras
 // fit:   what they wear. top = tank | tee | sailor | hoodie, sleeve = none | short | long, short = hem height (under 0.3 = pants), sock = sock height, gear = accessories
 // wear:  their own streetwear, in the crew's colours. top/alt/alt2 colours and a print (plain, stripes, pin, rib, camo, tiedye, block, split,
-//        chevron, colorblock, cab, jersey), num for a number, name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
+//        chevron, colorblock, cab, zip, jersey), num for a number, name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
 //        baggy, hem = cut short at that height, rise = high-waisted shorts up to that height; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, board), tights, socks, sockBand
 // swag:  how they carry themselves. bounce, lean, arms (swing), idle, party (scored) and sore (beaten) name poses in poses.js,
 //        slam names their own dunk in dunks.js, trip and fall say how they go when they get crossed over or knocked down
@@ -82,13 +82,13 @@ export const CREWS = [
         wear: { top: '#8b2fa8', alt: '#ff3d7f', print: 'split', num: true, tights: '#17131f', bottom: '#17131f', balt: '#ff3d7f', bprint: 'track' },
         swag: { bounce: 1.7, lean: 0.06, arms: 1.35, idle: 'bop', party: 'up', sore: 'squat', slam: 'shaft', trip: 'windmill', fall: 'flat' },
         says: { score: ['Going up!'], dunk: ['PENTHOUSE, PLEASE', 'Mind your head'], block: ['Wrong floor'], steal: ['Doors closing'], burned: ['Basement...'], talk: ['Bet you take the stairs'] } }),
-      P('Doorman', 0, 2.18, [4, 4, 7, 10], '#d99f78', {
-        tag: 'You are not on the list', hair: 'doorcap', hairCol: '#3a3230',
-        body: { w: 1.18, m: 1.12, belly: 0.3, leg: 1.08, head: 0.98 }, face: { jaw: 1.08, nose: 1.35, nw: 1, lip: 0.7, chin: 1.3, brow: 1.5, eye: 0.65, beard: 'handlebar' },
-        fit: { top: 'hoodie', short: 0.13, sock: 0.2, shoe: '#17131f', gear: ['gloves', 'epaulettes'] },
-        wear: { top: '#8b2fa8', alt: '#17131f', alt2: '#f0c23a', print: 'plain', num: true, baggy: true, bottom: '#17131f', balt: '#f0c23a', bprint: 'track' },
-        swag: { bounce: 0.45, lean: -0.05, arms: 0.6, idle: 'behind', party: 'wag', sore: 'cuffs', slam: 'after', trip: 'skate', fall: 'sit' },
-        says: { score: ['Good evening'], dunk: ['After you. Actually, no.'], block: ['Name? Not on the list', 'Deliveries use the back'], steal: ['I\'ll hold that for you'], burned: ['Most irregular'], talk: ['Can I help you?'] } }),
+      P('Landlord', 0, 2.16, [4, 4, 7, 10], '#7a4b32', {
+        tag: 'Rent is due', hair: 'pony', hairCol: '#5f5a5c',
+        body: { w: 1.2, m: 1.16, belly: 0.3, leg: 1.1, head: 0.98 }, face: { jaw: 1.1, nose: 1.1, nw: 1.3, lip: 1.1, chin: 1.15, brow: 1.35, eye: 0.7, beard: 'full' },
+        fit: { sleeve: 'long', top: 'hoodie', short: 0.13, sock: 0.2, shoe: '#f5f1e6', gear: ['readers', 'keys'] },
+        wear: { top: '#6d2486', alt: '#f0c23a', print: 'zip', bottom: '#6d2486', balt: '#f0c23a', bprint: 'track' },
+        swag: { bounce: 0.45, lean: -0.05, arms: 0.6, idle: 'behind', party: 'rent', sore: 'bill', slam: 'evict', trip: 'skate', fall: 'sit' },
+        says: { score: ['Rent is due', 'First of the month!'], dunk: ['FINAL NOTICE'], block: ['Evicted!', 'Not on my property'], steal: ['Keeping the deposit'], burned: ['I\'ll fix it Tuesday'], talk: ['You\'re two months behind'] } }),
     ],
   },
   {

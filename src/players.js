@@ -7,6 +7,7 @@ import { SLAMS, slamPose } from './dunks.js';
 import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
 import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL, SIGNATURE, signature } from './sim.js';
+import { THAW } from './finale.js';
 import { BONES as MOVERS, CLIPS, sample, flipSides, bounce, gait } from './moves.js';
 
 // Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
@@ -341,7 +342,7 @@ export class Baller {
   }
 
   update(p, g, dt, time, alpha) {
-    if (g.finale === 'freeze' && p.hit > 0) {      // solid ice: whatever they were doing, they still are
+    if (g.finale === 'freeze' && p.hit > 0 && p.hit < THAW) {      // solid ice: whatever they were doing, they still are
       this.setMood('shock'); this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha); return;
     }
     const speed = Math.hypot(p.vx, p.vz);
@@ -350,6 +351,8 @@ export class Baller {
     this.lean(p, dt);      // first, so the feet are planted with the lean already in
     if (g.lineup && p.id != null && p.id === g.featured) this.perform(p, dt);
     else { this.think(p, g, dt); this.apply(this.target(p, g, time), dt); this.handle(p, g, dt); this.blend(p, g, dt); }
+    if (this.was) this.settle(dt);
+    if (g.finale === 'freeze' && p.hit >= THAW) this.root.rotation.z += Math.sin(p.hit * 58) * 0.035 * Math.max(0, 1 - (p.hit - THAW) / 1.4);      // out of the ice, still shivering
     if (p.y <= 0 && this.wasUp > 0.15) this.dipV = 1.9 + this.wasUp * 0.7;
     this.wasUp = p.y > 0 ? Math.max(this.wasUp || 0, p.y) : 0;
     this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha);
@@ -434,9 +437,18 @@ export class Baller {
     const next = EXTRA_FACES.find((k) => !this.parts.moods[k]); if (next && this.showT > 0) this.parts.face(next);
   }
 
+  // Stepping in or out of the spotlight: keep hold of the pose as it stands, and let it melt into whatever comes next.
+  keepPose() { const B = Object.values(this.b); this.was = { t: 0, at: this.b.body.position.clone(), turns: B.map((b) => [b, b.quaternion.clone()]) }; }
+  settle(dt) {
+    const w = this.was, t = w.t = Math.min(1, w.t + dt / 0.5), k = 1 - t * t * (3 - 2 * t);
+    for (const [b, q] of w.turns) b.quaternion.slerp(q, k);
+    this.b.body.position.lerp(w.at, k); if (t === 1) this.was = null;
+  }
+  // How much of the light reaches them, 0 to 1.
+  shade(k) { for (const m of this.parts.mats) if (m.userData.shade) m.userData.shade.value = k; }
+
   // Leaving the spotlight: start fresh next time, and hand back the expressions only this screen uses.
   bow() {
-    this.cloth?.reset();      // the same rig goes on court next
     this.showT = undefined; this.setMood('cool');
     for (const k of EXTRA_FACES) { this.parts.moods[k]?.dispose(); delete this.parts.moods[k]; }
   }
@@ -479,5 +491,5 @@ export class Baller {
   }
 
   free() { freeParts(this.parts).forEach((m) => m.dispose()); }
-  dispose() { if (this.showT !== undefined) this.bow(); this.root.removeFromParent(); this.skeleton.dispose(); }
+  dispose() { if (this.showT !== undefined) this.bow(); this.shade(1); this.root.removeFromParent(); this.skeleton.dispose(); }
 }
