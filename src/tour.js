@@ -51,12 +51,26 @@ export function decodeTour(raw) {
 }
 
 // Each match or roster view owns the exact snapshot it opened. A stale tab cannot award a second recruit.
+// Async, so a refused save is a rejected promise and always lets go of the lock.
+const locked = async write => (navigator.locks ? navigator.locks.request(TOUR_KEY, async () => write()) : write());
+
 export async function saveTour(expected, next) {
-  const write = () => {
+  return locked(() => {
     if (localStorage.getItem(TOUR_KEY) !== expected) throw new Error('Your tour changed in another tab. Reopen City tour to load it.');
     const raw = JSON.stringify(next);
     localStorage.setItem(TOUR_KEY, raw);
     return raw;
-  };
-  return navigator.locks ? navigator.locks.request(TOUR_KEY, write) : write();
+  });
+}
+
+// A win counts even if the lineup was changed in another tab meanwhile, as long as that tour is still at this stop.
+export async function saveWin({ raw: opened, tour }) {
+  return locked(() => {
+    const raw = localStorage.getItem(TOUR_KEY), now = raw === opened ? tour : decodeTour(raw);
+    if (now?.run !== tour.run || now.recruits.length !== tour.recruits.length) throw new Error('Your tour moved on in another tab. Open City tour from the main menu to load it.');
+    if (now.recruiting) return raw;      // already won there: one stop, one recruit
+    const next = JSON.stringify(winStop(now));
+    localStorage.setItem(TOUR_KEY, next);
+    return next;
+  });
 }

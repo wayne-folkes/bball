@@ -11,7 +11,7 @@ import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip, tipButtons } from './guide.js';
 import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 import { tourMenu } from './tour-menu.js';
-import { saveTour, winStop } from './tour.js';
+import { saveWin } from './tour.js';
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
@@ -141,14 +141,16 @@ function nav(k) {
   if (k === 'pause' || k === 'back') { if (screen === 'play') setPause(false); }
 }
 
-const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Enter: 'ok', Space: 'ok', Escape: 'pause', KeyP: 'pause' };
+const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'pause', KeyP: 'pause' };
 function onKey(e) {
   const playing = screen === 'play' && !paused, k = KEYS[e.code];
   if (/^(Arrow|Space|Slash|Period|Comma)/.test(e.code)) e.preventDefault();
-  if (e.repeat && k !== 'left' && k !== 'right') return;
+  // Holding Enter would otherwise press whichever button gets the focus next.
+  if (e.repeat && k !== 'left' && k !== 'right') { if (k === 'ok') e.preventDefault(); return; }
   if (playing) { if (k === 'pause') nav(k); return; }
   // Let a button or link the person tabbed to handle its own Enter or Space.
   if (k === 'ok' && /^(BUTTON|A)$/.test(document.activeElement?.tagName)) { if (e.code === 'Space') document.activeElement.click(); return; }
+  if (k === 'ok') e.preventDefault();      // and one press shouldn't open the tour and answer it too
   if (k) nav(k);
 }
 
@@ -324,7 +326,7 @@ function drawBubble() {
 
 function recordTourWin(match) {
   // The player can leave during the game-winning replay.
-  match.saving = saveTour(match.raw, winStop(match.tour)).then(
+  match.saving = saveWin(match).then(
     () => { match.saveError = ''; },
     error => { match.saveError = error.name === 'Error' ? error.message : 'Tour win could not be saved. Check browser storage and try again.'; },
   );

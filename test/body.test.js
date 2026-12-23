@@ -51,6 +51,8 @@ test('players who leave the screen leave memory', () => {
   const gone = makeParts(everyone[14].d, everyone[14].c).moods.cool.image; assert.ok(gone.width);
   keepParts(new Set(CREWS[0].players.map((d) => d.name)));
   assert.deepEqual(builtParts().sort(), CREWS[0].players.map((d) => d.name).sort()); assert.equal(gone.width, 0);
+  const old = makeParts(CREWS[0].players[0], CREWS[0]); keepParts(new Map(CREWS[0].players.map((d, i) => [d.name, i ? CREWS[0].name : CREWS[3].name])));
+  assert.notEqual(makeParts(CREWS[0].players[0], CREWS[3]), old, 'a player who changes crews gets a new jersey');
   const own = makeParts(CREWS[1].players[0], CREWS[1], ['cool'], true); assert.equal(builtParts().length, 3); assert.ok(own.g);
 });
 

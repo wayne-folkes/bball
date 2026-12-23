@@ -27,17 +27,18 @@ export function tourMenu(start) {
       const rival = opponent(tour), won = tour.recruits.length + Number(tour.recruiting);
       view = `<p class="tour-progress">${crewById.get(tour.home).name} · ${won} / ${tour.order.length} stops won</p>`;
       if (tour.recruiting) {
-        view += `<h3>Recruit from ${rival.name}</h3><p>Sign one player for your bench.</p><div class="tour-grid">${rival.players.map(p => playerButton(playerKey(rival, p), 'recruit')).join('')}</div>`;
+        view += `<h3 tabindex="-1">Recruit from ${rival.name}</h3><p>Sign one player for your bench.</p><div class="tour-grid">${rival.players.map(p => playerButton(playerKey(rival, p), 'recruit')).join('')}</div>`;
       } else {
         view += rival ? `<h3>Next up · ${rival.name}</h3><p>${stopCourt(rival).name}</p>` : '<h3>City tour complete</h3><p>You beat every rival crew. Here’s your final roster.</p>';
         const reserves = roster(tour).filter(key => !tour.starters.includes(key));
         view += `<h4>Starting three</h4>${bench ? '<p>Pick the starter to replace.</p>' : ''}<div class="tour-grid">${tour.starters.map(key => playerButton(key, bench ? 'swap' : null)).join('')}</div>`;
         view += `<h4>Bench</h4><p>${!reserves.length ? 'Your first win opens a roster spot.' : rival ? 'Pick a bench player, then a starter to swap.' : ''}</p><div class="tour-grid">${reserves.map(key => playerButton(key, rival ? 'bench' : null, bench)).join('')}</div>`;
-        view += rival ? button('play', 'Play next stop') : button('replace', 'Start another tour');
+        view += rival ? button('play', 'Play next stop') + ' ' + button('replace', 'Start over') : button('replace', 'Start another tour');
       }
     }
     content.innerHTML = view;
-    const focus = [...content.querySelectorAll('button')].find(b => b.value === focusValue) || content.querySelector('button') || dialog.querySelector('[data-tour=close]');
+    // Signing can't be undone, so that view starts on its heading and a stray extra press picks nobody.
+    const focus = [...content.querySelectorAll('button')].find(b => b.value === focusValue) || content.querySelector('[tabindex]') || content.querySelector('button') || dialog.querySelector('[data-tour=close]');
     focus.focus();
   }
   function open(crewId) {
@@ -54,7 +55,7 @@ export function tourMenu(start) {
   }
   dialog.addEventListener('click', async event => {
     const b = event.target.closest('[data-tour]');
-    if (!b || busy) return;
+    if (!b || busy || event.detail > 1) return;      // the second half of a double click
     const action = b.dataset.tour;
     if (action === 'close') { dialog.close(); return; }
     busy = true;

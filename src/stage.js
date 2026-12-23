@@ -216,7 +216,7 @@ export class Stage {
       g.players.forEach((p) => Object.assign(p, { x: 0, z: 8.7, px: 0, pz: 8.7, face: -0.025 }));
     }
     for (const b of this.ballers) b?.dispose();
-    this.spent = [...(this.spent || []), ...keepParts(new Set(g.players.map((p) => p.def.name)))];
+    this.spent = [...(this.spent || []), ...keepParts(new Map(g.players.map((p) => [p.def.name, g.crews[p.team].name])))];
     this.game = g; this.ballers = g.players.map(() => null);
     // The crew screen shows one player, so the others wait until they're picked.
     g.players.forEach((_, i) => { if (!lineup || i === g.featured) this.baller(i); });

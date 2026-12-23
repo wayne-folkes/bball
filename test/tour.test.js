@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CREWS } from '../src/teams.js';
 import { createGame } from '../src/sim.js';
-import { TOUR_KEY, activeCrew, decodeTour, newTour, opponent, playerKey, playersByKey, recruit, roster, saveTour, substitute, winStop } from '../src/tour.js';
+import { TOUR_KEY, activeCrew, decodeTour, newTour, opponent, playerKey, playersByKey, recruit, roster, saveTour, saveWin, substitute, winStop } from '../src/tour.js';
 
 const reload = tour => decodeTour(JSON.stringify(tour));
 
@@ -59,6 +59,18 @@ test('stale match or lineup saves leave the newer checkpoint intact', async () =
     assert.equal(storage.get(TOUR_KEY), won);
     assert.equal(decodeTour(won).recruiting, true);
     assert.notEqual(newTour('bridge').run, tour.run);
+
+    // Won here after the lineup was changed in another tab: both are kept. Winning the same stop twice adds nothing.
+    const signed = recruit(decodeTour(won), 'pier/1'), opened = await saveTour(won, signed), swapped = substitute(signed, 'bridge/7', 'pier/1');
+    await saveTour(opened, swapped);
+    const kept = await saveWin({ raw: opened, tour: signed });
+    assert.deepEqual(decodeTour(kept), { ...swapped, recruiting: true });
+    assert.equal(await saveWin({ raw: opened, tour: signed }), kept);
+    // Once that tab has signed someone or started over, an old win has nothing to count towards.
+    await saveTour(kept, recruit(decodeTour(kept), 'highrise/88'));
+    await assert.rejects(saveWin({ raw: opened, tour: signed }), /moved on/);
+    await saveTour(storage.get(TOUR_KEY), newTour('bridge'));
+    await assert.rejects(saveWin({ raw: opened, tour: signed }), /moved on/);
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else delete globalThis.localStorage;

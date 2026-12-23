@@ -37,7 +37,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 
 Select your crew and choose **City tour** for a solo run against the other four crews on their home courts. After a win, sign one opponent. Select a bench player and then a starter to swap them before the next game. A loss lets you retry that stop.
 
-Open **City tour** again in the same browser to resume. Recruitment and lineup changes save as you make them. Leaving during a match restarts that matchup at tip-off. **Run it** still starts a separate pickup game.
+Open **City tour** again in the same browser to resume. Recruitment and lineup changes save as you make them. Leaving during a match restarts that matchup at tip-off. **Start over** replaces the saved tour with a new one for the crew you have picked. **Run it** still starts a separate pickup game.
 
 ## Courts
 
