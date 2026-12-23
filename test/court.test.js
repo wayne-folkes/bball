@@ -17,6 +17,11 @@ function setup() {
   return { s, built, freed };
 }
 
+test('the first court listed for each crew is its own, because that is where City tour goes', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map((home) => COURTS.find((c) => c.home === home).id), ['bridge', 'piers', 'roof', 'west4', 'pool']);
+  assert.equal(new Set(COURTS.map((c) => c.id)).size, COURTS.length);
+});
+
 test('picking courts quickly builds only the last one', async () => {
   const { s, built } = setup();
   s.queueCourt(1); s.queueCourt(2); await s.queueCourt(3);

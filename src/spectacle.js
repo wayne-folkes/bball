@@ -138,6 +138,7 @@ export class Spectacle {
     if (!this.live) {      // coming back from the replay it is well under way, so nothing goes off a second time
       this.live = true; this.fresh = u < 0.25; this.was = this.fresh ? -1 : u;
       for (const p of g.players) { if (p.hit > 0.25) this.seen.add(p.id); if (p.hit > THAW + 0.25) this.broke.add(p.id); }
+      if (g.finale === 'freeze') g.players.filter((p) => p.team !== g.winner).forEach((p, i) => { if (p.hit >= THAW) this.encase(p, this.ice[i]); });      // the pieces need to know where the block stood
     }
     const hx = hoopX(g.winner), losers = g.players.filter((p) => p.team !== g.winner), ease = Math.min(1, u / 0.35), look = LOOK[g.finale], deep = g.replay ? 0.5 : 1;      // a replay is graded darker already
     const f = this.floor.material.uniforms; this.floor.visible = true; f.hoop.value.set(hx, 0); f.t.value = u; f.lava.value = +(g.finale === 'volcano'); f.pool.value = 0; f.ring.value = u * 15;
@@ -230,12 +231,7 @@ export class Spectacle {
     this.chunks.visible = false;
     losers.forEach((p, i) => {
       const m = this.ice[i]; m.visible = p.hit > 0 && p.hit < THAW; if (p.hit >= THAW) return this.shatter(p, i, m); this.scatter(i, 0, m); if (!m.visible) return;
-      const b = s.ballers[p.id], r = b.root, k = clamp(p.hit / 0.16, 0, 1), pop = k < 1 ? k * (2.4 - 1.4 * k) : 1;
-      // Cut to fit whatever shape they were caught in, flat on their back included.
-      A.set(-0.3, 0.6, -0.3); B.set(0.3, 0.6, 0.3); r.updateMatrixWorld(true);
-      for (const n of ['head', 'body', 'lAn', 'rAn', 'lWr', 'rWr']) { r.worldToLocal(b.b[n].getWorldPosition(C)); A.min(C); B.max(C); }
-      const z = r.scale.y; C.addVectors(A, B).multiplyScalar(z / 2).setY(0).applyQuaternion(r.quaternion).add(r.position); m.position.copy(C); m.quaternion.copy(r.quaternion);
-      m.scale.set((B.x - A.x) * z + 0.42, B.y * z + 0.42, (B.z - A.z) * z + 0.42).multiplyScalar(pop);
+      const k = clamp(p.hit / 0.16, 0, 1); this.encase(p, m); m.scale.multiplyScalar(k < 1 ? k * (2.4 - 1.4 * k) : 1);
       const give = clamp((p.hit - THAW + 0.55) / 0.5, 0, 1); m.material.uniforms.crack.value = give; if (give) { m.position.x += Math.sin(p.hit * 71) * 0.022 * give; m.rotateZ(Math.sin(p.hit * 57) * 0.014 * give); }      // it creaks first
       if (this.first(p)) { this.jolt(0.35); s.puff(p.x, 1, p.z, 34, { colors: ICE, speed: 4, up: 3, size: 0.18, life: 0.7, grav: 8, glow: 1.6, fx: true }); }
       this.dye(p, [0.42, 0.68, 0.95], [0, 0.02, 0.06]);
@@ -243,6 +239,13 @@ export class Spectacle {
     this.lamp(hx - Math.sign(hx) * 3, 4, 3, '#a8e4ff', 60 * Math.min(1, u * 4));
   }
 
+  // Cut the block to fit whatever shape they were caught in, flat on their back included.
+  encase(p, m) {
+    const b = this.s.ballers[p.id], r = b.root; A.set(-0.3, 0.6, -0.3); B.set(0.3, 0.6, 0.3); r.updateMatrixWorld(true);
+    for (const n of ['head', 'body', 'lAn', 'rAn', 'lWr', 'rWr']) { r.worldToLocal(b.b[n].getWorldPosition(C)); A.min(C); B.max(C); }
+    const z = r.scale.y; C.addVectors(A, B).multiplyScalar(z / 2).setY(0).applyQuaternion(r.quaternion).add(r.position); m.position.copy(C); m.quaternion.copy(r.quaternion);
+    m.scale.set((B.x - A.x) * z + 0.42, B.y * z + 0.42, (B.z - A.z) * z + 0.42);
+  }
   // The block goes to pieces and they get their colour back.
   shatter(p, i, m) {
     const s = this.s, t = p.hit - THAW, k = Math.min(1, t / 0.5); this.scatter(i, t, m); this.dye(p, [0.42 + 0.58 * k, 0.68 + 0.32 * k, 0.95 + 0.05 * k], [0, 0.02 * (1 - k), 0.06 * (1 - k)]);

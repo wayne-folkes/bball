@@ -365,10 +365,9 @@ export class Stage {
 
     let dribble = null, built = false;
     if (g.lineup) {
-      this.lineT += dt; this.ring(g, dt);
-      const star = this.ballers[g.featured];
-      if (star && this.star && star !== this.star) {       // the ball goes to the new pick while the table turns
-        this.star.keepPose(); star.keepPose(); this.star.bow(); if (!calm?.matches) this.toss = { from: this.ball.position.clone(), t: 0 };
+      const had = this.ballers[g.featured], star = this.baller(g.featured); this.lineT += dt; this.ring(g, dt);      // picked before their turn to be built: build them now
+      if (this.star && star !== this.star) {       // the ball goes to the new pick while the table turns
+        this.star.keepPose(); if (had) star.keepPose(); this.star.bow(); if (!calm?.matches) this.toss = { from: this.ball.position.clone(), t: 0 };
       }
     }
     g.players.forEach((p, i) => {
@@ -555,7 +554,7 @@ export class Stage {
 function dispose(root) {
   const mats = new Set();
   root.traverse((o) => {
-    o.geometry?.dispose();
+    o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose();      // its list of places and colours
     for (const m of [o.material].flat()) if (m) { mats.add(m); if (!m.userData.shared) { m.map?.dispose(); m.emissiveMap?.dispose(); } }      // shared: its picture is used by every court
   });
   return mats;
