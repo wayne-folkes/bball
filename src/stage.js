@@ -11,6 +11,7 @@ import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
 import { cheer } from './crowd.js';
 import { Spectacle } from './spectacle.js';
+import { drawnAt } from './between.js';
 import { HOOP_X, hoopX, INTRO, TIP_TIME, RIM_Y, SIZE, clamp } from './sim.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -355,7 +356,12 @@ export class Stage {
 
   netKick(team) { for (const n of this.court.kit.nets) if (n.side === (team === 0 ? 1 : -1)) n.kick = 1; }
 
+  // Replays arrive already blended; a live game is blended for the drawing alone.
   update(g, dt, alpha, mode, fx) {
+    if (g.replay || g.lineup || g.podium) this.paint(g, dt, alpha, mode, fx); else drawnAt(g, alpha, () => this.paint(g, dt, alpha, mode, fx));
+  }
+
+  paint(g, dt, alpha, mode, fx) {
     this.time += dt;
     const t = this.time, k = this.court.kit, b = g.ball;
     this.hype = Math.max(g.phase === 'over' ? 0.75 : g.party[0] + g.party[1] > 0 ? 0.35 : 0, this.hype - dt * 0.5);

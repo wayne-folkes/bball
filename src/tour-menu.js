@@ -22,14 +22,14 @@ export function tourMenu(start) {
     if (damaged) {
       view = '<p>This browser’s tour save could not be read.</p>' + button('replace', 'Replace save');
     } else if (!tour) {
-      view = `<h3>${crewById.get(home).name}</h3><p>Beat four rival crews on their home courts. After each win, sign one of their players. Your roster and next stop are saved in this browser.</p>` + button('new', 'Start solo tour');
+      view = `<h3>${crewById.get(home).name}</h3><p>Beat the other ${CREWS.length - 1} crews on their home courts. After each win, sign one of their players. Your roster and next stop are saved in this browser.</p>` + button('new', 'Start solo tour');
     } else {
       const rival = opponent(tour), won = tour.recruits.length + Number(tour.recruiting);
       view = `<p class="tour-progress">${crewById.get(tour.home).name} · ${won} / ${tour.order.length} stops won</p>`;
       if (tour.recruiting) {
         view += `<h3 tabindex="-1">Recruit from ${rival.name}</h3><p>Sign one player for your bench.</p><div class="tour-grid">${rival.players.map(p => playerButton(playerKey(rival, p), 'recruit')).join('')}</div>`;
       } else {
-        view += rival ? `<h3>Next up · ${rival.name}</h3><p>${stopCourt(rival).name}</p>` : '<h3>City tour complete</h3><p>You beat every rival crew. Here’s your final roster.</p>';
+        view += rival ? `<h3>Next up · ${rival.name}</h3><p>${stopCourt(rival).name}</p>` : `<h3>City tour complete</h3><p>You won all ${tour.order.length} stops. Here’s your final roster.</p>`;
         const reserves = roster(tour).filter(key => !tour.starters.includes(key));
         view += `<h4>Starting three</h4>${bench ? '<p>Pick the starter to replace.</p>' : ''}<div class="tour-grid">${tour.starters.map(key => playerButton(key, bench ? 'swap' : null)).join('')}</div>`;
         view += `<h4>Bench</h4><p>${!reserves.length ? 'Your first win opens a roster spot.' : rival ? 'Pick a bench player, then a starter to swap.' : ''}</p><div class="tour-grid">${reserves.map(key => playerButton(key, rival ? 'bench' : null, bench)).join('')}</div>`;

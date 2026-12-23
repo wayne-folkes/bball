@@ -29,6 +29,9 @@ export const PARTIES = {
   marco: (t) => ({ ...arms([-1.3 + S(t * 5) * 0.4, 0.7, 0, -0.2], [-1.62, -0.05, 0.92, -2.05]), rc: 0, hy: S(t * 5) * 0.5, lx: 0.05, lhx: -0.3, rhx: 0.1 }),
   tuck: (t, u) => ({ ...arms([-1.0, 0.25, 0.4, -1.5]), lc: 1, rc: 1, by: Math.abs(S(u * 5.2)) * 0.55, lhx: -1.9, rhx: -1.9, lkx: 2.1, rkx: 2.1, lx: 0.3 }),
   whistle: (t) => ({ ...arms([-1.5, 0.12, 0, 0], [-1.45, -0.02, 0.95, -2.15]), lc: 1, li: 0, rc: 0.8, lx: 0.08, hx: -0.05, lhz: 0.2, rhz: -0.2 }),
+  salute: (t, u) => { const k = Math.min(1, u * 5), cut = Math.max(0, S(Math.max(0, u - 1.1) * 4)); return { ...arms([0.05, 0.08, 0, -0.05], [-1.5 * k - cut * 0.5, 0.75 * k, 0.6 * k, -1.95 * k + cut * 1.4]), rwz: 0, rc: 0, ri: 0, lc: 0.6, lx: -0.1, hx: -0.12, lhx: 0, rhx: 0, lkx: 0.02, rkx: 0.02, by: 0 }; },      // heels together, and a flick at the end
+  waveoff: (t) => { const k = S(t * 6.5); return { ...arms([-2.75, 0.5 + k * 0.55, 0, -0.12], [-2.75, 0.5 + k * 0.55, 0, -0.12]), lc: 0.9, rc: 0.9, lx: 0.02, hx: -0.18, lhz: 0.24, rhz: -0.24, by: -0.05 - Math.abs(k) * 0.03 }; },
+  stir: (t) => ({ ...arms([-0.85 + S(t * 4.4) * 0.28, 0.12 + C(t * 4.4) * 0.22, 0.45, -1.05 - S(t * 4.4) * 0.25], [-0.85 + S(t * 4.4) * 0.28, 0.12 - C(t * 4.4) * 0.22, 0.45, -1.05 - S(t * 4.4) * 0.25]), lc: 1, rc: 1, lx: 0.18, hx: 0.2, lz: C(t * 4.4) * 0.09, ty: S(t * 4.4) * 0.16, lhz: 0.2, rhz: -0.2 }),      // both hands on a paddle in a very big pot
 };
 
 // How each of them takes it when the other crew scores on them, swats them, strips them or wins. u: seconds since it happened.
@@ -49,6 +52,9 @@ export const SORES = {
   hide: (t, u) => ({ ...arms([-1.6, -0.04, 0.9, -2.05]), lc: 0.1, rc: 0.1, hx: 0.3, hy: S(u * 5) * 0.25, lx: 0.22, by: -0.1, lkx: 0.5, rkx: 0.5, lhx: -0.35, rhx: -0.35 }),      // both hands over his face
   flop: (t, u) => ({ ...arms([-0.1 + S(u * 5) * 0.4, 0.16, 0, -0.08], [-0.1 - S(u * 5) * 0.4, 0.16, 0, -0.08]), lx: 0.5, hx: 0.42, lz: S(u * 5) * 0.08, by: -0.1, lkx: 0.5, rkx: 0.5, lhx: -0.35, rhx: -0.35, lc: 0.1, rc: 0.1 }),      // all the air goes out of him
   scold: (t, u) => ({ ...arms([0.32, 0.72, 1, -1.55], [-0.95 - Math.max(0, S(u * 9)) * 0.25, 0.1, 0, -0.35]), rc: 1, ri: 0, hx: 0.1, hz: -0.12, lx: 0.12, lhz: 0.2, rhz: -0.16 }),      // points at the exact spot where that was a foul
+  swab: (t, u) => { const k = S(u * 5.5); return { ...arms([-0.95 - k * 0.35, -0.05, 0.35, -0.75 + k * 0.4], [-0.45 - k * 0.4, 0.05, 0.4, -0.95 + k * 0.5]), lx: 0.42 + k * 0.1, hx: 0.25, lc: 1, rc: 1, by: -0.1, lhx: -0.7, lkx: 0.6, rhx: 0.1, rkx: 0.35 }; },      // back to mopping the deck
+  grounded: (t, u) => { const k = go(u, 0.25); return { ...arms([-2.55 * k, -0.28, 0.35, -0.75], [-2.55 * k, -0.28, 0.35, -0.75]), lc: 1, rc: 1, hx: 0.05, hy: S(u * 6) * 0.25, lhz: 0.22, rhz: -0.22 }; },      // crossed forearms overhead: no
+  smoke: (t, u) => ({ ...arms([0.32, 0.72, 1, -1.55], [-1.25, 0.1 + S(u * 13) * 0.3, 0.3, -1.35]), rc: 0, ri: 0, hx: 0.05, hy: 0.55, lx: -0.16, lz: 0.05, lhz: 0.2, rhz: -0.2 }),      // something burned, and he fans it away
 };
 
 // Crossed over. u: seconds into it, about one in all.

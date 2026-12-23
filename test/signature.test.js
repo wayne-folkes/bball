@@ -85,12 +85,12 @@ test('computer crews use them now and then, and pay for it in misses', () => {
 });
 
 test('nobody shares a dunk or a sulk, and every move they name exists', () => {
-  for (const [key, table] of [['slam', SLAMS], ['sore', SORES]]) assert.equal(new Set(everyone.map((d) => { assert.ok(table[d.swag[key]], `${d.name} ${key}`); return d.swag[key]; })).size, 15, key);
+  for (const [key, table] of [['slam', SLAMS], ['sore', SORES]]) assert.equal(new Set(everyone.map((d) => { assert.ok(table[d.swag[key]], `${d.name} ${key}`); return d.swag[key]; })).size, everyone.length, key);
   for (const d of everyone) assert.ok(TRIPS[d.swag.trip] && FALLS[d.swag.fall], d.name);
-  assert.equal(new Set(Object.values(SLAMS).map((s) => s.name)).size, 15);
+  assert.equal(new Set(Object.values(SLAMS).map((s) => s.name)).size, everyone.length);
   // Halfway through, no two of them look alike: somewhere a joint is well over 20 degrees apart.
   const mid = everyone.map((d) => slamPose(d, 0.5));
-  for (let i = 0; i < 15; i++) for (let j = i + 1; j < 15; j++) assert.ok(Math.max(...Object.keys({ ...mid[i], ...mid[j] }).map((k) => Math.abs((mid[i][k] ?? 0) - (mid[j][k] ?? 0)))) > 0.45, `${everyone[i].name} and ${everyone[j].name}`);
+  for (let i = 0; i < everyone.length; i++) for (let j = i + 1; j < everyone.length; j++) assert.ok(Math.max(...Object.keys({ ...mid[i], ...mid[j] }).map((k) => Math.abs((mid[i][k] ?? 0) - (mid[j][k] ?? 0)))) > 0.45, `${everyone[i].name} and ${everyone[j].name}`);
   for (const d of everyone) for (let m = 0; m <= 1; m += 0.05) assert.ok(Object.values(slamPose(d, m)).every(Number.isFinite), d.name);
   assert.match(guide(false), /signature dunk/);
 });

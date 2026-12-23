@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#e9e4d8}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
+<script type="module">
+// Shape check: everyone in flat black, to see who can be told apart with no colour to go on. Down: jogging, sprinting, dribbling,
+// guarding, letting a shot go and holding the follow-through. ?crew=0,1 picks crews, &colour=1 puts their clothes back on.
+import * as THREE from 'three';
+import { CREWS } from '../src/teams.js';
+import { Baller } from '../src/players.js';
+import { rimLight } from '../src/body.js';
+import { SHOT_IDEAL, SIZE } from '../src/sim.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, flat = !q.has('colour');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement); r.setScissorTest(true);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(flat ? '#e9e4d8' : '#4a5668'); scene.add(new THREE.HemisphereLight('#dfe8ff', '#404050', 1.6)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); sun.position.set(3, 6, 5); scene.add(sun);
+rimLight.rimL.value.set('#ff4fa0'); rimLight.rimR.value.set('#4fd8ff'); rimLight.rimPx.value = 0.5;
+const who = (q.get('crew') ?? CREWS.map((_, i) => i).join()).split(',').flatMap((c) => CREWS[c].players.map((p, i) => [p, CREWS[c], i]));
+const ROWS = [{ v: 3.4 }, { v: 7, sprint: true }, { v: 4, ball: true }, { v: 0, guard: true }, { shot: SHOT_IDEAL, ball: true }, { shot: SHOT_IDEAL + 0.3 }];
+const w = W / who.length, h = H / ROWS.length, tall = 2.9, cam = new THREE.OrthographicCamera(-tall * w / h / 2, tall * w / h / 2, tall - 0.15, -0.15, 0.1, 30), black = new THREE.MeshBasicMaterial({ color: '#17131f' });
+const DTS = 1 / 60;
+who.forEach(([d, crew, idx], i) => {
+  const b = new Baller(d, crew); scene.add(b.root); b.root.traverse((o) => { if (flat && o.isMesh && !o.isSkinnedMesh) o.material = black; });
+  ROWS.forEach((row, j) => {
+    const p = { id: 0, idx, team: 0, def: d, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: row.v || 0, face: 0, state: 'run', t: 0, T: 1, wait: 0, kind: 0, trickN: 0, turbo: 1, sprint: !!row.sprint };
+    const g = { ball: { x: 0, y: 1, z: 6, holder: row.ball ? p : null, mode: 'held' }, phase: 'play', phaseT: 9, offense: row.guard ? 1 : 0, players: [p], crews: [crew, crew] };
+    b.phase = 0; b.u = 0.2; for (let k = 0; k < 90; k++) b.update(p, g, DTS, k * DTS, 1);
+    if (row.shot) { p.state = 'shoot'; for (let k = 0; k * DTS < row.shot; k++) { p.t = k * DTS; if (p.t > SHOT_IDEAL) g.ball.holder = null; p.y = Math.max(0, Math.sin(Math.min(1, p.t / 0.8) * Math.PI)) * 0.4; b.update(p, g, DTS, 2 + p.t, 1); } }
+    else { b.u = 0.3; b.update(p, g, 0.0001, 3, 1); }
+    b.root.position.set(0, p.y * 0.4, 0); b.root.rotation.y = row.guard ? 0.5 : 1.15; b.root.updateMatrixWorld(true);
+    cam.position.set(0, 0, 10); scene.overrideMaterial = flat ? black : null;
+    r.setViewport(i * w, H - (j + 1) * h, w, h); r.setScissor(i * w, H - (j + 1) * h, w, h); r.render(scene, cam);
+  });
+  scene.remove(b.root);
+});
+document.title = 'ready';
+</script></body></html>

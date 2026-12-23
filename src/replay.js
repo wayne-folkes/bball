@@ -1,5 +1,6 @@
 // Instant replays: a rolling recording of the last few seconds, which plays to decide, and how to play them back.
 // No rendering and no DOM here, so it runs in Node for tests; main.js and stage.js do the showing.
+import { blend } from './between.js';
 import { DT, ARC, TARGET, hoopDist, signature } from './sim.js';
 
 export const SECONDS = 5;
@@ -62,7 +63,7 @@ export class Recorder {
       for (let j = 0; j < st; j++) p[NUM[j]] = a[o1 + j];
       p.px = a[o0]; p.py = a[o0 + 1]; p.pz = a[o0 + 2];
       p.state = STATES[a[o1 + st]];
-      if (a[o0 + st] === a[o1 + st] && a[o1 + 7] >= a[o0 + 7]) p.t = a[o0 + 7] + (a[o1 + 7] - a[o0 + 7]) * alpha, p.T = a[o0 + 9] + (a[o1 + 9] - a[o0 + 9]) * alpha;     // smooth clocks for slow motion
+      const w = p.was ??= {}; for (let j = 0; j < st; j++) w[NUM[j]] = a[o0 + j]; w.state = STATES[a[o0 + st]]; blend(p, alpha);      // smooth in slow motion
       const f = a[o1 + st + 1]; for (let j = 0; j < FLAGS.length; j++) p[FLAGS[j]] = !!(f & (1 << j));
     }
     const g0 = s0 * GS, g1 = s1 * GS, G = this.g, b = v.ball, who = (n) => (n >= 0 ? v.players[n] : null);

@@ -609,6 +609,12 @@ function hair(m, d, crew, at, hs) {
     }
   };
 
+  // A hat turned on a lathe, from the top down: [height, radius]. tilt drops it over one ear, dip over the brow, and slump leans the top.
+  const hat = (prof, c, { tilt = 0, dip = 0, slump = 0, f = null, seg = 48 } = {}) => m.grid(prof.length, seg, (i, j) => {
+    const [y, r0] = prof[i], a = j / seg * TAU - Math.PI, r = r0 + (f ? f(a, i) : 0), x = Math.sin(a) * r * 0.9, z = Math.cos(a) * r * 1.04, up = Math.max(0, y - 0.15);
+    return at([x + slump * up * 9, y + x * tilt - z * dip, z - 0.01]);
+  }, () => ({ c, b: 'head' }));
+
   const line0 = lineOf();
   switch (d.hair) {
     case 'braids':
@@ -712,6 +718,28 @@ function hair(m, d, crew, at, hs) {
       edges(lineOf(LINES.beanie), { n: 30, len: 0.018, from: 0.9, to: TAU - 0.9, seed: 17 });
       m.loft([[0.082, 0.1], [0.08, 0.116], [0.048, 0.118], [0.045, 0.1]].map(([y, r]) => { const q = at([0, y, -0.01]); return { y: q[1], z: q[2], rx: r * hs * 0.86, rz: r * hs * 1.03, c: '#e8e0cf', b: 'head', f: (a) => 1 + 0.012 * Math.sin(a * 26) }; }), { seg: 52 });
       break;
+    case 'dixie': {       // a sailor's white hat, brim turned up all round, worn over one eye
+      cap(0.007, H, { fray: 0.016 }); edges(line0, { n: 46, len: 0.018, seed: 23 });
+      hat([[0.166, 0.012], [0.164, 0.05], [0.154, 0.08], [0.136, 0.097], [0.105, 0.1]], '#fbfaf5', { tilt: 0.2, dip: 0.12 });
+      hat([[0.124, 0.104], [0.137, 0.112], [0.142, 0.118], [0.137, 0.123], [0.1, 0.117], [0.066, 0.108], [0.06, 0.1]], '#fbfaf5', { tilt: 0.2, dip: 0.12, f: (a, i) => (i > 1 && i < 6 ? 0.0012 * Math.sin(a * 40) : 0) });
+      break;
+    }
+    case 'cranial': {     // a flight deck helmet: a hard shell, a cup over each ear, and a tail of hair out of the back
+      cap(0.008, H, { fray: 0.016 });
+      ponytail([0, -0.036, -0.104], { len: 0.24, n: 12, tie: '#f6c81e' });
+      cap(0.024, '#f4f6f7', { front: 0.066, side: 0.034, back: -0.012, f: (a) => (Math.abs(Math.sin(a)) < 0.12 ? 0.004 : 0) });
+      for (const s of [-1, 1]) {
+        m.blob('head', ...at([s * 0.089, 0.004, -0.014]), 0.021 * hs, 0.043 * hs, 0.036 * hs, '#f6c81e', { p: 2.8, seg: 18 }); m.blob('head', ...at([s * 0.105, 0.004, -0.014]), 0.009 * hs, 0.026 * hs, 0.021 * hs, '#12284f', { p: 2.6, seg: 14, ink: 0.002 });
+        m.tube([[0.093, -0.03, -0.004], [0.08, -0.066, 0.02], [0.05, -0.098, 0.05], [0, -0.117, 0.066]].map(([x, y, z]) => ({ p: at([s * x, y, z]), r: 0.0052 * hs, c: '#12284f', b: 'head' })), { seg: 6, ink: 0.002 });
+      }
+      break;
+    }
+    case 'toque': {       // a cook's hat: a tall band with a great soft pleated top flopping to one side
+      cap(0.006, H, { fray: 0.016 }); edges(line0, { n: 44, len: 0.016, seed: 29 });
+      hat([[0.262, 0.012], [0.262, 0.07], [0.25, 0.118], [0.222, 0.143], [0.19, 0.146], [0.16, 0.128], [0.142, 0.108]], '#fbfaf5', { tilt: 0.06, slump: 0.03, f: (a, i) => (i ? 0.0055 * Math.sin(a * 13 + i * 0.35) * Math.min(1, i / 2) + 0.004 * Math.sin(a * 3 + i) : 0) });
+      hat([[0.15, 0.098], [0.149, 0.109], [0.066, 0.108], [0.062, 0.098]], '#eef0ee', { tilt: 0.06 });
+      break;
+    }
     case 'visor': {
       cap(0.01, H, { fray: 0.018 });
       edges(line0, { n: 44, len: 0.018, seed: 19 });
@@ -773,11 +801,11 @@ function head(m, d, crew) {
   // Beard: a shell over the jaw, thick where it grows and sunk into the skin where it doesn't. Big ones hang below the chin.
   if (F.beard && F.beard !== 'stubble' && F.beard !== 'handlebar') {
     const th = { big: 0.016, full: 0.01, goatee: 0.009, chin: 0.008, stache: 0.006 }[F.beard], drop = { big: 0.035, full: 0.012, goatee: 0.022, chin: 0.012 }[F.beard] || 0;
-    const R = 56, C = 44, t0 = 0.46;
+    const R = 56, C = 60, t0 = 0.46;
     m.grid(R + 1, C, (i, j) => {
-      const a = (j / (C - 1) * 2 - 1) * 1.48, t = t0 + (1 - t0) * i / R, p = headPoint(a, Math.min(t, 0.985), F);
+      const a = (j / (C - 1) * 2 - 1) * 2.05, t = t0 + (1 - t0) * i / R, p = headPoint(a, Math.min(t, 0.985), F);
       const n = Math.hypot(p[0], p[1] * 0.6, p[2]) || 1, clump = 0.9 + 0.1 * Math.sin(a * 13 + i * 0.4) * Math.sin(i * 0.7 + a * 5);
-      const k = beardAt(F.beard, p[0], p[1]), off = k > 0.02 ? th * k ** 0.5 * clump : -0.004, low = smooth01((-0.075 - p[1]) / 0.04) * k;
+      const k = beardAt(F.beard, ...p), off = mix(-0.004, th * clump, k ** 0.5), low = smooth01((-0.075 - p[1]) / 0.04) * k;
       return at([p[0] * (1 + off / n), p[1] - low * drop * clump, p[2] * (1 + off / n) + low * drop * 0.3]);
     }, () => ({ c: H, b: 'head' }), { surf: 2, ink: 0.003 });
   }
@@ -786,14 +814,18 @@ function head(m, d, crew) {
   const has = (g) => d.fit.gear.includes(g), hoop = (y, w, r, c, tilt = 0) => m.loft([[w, r - 0.012], [w * 0.8, r], [-w * 0.8, r], [-w, r - 0.012]].map(([o, q]) => { const p = at([0, y + o, -0.008]); return { y: p[1], z: p[2], rx: q * hs * 0.85, rz: q * hs * 1.03, c, b: 'head' }; }), { seg: 30 });
   if (has('band')) hoop(0.06, 0.015, 0.106, crew.trim === '#ffffff' ? '#ffffff' : crew.trim);
   const lens = (s, y, c, rim, rx = 0.03, ry = 0.02) => { m.blob('head', ...at([s * 0.034, y, 0.107]), rx * hs, ry * hs, 0.012 * hs, rim, { p: 2.8, seg: 18 }); m.blob('head', ...at([s * 0.034, y, 0.1125]), rx * 0.78 * hs, ry * 0.74 * hs, 0.011 * hs, c, { p: 2.8, seg: 18, ink: 0 }); };
-  const strap = (y, c, r = 0.006) => m.tube(Array.from({ length: 23 }, (_, i) => {       // worn over the ears, so it swings out round them
-    const a = 0.52 + i / 22 * (TAU - 1.04), x = 0.094 + (y < 0.04 ? 0.017 * Math.exp(-(((Math.PI - Math.abs(Math.PI - a) - 1.82) / 0.42) ** 2)) : 0);
-    return { p: at([Math.sin(a) * x, y, Math.cos(a) * 0.112 - 0.006]), r: r * hs, c, b: 'head' };
+  // Whatever holds them on goes over the tops of the ears: a strap round the back of the head, or a pair of arms that hook down behind.
+  const ear = 1 + 0.18 * (F.nose - 1), over = 0.006 + 0.03 * (F.ear ?? ear), rise = (a, y) => mix(y, Math.max(y, over), smooth01((a - 0.75) / 0.75));
+  const strap = (y, c, r = 0.006) => m.tube(Array.from({ length: 31 }, (_, i) => {
+    const a = 0.52 + i / 30 * (TAU - 1.04), q = Math.PI - Math.abs(Math.PI - a);
+    return { p: at([Math.sin(a) * 0.094, rise(q, y) + r - 0.012 * smooth01((q - 2.1) / 0.9), Math.cos(a) * 0.112 - 0.006]), r: r * hs, c, b: 'head' };
   }), { seg: 6 });
-  if (has('shades')) { for (const s of [-1, 1]) lens(s, 0.012, '#2a1608', '#f0c23a'); m.blob('head', ...at([0, 0.018, 0.112]), 0.014, 0.005, 0.006, '#f0c23a'); strap(0.014, '#f0c23a', 0.004); }
+  const arms = (y, c, r) => { for (const s of [-1, 1]) m.tube([[0.56, 0], [0.8, 0], [1.05, 0], [1.3, 0], [1.5, 0], [1.68, 0], [1.84, 0.004], [1.95, 0.016], [2, 0.032]].map(([a, down]) => ({ p: at([s * Math.sin(a) * (0.09 - down * 0.12), rise(a, y) + r - down, Math.cos(a) * 0.112 - 0.006]), r: r * hs, c, b: 'head' })), { seg: 6 }); };
+  if (has('shades')) { for (const s of [-1, 1]) lens(s, 0.012, '#2a1608', '#f0c23a'); m.blob('head', ...at([0, 0.018, 0.112]), 0.014, 0.005, 0.006, '#f0c23a'); arms(0.014, '#f0c23a', 0.004); }
   if (has('specs')) { for (const s of [-1, 1]) lens(s, 0.012, '#bfe8ff', '#17171c', 0.033, 0.024); m.blob('head', ...at([0, 0.012, 0.116]), 0.014, 0.008, 0.008, '#17171c'); strap(0.012, '#17171c', 0.009); }
-  if (has('readers')) { for (const s of [-1, 1]) lens(s, -0.01, '#cfe0ea', '#f0c23a', 0.026, 0.015); m.blob('head', ...at([0, -0.004, 0.118]), 0.012, 0.004, 0.006, '#f0c23a'); strap(0.002, '#f0c23a', 0.0035); }       // worn low, for looking over
+  if (has('readers')) { for (const s of [-1, 1]) lens(s, -0.01, '#cfe0ea', '#f0c23a', 0.026, 0.015); m.blob('head', ...at([0, -0.004, 0.118]), 0.012, 0.004, 0.006, '#f0c23a'); arms(0.002, '#f0c23a', 0.0035); }       // worn low, for looking over
   if (has('swimgoggles')) { for (const s of [-1, 1]) lens(s, 0.078, '#59d3ea', '#0b3f4a', 0.028, 0.02); m.blob('head', ...at([0, 0.078, 0.108]), 0.012, 0.006, 0.006, '#0b3f4a'); strap(0.074, '#0b3f4a', 0.007); }
+  if (has('goggles')) { for (const s of [-1, 1]) lens(s, 0.082, '#ff9d2e', '#1b1f29', 0.036, 0.024); m.blob('head', ...at([0, 0.082, 0.112]), 0.012, 0.009, 0.008, '#1b1f29'); m.tube(Array.from({ length: 31 }, (_, i) => { const a = 0.5 + i / 30 * (TAU - 1); return { p: at([Math.sin(a) * 0.106, 0.082 - 0.02 * (1 - Math.cos(a)) / 2, Math.cos(a) * 0.12 - 0.006]), r: 0.0075 * hs, c: '#1b1f29', b: 'head' }; }), { seg: 6 }); }      // pushed up on a helmet
   if (has('toothpick')) m.tube([{ p: at([0.016, -0.057, 0.1]), r: 0.003 }, { p: at([0.05, -0.066, 0.165]), r: 0.0024 }].map((q) => ({ ...q, c: '#e8cf9a', b: 'head' })), { seg: 5, ink: 0.003 });
   // Necklaces hang on the torso.
   m.warp = trunk;
@@ -813,6 +845,17 @@ function head(m, d, crew) {
       m.tube([0.026, 0.05, 0.074].map((o) => ({ p: p(o), r: 0.0055, c, b: 'torso' })), { seg: 6, ink: 0.003 });
       for (const o of [0.056, 0.069]) m.blob('torso', ...p(o, 0.009), 0.007, 0.0045, 0.0045, c, { seg: 6, rows: 4, ink: 0.002 });
     }
+  }
+  if (has('neckerchief')) {       // rolled under a sailor's collar and knotted where the V meets
+    for (const s of [-1, 1]) m.tube([[0.074, 1.6], [0.056, 1.545], [0.034, 1.495], [0.006, 1.452]].map(([x, y], i) => ({ p: on(s * x, y, 0.009), r: 0.0095 - i * 0.0006, c: '#12284f', b: 'torso' })), { seg: 7, ink: 0.003 });
+    m.blob('torso', ...on(0, 1.446, 0.014), 0.017, 0.017, 0.013, '#12284f', { p: 2.8, ink: 0.003 });
+    for (const s of [-1, 1]) m.tube([[0.006, 1.436], [0.02, 1.4], [0.031, 1.352]].map(([x, y], i) => ({ p: on(s * x, y, 0.012), r: [0.007, 0.011, 0.013][i], c: '#12284f', b: 'torso' })), { seg: 7, ink: 0.003 });
+  }
+  if (has('paddles')) for (const s of [-1, 1]) {       // signal paddles, slung crosswise on the back
+    const back = (x, y, off) => { const q = hug(m.top, Math.min(1.56, y), Math.PI - x * 4, off); return [x, y, q[2]]; }, P = [[-0.085, 1.2], [0.03, 1.4], [0.13, 1.575]].map(([x, y], i) => back(s * x, y, [-0.022, -0.02, -0.024][i] * (s > 0 ? 1 : 1.5)));
+    m.tube(P.map((p) => ({ p, r: 0.0095, c: '#e9d9b4', b: 'torso' })), { seg: 7, ink: 0.003 });
+    const [x, y, z] = [s * 0.165, 1.645, P[2][2] - 0.004];
+    m.blob('torso', x, y, z, 0.075, 0.082, 0.009, '#ff5a1f', { p: 2.2, seg: 22 }); m.blob('torso', x, y, z, 0.045, 0.05, 0.0125, '#ffe9c4', { p: 2.2, seg: 18, ink: 0 });
   }
   if (has('steel')) drape(0.13, 0.011, '#c3ccd4', 27, true);
   if (has('padlock')) { drape(0.12, 0.0085, '#aeb7bf', 27, true); m.blob('torso', 0, 1.465, hang(1.465, 0.014), 0.03, 0.026, 0.014, '#e2b13c', { p: 5 }); m.tube(Array.from({ length: 7 }, (_, i) => { const a = i / 6 * Math.PI; return { p: [Math.cos(a) * 0.018, 1.49 + Math.sin(a) * 0.024, hang(1.49, 0.014)], r: 0.0055, c: '#c3ccd4', b: 'torso' }; }), { seg: 6 }); }

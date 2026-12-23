@@ -44,15 +44,15 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - [x] Refine Sixth Ave's neck and head proportions, and model ears with some shape on everyone.
 - [x] Keep players' heads apart when one guards another tightly.
 - [x] Look at every player's shorts and shirt hems on narrow stances, where two legs' hems can overlap.
-- [ ] Tidy close-ups: Padlock's strap crosses the middle of his ear, and Carpool's and Tugboat's beards end in a hard edge at the back.
+- [x] Tidy close-ups. Straps and glasses go over the tops of the ears, and full beards run back along the jaw and thin out instead of stopping dead. Check with `/tools/heads.html?only=Padlock,Carpool,Tugboat`.
 - [x] Improve contrast under the Manhattan Bridge. Average outline loss fell from about 17.4% to 9.9% across eight default frames at `/tools/venues.html?court=bridge`, using rounded frame captions. This sample differs from the earlier venue comparison below.
-- [ ] Compare each build in motion at gameplay distance and in replay. Push differences in proportions, stance and follow-through where silhouettes still look alike. Check darker kits against bridge shadows.
+- [x] Tell every build apart in motion. The recordings played the same on everybody, so `src/manner.js` now gives each player their own run, guard and follow-through. Check in flat black with `/tools/shapes.html`. The bridge's asphalt is a step lighter: with the two darkest crews (`/tools/venues.html?court=bridge&crews=2-3&t=8,12,16,20,24,28`) outline loss fell from 18.6% to 12.6%.
 - [x] Give each player distinctive celebrations and reactions to getting crossed, blocked or scored on.
 
 ### P0 · Match accuracy, performance and feel
 
 - [x] Replace the opening loose ball with a timed center jump, tap-back and first possession call. First fresh Shoot tap on JUMP wins. Either teammate can tap in co-op. The camera pulls back for players far from the ball.
-- [ ] Smooth poses on 120 Hz screens. Live poses advance with the 60 Hz game clock while positions are blended between steps. Replays already blend both (`src/replay.js`).
+- [x] Smooth poses on 120 Hz screens. Clocks, speed and facing are blended between steps like positions, for drawing only (`src/between.js`), and replays use the same code.
 - [ ] Playtest tip timing on physical controllers and in local multiplayer (solo timing feels better, 23 December). Check countdown overlap with player labels and make missed timing easier to understand.
 
 - [x] Explain Block Party scoring in the recap. Preserve individual points and show team deductions in the box score. `test/recap.test.js` covers the 19–20 to 21–19 finish, deductions on both sides and the zero floor.
@@ -65,10 +65,11 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 
 ### P1 · Saved tour
 
-- [x] Save a local solo tour. City tour visits the four rival crews at home. The winning basket saves the recruitment choice as pending, signing adds one player to the bench, and lineup swaps persist before the next stop. A loss retries the same opponent. Reopening an unfinished game restarts that stop.
+- [x] Save a local solo tour. City tour visits every rival crew at home. The winning basket saves the recruitment choice as pending, signing adds one player to the bench, and lineup swaps persist before the next stop. A loss retries the same opponent. Reopening an unfinished game restarts that stop.
 - [ ] Create a player with appearance, clothing, attributes, skills and earned upgrades that persist across games.
 - [x] Add three courts: Liberty Island, the Botanical Garden and Yankee Stadium. They are extra places to play; City tour still visits each crew's own home court.
-- [ ] **Next:** give the newer venues rival crews of their own, and add unlockable original legends.
+- [ ] **In progress:** give the newer venues rival crews of their own. Shore Leave has the Intrepid. To come: Huddled Masses (Liberty Island), Late Bloomers (Botanical Gardens) and Extra Innings (Yankee Stadium).
+- [ ] Add unlockable original legends.
 
 ### P2 · On-court choices
 

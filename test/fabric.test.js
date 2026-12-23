@@ -120,3 +120,18 @@ test('with the feet together, neither leg of a garment passes through the other'
     }
   }
 });
+
+test('a shirt never falls in far enough to show the stomach, even upside down', () => {
+  for (const w of everyone) {
+    const b = make(w), p = b.cloth.panels.find((q) => q.shirt); if (!p) continue;
+    let worst = 0; run(b, 2, 60, (t) => {
+      if (!t) return;      // nothing has hung yet
+      for (let i = COLS, r = COLS; i < COLS * 2; i++) {      // the row by the ribs, where cloth and stomach lie closest
+        const mid = [0, 1, 2].map((k) => { let s = 0; for (let j = r; j < r + COLS; j++) s += p.to[j * 3 + k] / COLS; return s; }), o = mid.map((m, k) => p.to[i * 3 + k] - m), l = Math.hypot(...o);
+        worst = Math.max(worst, -o.reduce((s, v, k) => s + v / l * (p.x[i * 3 + k] - p.to[i * 3 + k]), 0) / b.root.scale.y);
+      }
+      b.root.rotation.x = t * 7; b.b.torso.rotation.x = -0.5 * Math.sin(t * 5);
+    });
+    assert.ok(worst < 0.02, `${w.d.name}'s shirt falls ${(worst * 100).toFixed(1)} cm in`);
+  }
+});

@@ -24,13 +24,16 @@ export function headPoint(a, t, F) {
   return [x, y, z];
 }
 
-// How much beard grows at face point (x, y), 0 to 1. Beards are built as a shell in body.js.
-export function beardAt(B, x, y) {
+// How much beard grows at head point (x, y, z), 0 to 1. Beards are built as a shell in body.js.
+export function beardAt(B, x, y, z = 1) {
   const ax = Math.abs(x), mouth = Math.max(0, 1 - ((x / 0.043) ** 2 + ((y + 0.061) / 0.027) ** 2)) ** 0.5;
   const stache = smooth(0.034, 0.024, ax) * smooth(-0.033, -0.038, y) * smooth(-0.054, -0.047, y);
   let m = 0;
   const cheek = -0.046 + Math.max(0, Math.min(1, (ax - 0.03) / 0.05)) * 0.062;        // sideburn down to the mouth corner
-  if (B === 'full' || B === 'big') m = smooth(cheek + 0.005, cheek - 0.007, y) * smooth(0.098, 0.088, ax);
+  if (B === 'full' || B === 'big') {       // a sideburn down the front of the ear, then back along the jaw to its corner, thinning out raggedly
+    const edge = 0.006 - 0.034 * smooth(-0.026, -0.05, y) + 0.03 * smooth(-0.07, -0.1, y) + 0.0016 * Math.sin(y * 420) + 0.0012 * Math.sin(y * 910 + 1);
+    m = smooth(cheek + 0.005, cheek - 0.007, y) * smooth(edge, edge + 0.034, z);
+  }
   if (B === 'goatee') m = smooth(0.036, 0.028, ax) * smooth(-0.052, -0.06, y);
   if (B === 'chin') m = smooth(0.024, 0.017, ax) * smooth(-0.07, -0.078, y);
   if (B === 'stache' || B === 'full' || B === 'big' || B === 'goatee') m = Math.max(m, stache);
@@ -253,6 +256,24 @@ export function paintKit(c, cw, ch, d, crew) {
       c.fillStyle = tone(main, 0.4); c.fillRect(X(0) - 5, 0, 10, split); c.fillStyle = tone(main, 1.25, 40); for (let y = 0; y < split; y += 9) c.fillRect(X(0) - 3, y, 6, 4);
       c.fillStyle = trim; c.fillRect(0, Y(1.42), cw, 30); c.fillRect(0, Y(1.42) + 42, cw, 10);
     }
+    if (print === 'jumper') {      // a sailor's: a square flap down the back and a V in front, both edged with three white lines
+      const flap = (g, col) => { c.fillStyle = col; for (const o of [Math.PI, -Math.PI]) { const w = 0.98 - g * 1.1; c.fillRect(X(o - w), 0, X(o + w) - X(o - w), Y(1.42 + g)); } for (const q of [-1, 1]) { c.beginPath(); c.moveTo(X(0), Y(1.36 + g * 1.5)); c.lineTo(X(q * (1.25 - g * 1.1)), Y(1.6)); c.lineTo(X(q * 2.3), Y(1.6)); c.lineTo(X(q * 2.3), 0); c.lineTo(X(0), 0); c.fill(); } };
+      flap(0, trim); for (const g of [0.014, 0.032, 0.05]) { flap(g, '#ffffff'); flap(g + 0.007, trim); }
+      c.fillStyle = main; c.beginPath(); c.moveTo(X(0), Y(1.5)); c.lineTo(X(0.42), 0); c.lineTo(X(-0.42), 0); c.fill();
+    }
+    if (print === 'hivis') {       // deck crew: silver bands round the chest and over both shoulders, edged in navy
+      const band = (x, y, w, h) => { c.fillStyle = trim; c.fillRect(x - 5, y - 5, w + 10, h + 10); c.fillStyle = W.alt2; c.fillRect(x, y, w, h); };
+      for (const o of [0, Math.PI, -Math.PI]) for (const q of [-1, 1]) band(X(o + q * 0.6) - 13, 0, 26, Y(1.25));
+      for (const y of [1.27, 1.12]) band(-20, Y(y), cw + 40, 26);
+    }
+    if (print === 'apron') {       // a bib apron: neck straps, a pocket, and strings tied round the back
+      const A = W.alt2, tie = tone(A, 0.82); c.fillStyle = A; c.fillRect(0, Y(1.17) - 9, cw, 18);
+      for (const q of [-1, 1]) { c.beginPath(); c.moveTo(X(q * 0.5), Y(1.44)); c.lineTo(X(q * 0.36), Y(1.44)); c.lineTo(X(q * 0.62), 0); c.lineTo(X(q * 0.8), 0); c.fill(); }
+      c.beginPath(); c.moveTo(X(-0.5), Y(1.45)); c.lineTo(X(0.5), Y(1.45)); c.lineTo(X(0.62), Y(1.3)); c.lineTo(X(1.15), Y(1.17)); c.lineTo(X(1.2), split); c.lineTo(X(-1.2), split); c.lineTo(X(-1.15), Y(1.17)); c.lineTo(X(-0.62), Y(1.3)); c.fill();
+      stitch([[X(-0.47), Y(1.435)], [X(0.47), Y(1.435)]], 0, tie, 3); c.strokeStyle = tie; c.lineWidth = 4; c.strokeRect(X(-0.42), Y(1.16), X(0.42) - X(-0.42), 74);
+      c.fillStyle = main; c.font = '900 46px "Arial Narrow", "Helvetica Neue", Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('CHOW', X(0), Y(1.33));
+      for (const o of [Math.PI, -Math.PI]) for (const q of [-1, 1]) { c.fillStyle = A; c.beginPath(); c.ellipse(X(o) + q * 24, Y(1.17), 26, 13, q * 0.5, 0, TAU); c.fill(); c.fillRect(X(o) + q * 12 - 5, Y(1.17), 10, 70); }
+    }
     if (print === 'check') { c.fillStyle = trim; for (let y = 0; y < split; y += 64) for (let x = (y / 64 % 2) * 64; x < cw; x += 128) c.fillRect(x, y, 64, 64); }
   };
   c.fillStyle = top === 'tank' && W.under ? W.under : d.skin; c.fillRect(0, 0, cw, split);
@@ -368,6 +389,7 @@ export function paintKit(c, cw, ch, d, crew) {
   if (bp === 'camo') for (let i = 0; i < 70; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.72)][i % 3]; c.beginPath(); c.ellipse(hash(i + 9) * cw, ch * 0.62 + hash(i * 2.7) * ch * 0.38, 34 + 34 * hash(i * 5.3), 20 + 16 * hash(i * 1.3), hash(i * 4) * 3, 0, TAU); c.fill(); }
   if (bp === 'denim') { c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 2; for (let x = -ch; x < cw; x += 6) { c.beginPath(); c.moveTo(x, ch); c.lineTo(x + ch * 0.38, ch * 0.62); c.stroke(); } }
   if (bp === 'plaid') { c.globalAlpha = 0.45; c.fillStyle = ST; for (let x = 0; x < cw; x += 90) c.fillRect(x, ch * 0.62, 34, ch * 0.38); for (let y = ch * 0.62; y < ch; y += 90) c.fillRect(0, y, cw, 34); c.globalAlpha = 1; }
+  if (bp === 'checks') { c.globalAlpha = 0.6; c.fillStyle = ST; for (let x = 0; x < cw; x += 44) c.fillRect(x, ch * 0.62, 20, ch * 0.38); for (let y = ch * 0.62; y < ch; y += 44) c.fillRect(0, y, cw, 20); c.globalAlpha = 1; }      // cook's trousers
   if (bp === 'board') { c.fillStyle = ST; for (let i = 0; i < 90; i++) { const x = hash(i + 21) * cw, y = ch * 0.62 + hash(i * 3.3 + 1) * ch * 0.38; c.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.ellipse(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 11, 6, a, 0, TAU); } c.fill(); } }
   // Folds first, so stripes and stitching sit on top. Crotch: diagonals from the inseam; knees: soft creases above the hem; long drapes between.
   for (const [u0, y0, u1, y1] of [[0.74, 0.9, 0.62, 0.8], [0.79, 0.9, 0.68, 0.83], [0.76, 0.89, 0.9, 0.81]]) fold([[U(u0), V(y0)], [U((u0 + u1) / 2 + 0.01), V((y0 + y1) / 2)], [U(u1), V(y1)]], 13);
