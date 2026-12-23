@@ -57,7 +57,7 @@ class Mesher {
         this.v.uv.push(...(uv ? uv(i, j) : [0, 0]));
         const cc = colorAt ? colorAt(i, k, r.c) : r.c || '#ffffff'; col.set(cc); this.v.col.push(col.r, col.g, col.b);
         this.v.surf.push(surf ?? r.surf ?? (mat === PLAIN ? this.surfOf(cc) : 0));
-        this.v.si.push(B[w[0]], B[w[1]], 0, 0); this.v.sw.push(1 - w[2], w[2], 0, 0); this.v.out.push(typeof ink === 'function' ? ink(p[i][k]) : ink);
+        this.v.si.push(B[w[0]], B[w[1]], 0, 0); this.v.sw.push(1 - w[2], w[2], 0, 0); this.v.out.push(r.ink ?? (typeof ink === 'function' ? ink(p[i][k]) : ink));
         const t = weave ? weave(i, j) : NONE; this.v.weave.push(t[0], t[1], t[2]); this.v.span.push(t[3], t[4]);
       }
       return at;
@@ -330,9 +330,15 @@ function leg(m, d, s, crew) {
     const pleat = Math.min(1, i / 3) * (0.073 * (0.4 + 0.6 * long) + 0.035 * long * smooth01((hem + 0.16 - y) / 0.16));
     // Shorts hang away from the leg: out to the side and behind, never into the other leg.
     const flare = swing * long * smooth01((0.84 - y) / (0.84 - hem));
+    const cx = x * (1 + 0.08 * long * Math.min(1, i / 3)), power = cut === 'cargo' ? 2.85 : 2.45;
     return {
-      x: x * (1 + 0.08 * long * Math.min(1, i / 3)), y, rx: rx * width, rz: rz * mix(1, width, Math.min(1, i / 3)), p: cut === 'cargo' ? 2.85 : 2.45,
-      f: (a) => 1 + flare * (0.35 + 0.45 * Math.max(0, s * Math.sin(a)) + 0.2 * Math.max(0, -Math.cos(a))) * (1 - 0.9 * Math.max(0, -s * Math.sin(a))) + pleat * (Math.sin(6 * a + s * y * 4) + 0.55 * Math.cos(9 * a - s * y * 6)),
+      x: cx, y, rx: rx * width, rz: rz * mix(1, width, Math.min(1, i / 3)), p: power,
+      // Below the crotch the inner face stops at the middle, flat, or the two hems would pass through each other.
+      f: (a) => {
+        const k = 1 + flare * (0.35 + 0.45 * Math.max(0, s * Math.sin(a)) + 0.2 * Math.max(0, -Math.cos(a))) * (1 - 0.9 * Math.max(0, -s * Math.sin(a))) + pleat * (Math.sin(6 * a + s * y * 4) + 0.55 * Math.cos(9 * a - s * y * 6));
+        const inward = -s * Math.sin(a);
+        return inward > 0 && y < 0.78 ? Math.min(k, (Math.abs(cx) - 0.001) / (rx * width * inward ** (2 / power))) : k;
+      },
       c: '#ffffff', b: bend ? [hip, kn, bend] : follow(y),
     };
   });
@@ -344,7 +350,7 @@ function leg(m, d, s, crew) {
   cloth.push({ ...edge, y: hem + 0.02, rx: edge.rx * 0.81, rz: edge.rz * 0.81, ...(pants ? {} : { surf: INSIDE }) });
   // A dark lining closes the leg opening, so a raised knee never shows daylight through the shorts.
   if (!pants) cloth.push({ ...edge, y: hem + 0.05, rx: 0.05 * k, rz: 0.05 * k, f: undefined, surf: INSIDE });
-  m.loft(cloth, { seg: clothSeg(d), mat: CLOTH, cloth: pants ? null : { name: side + 'Leg', top: Math.min(0.83, hem + 0.34), hem }, ink: crotchInk(d), uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
+  m.loft(cloth, { seg: clothSeg(d), mat: CLOTH, cloth: { name: side + 'Leg', top: pants ? ky + 0.17 : Math.min(0.83, hem + 0.34), hem }, ink: crotchInk(d), uv: (r, u) => [s > 0 ? 1 - u : u, bottomV(d, r.y)] });
   // High-top sneaker: padded collar, an upper with a toe cap and heel counter, criss-cross laces over a tongue,
   // and a white midsole on a dark rubber outsole.
   const sc = d.fit.shoe, f = 1.16 * k ** 0.35, A = J0.hip - J0.knee - J0.ankle, Z = (z) => z * f, bx = x + s * 0.004, G = A - 0.08;
@@ -728,15 +734,38 @@ function hair(m, d, crew, at, hs) {
   }
 }
 
+// Ears, each one surface fanned out from the floor of the bowl: up the inner ridge, down into the groove, over a rolled
+// rim that stands proud at the top and back, then turned in behind until it sinks into the skull. The bottom flattens
+// into a lobe. face.ear sizes them; otherwise they follow the nose, and how far they stick out follows the number.
+function ears(m, d, at, hs) {
+  const size = d.face.ear ?? (1 + 0.18 * (d.face.nose - 1)) * (d.body.fem ? 0.9 : 1), out = 0.0078 * (0.75 + 0.125 * (d.num * 7 % 5)) * (d.body.fem ? 0.85 : 1);
+  const hh = 0.03 * size, hw = 0.0175 * size, dark = shade(d.skin, 0.5), mid = shade(d.skin, 0.68);
+  // [reach toward the outline, height off the ear's base, the same on the lobe, colour of the band from here outward]
+  const R = [[0, 0.0022, 0.0022, dark], [0.45, 0.0012, 0.0045, dark], [0.6, 0.0095, 0.0083, d.skin], [0.74, 0.0042, 0.0083, mid],
+    [0.9, 0.0142, 0.0075, d.skin], [1.04, 0.0085, 0.0045, d.skin], [0.62, -0.006, -0.006, d.skin]];
+  for (const s of [-1, 1]) {
+    const lobeAt = (j) => smooth01((-Math.cos(j / 16 * TAU) - 0.5) / 0.4);
+    m.grid(R.length, 16, (i, j) => {
+      const a = j / 16 * TAU, c = Math.cos(a), q = s * Math.sin(a), [k, high, low] = R[i];       // c: up the ear, q: toward the face
+      // Toward the face the ridge and groove flatten so the bowl opens that way, all but the small flap over the canal.
+      const open = i === 2 || i === 3 ? smooth01((q - 0.45) / 0.4) : 0, flap = open * Math.exp(-(((c + 0.3) / 0.32) ** 2));
+      // The bowl sits forward of and below the middle; the outline narrows to the lobe.
+      const u = (i ? mix(0.22, q * (1 - 0.3 * Math.max(0, -c) ** 1.5), k) : 0.12) * hw, v = (i ? mix(-0.12, c, k) : -0.066) * hh;        // the floor's middle sits level with the ring round it
+      const lift = mix(mix(high, 0.0035, open) + 0.0065 * flap, low, lobeAt(j)) * (i === 4 || i === 5 ? 1 - 0.5 * smooth01((q - 0.35) / 0.6) : 1);        // the rim dies away where it joins the face
+      return at([s * (0.0785 + out * Math.max(0, Math.min(1, (1 - u / hw) / 2)) + lift * size * 0.82), 0.002 + v, -0.014 + u - 0.22 * v]);
+    }, (i) => ({ c: R[i][3], b: 'head', ink: i < 4 ? 0 : 0.0024 }), { surf: SKIN, colorAt: (i, j, c) => (lobeAt(j) > 0.5 || (i === 2 && s * Math.sin(j / 16 * TAU) > 0.8 && Math.cos(j / 16 * TAU) < 0) ? d.skin : c) });       // no ink inside: its shell would show through the bowl
+  }
+}
+
 // ---------------------------------------------------------------- head, hair and headgear
 const HS = 1.14;      // slight caricature: heads run a touch large
 function head(m, d, crew) {
-  const cy = J0.neck + 0.166, big = Math.max(0, d.body.w - 1.05), hs = HS * d.body.head * (1 + 0.68 * big), F = d.face;        // broad players get a head to match
+  const cy = J0.neck + 0.166 - (d.body.tuck || 0), big = Math.max(0, d.body.w - 1.05), hs = HS * d.body.head * (1 + 0.68 * big), F = d.face;        // broad players get a head to match
   const at = ([x, y, z]) => [x * hs, cy + y * hs, 0.012 + z * hs];
   const SEG = 72, ROWS = 50;
   // Wind from skull to collar so the neck faces out. The paired tendons
   // run from behind the ears toward the notch between the collarbones.
-  const neck = Math.sqrt(d.body.m), bull = (y) => 1 + big * (0.6 + 1.1 * smooth01((1.72 - y) / 0.09));      // and a thick neck running into the traps
+  const neck = Math.sqrt(d.body.m) * (d.body.neck || 1), bull = (y) => 1 + big * (0.6 + 1.1 * smooth01((1.72 - y) / 0.09));      // and a thick neck running into the traps
   // A closed collar hides the base, which then stays inside the shirt; a scooped one shows it spreading into the chest.
   const shut = d.fit.top !== 'tank' || d.wear?.under;
   m.loft([[1.795, 0.061, 1.42], [1.753, 0.056, 1.15], [1.712, 0.052, 0.86],
@@ -748,10 +777,7 @@ function head(m, d, crew) {
     })).concat(shut ? [1.65, 1.63].map((y) => ({ y, point: (a) => hug(m.top, y, a, -0.007), c: d.skin, b: 'torso' })) : []), { seg: 24, ink: 0.003 });
   const ang = (j) => { const u = j / SEG * 2 - 1; return Math.PI * (0.45 * u + 0.55 * u ** 3); };
   m.grid(ROWS + 1, SEG, (i, j) => at(headPoint(ang(j), i / ROWS, F)), () => ({ c: '#ffffff', b: 'head' }), { mat: FACE, ink: 0.0045, uv: (i, j) => [j / SEG, (Math.cos(i / ROWS * Math.PI) + 1) / 2] });
-  for (const s of [-1, 1]) {
-    const e = (x, y, z, rx, ry, rz, c, o) => { const q = at([s * x, y, z]); m.blob('head', ...q, rx * hs, ry * hs, rz * hs, c, o); };
-    e(0.086, 0.002, -0.012, 0.011, 0.028, 0.017, d.skin); e(0.092, 0.003, -0.008, 0.008, 0.017, 0.009, shade(d.skin, 0.62), { ink: 0 });
-  }
+  ears(m, d, at, hs);
 
   const H = d.hairCol, tips = d.tips || H;
   // Beard: a shell over the jaw, thick where it grows and sunk into the skin where it doesn't. Big ones hang below the chin.
@@ -759,7 +785,7 @@ function head(m, d, crew) {
     const th = { big: 0.016, full: 0.01, goatee: 0.009, chin: 0.008, stache: 0.006 }[F.beard], drop = { big: 0.035, full: 0.012, goatee: 0.022, chin: 0.012 }[F.beard] || 0;
     const R = 56, C = 44, t0 = 0.46;
     m.grid(R + 1, C, (i, j) => {
-      const a = (j / (C - 1) * 2 - 1) * 1.55, t = t0 + (1 - t0) * i / R, p = headPoint(a, Math.min(t, 0.985), F);
+      const a = (j / (C - 1) * 2 - 1) * 1.48, t = t0 + (1 - t0) * i / R, p = headPoint(a, Math.min(t, 0.985), F);
       const n = Math.hypot(p[0], p[1] * 0.6, p[2]) || 1, clump = 0.9 + 0.1 * Math.sin(a * 13 + i * 0.4) * Math.sin(i * 0.7 + a * 5);
       const k = beardAt(F.beard, p[0], p[1]), off = k > 0.02 ? th * k ** 0.5 * clump : -0.004, low = smooth01((-0.075 - p[1]) / 0.04) * k;
       return at([p[0] * (1 + off / n), p[1] - low * drop * clump, p[2] * (1 + off / n) + low * drop * 0.3]);
@@ -770,7 +796,10 @@ function head(m, d, crew) {
   const has = (g) => d.fit.gear.includes(g), hoop = (y, w, r, c, tilt = 0) => m.loft([[w, r - 0.012], [w * 0.8, r], [-w * 0.8, r], [-w, r - 0.012]].map(([o, q]) => { const p = at([0, y + o, -0.008]); return { y: p[1], z: p[2], rx: q * hs * 0.85, rz: q * hs * 1.03, c, b: 'head' }; }), { seg: 30 });
   if (has('band')) hoop(0.06, 0.015, 0.106, crew.trim === '#ffffff' ? '#ffffff' : crew.trim);
   const lens = (s, y, c, rim, rx = 0.03, ry = 0.02) => { m.blob('head', ...at([s * 0.034, y, 0.107]), rx * hs, ry * hs, 0.012 * hs, rim, { p: 2.8, seg: 18 }); m.blob('head', ...at([s * 0.034, y, 0.1125]), rx * 0.78 * hs, ry * 0.74 * hs, 0.011 * hs, c, { p: 2.8, seg: 18, ink: 0 }); };
-  const strap = (y, c, r = 0.006) => m.tube(Array.from({ length: 15 }, (_, i) => { const a = 0.52 + i / 14 * (TAU - 1.04); return { p: at([Math.sin(a) * 0.094, y, Math.cos(a) * 0.112 - 0.006]), r: r * hs, c, b: 'head' }; }), { seg: 6 });
+  const strap = (y, c, r = 0.006) => m.tube(Array.from({ length: 23 }, (_, i) => {       // worn over the ears, so it swings out round them
+    const a = 0.52 + i / 22 * (TAU - 1.04), x = 0.094 + (y < 0.04 ? 0.017 * Math.exp(-(((Math.PI - Math.abs(Math.PI - a) - 1.82) / 0.42) ** 2)) : 0);
+    return { p: at([Math.sin(a) * x, y, Math.cos(a) * 0.112 - 0.006]), r: r * hs, c, b: 'head' };
+  }), { seg: 6 });
   if (has('shades')) { for (const s of [-1, 1]) lens(s, 0.012, '#2a1608', '#f0c23a'); m.blob('head', ...at([0, 0.018, 0.112]), 0.014, 0.005, 0.006, '#f0c23a'); strap(0.014, '#f0c23a', 0.004); }
   if (has('specs')) { for (const s of [-1, 1]) lens(s, 0.012, '#bfe8ff', '#17171c', 0.033, 0.024); m.blob('head', ...at([0, 0.012, 0.116]), 0.014, 0.008, 0.008, '#17171c'); strap(0.012, '#17171c', 0.009); }
   if (has('swimgoggles')) { for (const s of [-1, 1]) lens(s, 0.078, '#59d3ea', '#0b3f4a', 0.028, 0.02); m.blob('head', ...at([0, 0.078, 0.108]), 0.012, 0.006, 0.006, '#0b3f4a'); strap(0.074, '#0b3f4a', 0.007); }

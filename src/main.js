@@ -2,6 +2,7 @@
 import { Stage, breathe as paint } from './stage.js';
 import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
+import { SLAMS } from './dunks.js';
 import { recap, portrait, wire } from './recap.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
 import { createGame, step, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
@@ -27,6 +28,7 @@ const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bul
 const crewBullet = (c) => bullet(c.letter, c.main);
 
 // ---------------------------------------------------------------- menu
+const slamOf = (def) => SLAMS[def.swag.slam].name;
 const STATS = [['Run', 'spd'], ['Shot', 'sht'], ['Dunk', 'dnk'], ['Stop', 'def']];
 
 function drawMenu() {
@@ -43,6 +45,7 @@ function drawMenu() {
   const player = crew.players[pick.featured];
   $('#profile').innerHTML = `<h2 style="--letters:${Math.max(...player.name.split(' ').map(w => w.length))}">${player.name}</h2>
     <p>${player.tag}</p>
+    <p class="own">Signature <b>${slamOf(player)}</b></p>
     <div id="ratings">${STATS.map(([n, k]) => `<div class="stat">${n}<i style="--v:${player[k] * 10}%"></i><b>${player[k]}</b></div>`).join('')}</div>`;
   $('[data-row=mode]').innerHTML = MODES.map(([n], i) => `<button data-mode="${i}" aria-pressed="${i === pick.mode}">${n}</button>`).join('');
   $('#stops').innerHTML = COURTS.map((c, i) => `<button class="stop" data-court="${i}" aria-pressed="${i === pick.court}"><i></i><b>${c.station}</b><div class="rt">${c.lines.map(([t, col]) => bullet(t, col)).join('')}</div></button>`).join('');
@@ -214,9 +217,10 @@ function onEvent(e) {
   switch (e.type) {
     case 'tip': sfx('whistle'); break;
     case 'tipWon': call(`${game.crews[e.team].name} · First ball`, 0.1, game.crews[e.team]); break;
-    case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(line(e.type), 0, crew); burst(e.p, crew); break;
+    case 'dunk': case 'oop': sfx('slam'); slow = 0.22; call(e.big ? `${slamOf(e.p.def)}!` : line(e.type), 0, crew); burst(e.p, crew); break;
     case 'swish': sfx('chain'); if (e.pts === 2) call(line('deep'), 0, crew); break;
     case 'rim': sfx('rim'); break;
+    case 'signature': sfx('ooh'); break;
     case 'block': sfx('block'); slow = Math.min(slow, 0.5); call(line('block'), 0, crew); burst(e.p, crew); break;
     case 'steal': sfx('steal'); call(line('steal'), 1.2, crew); break;
     case 'ankles': sfx('squeak'); slow = Math.min(slow, 0.6); call(line('ankles'), 1, crew); break;

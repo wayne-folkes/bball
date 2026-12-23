@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#3b4a5c}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script></head><body>
+<script type="module">
+// Body language check: all 15 players across, each losing a point, being crossed over, and being knocked down.
+// ?show=sore,proud,stumble,down  ?t=0.5 (seconds into it)  ?crew=1 for one crew, larger  ?turn=0.5 (which way they face)
+import * as THREE from 'three';
+import { CREWS } from '../src/teams.js';
+import { Baller } from '../src/players.js';
+import { rimLight } from '../src/body.js';
+import { createGame, DT } from '../src/sim.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, rows = (q.get('show') || 'sore,stumble,down').split(','), T = +(q.get('t') || 0.5), one = q.has('crew');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.appendChild(r.domElement); r.setScissorTest(true);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b4a5c'); scene.add(new THREE.HemisphereLight('#dfe8ff', '#404050', 1.6)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); sun.position.set(3, 6, 6); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshStandardMaterial({ color: '#56677c' })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+rimLight.rimL.value.set('#ff4fa0'); rimLight.rimR.value.set('#4fd8ff'); rimLight.rimPx.value = H / 900;
+const who = CREWS.flatMap((c, ci) => c.players.map((_, i) => [ci, i])).filter(([c]) => !one || c === +q.get('crew')), w = W / who.length, h = H / rows.length, cam = new THREE.PerspectiveCamera(30, w / h, 0.05, 60);
+who.forEach(([ci, i], col) => rows.forEach((what, j) => {
+  const g = createGame(CREWS[ci], CREWS[(ci + 1) % 5], [], 5), p = g.players[i], b = new Baller(p.def, g.crews[0]); scene.add(b.root);
+  Object.assign(p, { x: 0, z: 0, px: 0, pz: 0, face: +(q.get('turn') || 0.45), vx: 0, vz: 0 }); g.phase = 'play'; g.offense = 1; g.ball.holder = g.players[4]; Object.assign(g.ball, { x: 0, z: 6 });
+  for (let k = 0; k < 30; k++) b.update(p, g, DT, k * DT, 1);
+  if (what === 'sore') { g.phase = 'scored'; g.scorer = g.players[4]; } else if (what === 'proud') { b.react('hype', 9); b.feel('proud'); } else { p.state = what; p.t = 0; }
+  for (let t = 0; t < T; t += DT) { p.t = t; g.phaseT = t; b.update(p, g, DT, 0.5 + t, 1); }
+  b.root.updateMatrixWorld(true); const low = what === 'down' ? 0.7 : 1.15; cam.position.set(0, low + 0.5, one ? 6 : 8.6); cam.lookAt(0, low, 0);
+  r.setViewport(col * w, H - (j + 1) * h, w, h); r.setScissor(col * w, H - (j + 1) * h, w, h); r.render(scene, cam); scene.remove(b.root);
+}));
+document.title = 'ready';
+</script></body></html>

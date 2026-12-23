@@ -2,14 +2,35 @@
 import * as THREE from 'three';
 import { makeParts, freeParts, inkMat, BONES, J, LEG } from './body.js';
 import { Drape, spareBones } from './fabric.js';
-import { IDLES, PARTIES, arms } from './poses.js';
+import { IDLES, PARTIES, SORES, TRIPS, FALLS, arms } from './poses.js';
+import { SLAMS, slamPose } from './dunks.js';
 import { show, solve, mirror } from './showcase.js';
 import { EXTRA_FACES, perform, sizeUp, single, LEFT } from './routine.js';
-import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL } from './sim.js';
+import { clamp, HOOP_X, INTRO, RIM_Y, SIZE, TRICK_T, SHOT_IDEAL, SIGNATURE, signature } from './sim.js';
 import { BONES as MOVERS, CLIPS, sample, flipSides, bounce, gait } from './moves.js';
 
 // Rig parts by group, so a pose can borrow just the legs, or just the arms, from the recordings.
 const GROUP = { body: 'core', torso: 'core', head: 'head', lSh: 'arms', lEl: 'arms', rSh: 'arms', rEl: 'arms' }, Q = MOVERS.map(() => new THREE.Quaternion()), ID = new THREE.Quaternion(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), P3 = new THREE.Vector3();
+// Keeps heads out of each other when somebody is being guarded tightly. Whoever hasn't got the ball leans back from the hips,
+// a little more each frame until there is daylight, then lets go slowly. list: ballers with their players, after they have all moved.
+const SKULL = 0.158, HA = new THREE.Vector3(), HB = new THREE.Vector3();
+export function apart(ballers, g, dt) {
+  const busy = (p) => p.state === 'dunk' || p.state === 'down' || g.ball.holder === p;
+  for (const b of ballers) if (b.shy) { const k = Math.exp(-dt * 2.5); b.shy.x *= k; b.shy.z *= k; }
+  for (let i = 0; i < ballers.length; i++) for (let j = i + 1; j < ballers.length; j++) {
+    const p = g.players[i], q = g.players[j], A = ballers[i], B = ballers[j];
+    if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 > 2.2 || busy(p) && busy(q)) continue;
+    A.b.head.updateWorldMatrix(true, false); B.b.head.updateWorldMatrix(true, false);
+    A.b.head.localToWorld(HA.set(0, 0.17, 0)); B.b.head.localToWorld(HB.set(0, 0.17, 0));
+    let x = HA.x - HB.x, z = HA.z - HB.z, d = Math.hypot(x, z);
+    // A little early if they are closing fast, or two players running past each other would already have collided.
+    const soon = clamp(-(x * (p.vx - q.vx) + z * (p.vz - q.vz)) / (d || 1), 0, 5) * 0.07, close = SKULL * (A.root.scale.y + B.root.scale.y) + 0.07 + soon - HA.distanceTo(HB); if (close <= 0) continue;
+    if (d < 0.03) { x = p.x - q.x; z = p.z - q.z; d = Math.hypot(x, z) || 1; }
+    const push = Math.min(close * dt * 24, dt * 2.6) / d, share = busy(p) ? 0 : busy(q) ? 1 : 0.5;
+    for (const [b, w] of [[A, share], [B, share - 1]]) if (w) { const s = b.shy ??= { x: 0, z: 0 }; s.x += x * push * w * 1.6; s.z += z * push * w * 1.6; const m = Math.hypot(s.x, s.z); if (m > 0.5) { s.x *= 0.5 / m; s.z *= 0.5 / m; } }
+  }
+}
+
 const EASED = [...MOVERS, 'lWr', 'rWr'];      // the recordings stop at the elbow, but wrists have to carry over between moves too
 const JOINTS = ['by', 'lx', 'lz', 'spin', 'flip', 'tx', 'ty', 'hx', 'hy', 'hz', 'lsx', 'lsz', 'ltw', 'lex', 'rsx', 'rsz', 'rtw', 'rex',
   'lhx', 'lhz', 'lkx', 'rhx', 'rhz', 'rkx', 'lwx', 'lwy', 'lwz', 'rwx', 'rwy', 'rwz', 'lc', 'rc', 'li', 'ri'];
@@ -85,21 +106,31 @@ export class Baller {
 
   setMood(m) { if (this.mood !== m) { this.mood = m; this.parts.mats[2].map = this.parts.face(m); } }
   react(mood, secs) { this.moodT = secs; this.setMood(mood); }
+  // A gesture to go with it: 'sore' for whoever got beaten, 'proud' for whoever did it.
+  feel(way) { this.act = { way, t: 0 }; }
+  // What their body is saying right now, if they have a moment to say it. Never with the ball, never at a run.
+  gesture(p, g, speed, has) {
+    if (p.state !== 'run' || has || g.lineup) return null;
+    if (g.phase === 'over') return g.winner === p.team ? null : 'sore';
+    if (this.act && speed < 3) return this.act.way;
+    return g.phase === 'scored' && g.scorer && g.scorer.team !== p.team && p !== g.inbounder && speed < 1.5 && g.phaseT < 1.9 ? 'sore' : null;
+  }
 
   // Hand-posed layer: attitude, celebrations and the moves nobody has recorded. The recordings carry everything else.
   target(p, g, time) {
-    const W = this.def.swag, T = {}, t = time + this.def.num * 1.7, u = p.t, has = g.ball.holder === p, speed = Math.hypot(p.vx, p.vz);
+    const W = this.def.swag, T = {}, t = time + this.def.num * 1.7, u = p.t, has = g.ball.holder === p, speed = Math.hypot(p.vx, p.vz), says = this.says = this.gesture(p, g, speed, has);
     for (const j of JOINTS) T[j] = 0;
     Object.assign(T, { by: -0.045, lx: W.lean, lhx: -0.24, rhx: -0.24, lkx: 0.34, rkx: 0.34, lhz: 0.1, rhz: -0.1, lsx: -0.1, rsx: -0.1, lsz: 0.2, rsz: -0.2, lex: -0.35, rex: -0.35, lc: 0.4, rc: 0.4 });
     if (g.lineup || (g.phase === 'tip' && !(Math.abs(p.x) < 2))) Object.assign(T, IDLES[W.idle](t));
+    if (p.state !== 'dunk' || (p.kind < 3)) this.wound = null;
     switch (p.state) {
       case 'run':
         if (this.inb) Object.assign(T, { ...arms([-1.05, 0.32, 0.55, -1.25]), lwy: -0.5, rwy: 0.5, lc: 0.25, rc: 0.25 });      // two hands on it, looking for a cutter
         else if (has) { const d = -0.35 + this.ballUp * 0.5; Object.assign(T, this.hand ? { lwy: -1.4, lwx: d, lc: 0.1, li: 0.1 } : { rwy: 1.4, rwx: d, rc: 0.1, ri: 0.1 }); }
+        else if (says) Object.assign(T, (says === 'sore' ? SORES[W.sore] : PARTIES[W.party])(t, this.act?.t ?? (g.phase === 'over' ? g.phaseT % 3 : g.phaseT)));
         else if (g.phase === 'scored' || g.phase === 'over') {
           const won = g.phase === 'over' ? g.winner === p.team : g.scorer?.team === p.team;
           if (g.scorer === p || (g.phase === 'over' && won)) Object.assign(T, speed > 3.5 ? { ...arms([-0.5, 0.2, 0.25, -1], PARTIES[W.party](t, g.phaseT).rsx < -1.4 ? [-2.7, 0.2, 0, -0.3] : [-0.6, 0.2, 0.25, -1]), rc: 1, ri: 0 } : PARTIES[W.party](t, g.phase === 'over' ? g.phaseT % 2 : g.phaseT));
-          else if (g.phase === 'over') Object.assign(T, { ...arms([-2.5, 0.75, 0.6, -2.1]), hx: 0.3, lx: 0.1 });     // hands on head
           else if (won) Object.assign(T, { ...arms([-0.4, 0.2, 0.2, -0.9], [-2.5 + Math.sin(t * 9) * 0.3, 0.25, 0, -0.5]), rc: 1 });
         } else if (g.phase === 'play' && g.offense !== p.team) Object.assign(T, { lc: 0.05, rc: 0.05, li: 0.05, ri: 0.05, lwx: -0.5, rwx: -0.5 });
         break;
@@ -131,14 +162,10 @@ export class Baller {
           : { lx: 0.35 + 0.35 * f, ty: 0.65 * f, rsx: -1.4, rsz: 0.2, rex: -0.12, rc: 0, lsx: 0.35, lsz: 0.7, lhx: 0.55, rhx: -1.05, rkx: 1.0, lkx: 0.4, by: -0.2, hx: -0.4 });
         break;
       }
-      case 'stumble': {
-        const w = Math.sin(u * 15) * (1.1 - u);
-        Object.assign(T, { by: -0.3, lx: -0.42, lz: w * 0.55, ...arms([-1.4 + w, 1.35, 0, -0.3], [-1.4 - w, 1.35, 0, -0.3]), lc: 0, rc: 0, lhx: -1.15, rhx: 0.2 + w, lkx: 1.2, rkx: 1.3, hx: 0.2, hz: w * 0.4 });
-        break;
-      }
+      case 'stumble': Object.assign(T, TRIPS[W.trip](u)); break;
       case 'down': {
         const rise = clamp((u - 0.8) / 0.45, 0, 1), fall = clamp(u / 0.22, 0, 1) * (1 - rise);
-        Object.assign(T, { flip: -1.42 * fall, by: -0.8 * fall - 0.9 * rise * (1 - rise), ...arms([-1.2, 1.2, 0, -0.4], [-0.8, 1.3, 0, -0.6]), lhx: -1.0 * fall, rhx: -0.3 * fall, lkx: 1.1, rkx: 0.5, hx: 0.3 * fall, lc: 0.1, rc: 0.1 });
+        Object.assign(T, { lc: 0.1, rc: 0.1 }, FALLS[W.fall](fall)); T.by -= 0.9 * rise * (1 - rise);
         break;
       }
       case 'dunk': {
@@ -147,9 +174,16 @@ export class Baller {
         Object.assign(T, { by: 0, lx: 0.02, hx: -0.35, lhx: -1.35, lkx: 1.7, rhx: 0.25, rkx: 1.25, lsx: -0.5, lsz: 1.05, lex: -0.4, lc: 0, rsx: -3.35, rsz: -0.08, rtw: 0, rex: -0.85, rwy: 1.4, rwx: -0.3, rc: 0.3, ri: 0.3, ty: 0.25 });
         if (p.kind === 1) Object.assign(T, { ...arms([-3.25, 0.02, 0, -1.0]), lhx: -1.1, rhx: -1.0, lkx: 1.6, rkx: 1.7, ty: 0 });
         if (p.kind === 2) Object.assign(T, { lhx: -0.8, rhx: 0.75, lkx: 0.5, rkx: 0.9, rsx: -3.7 + k * 0.5, lx: 0.2 });      // full gallop
-        if (p.kind === 3) T.spin = k * Math.PI * 2;
-        if (p.kind === 4) T.flip = -k * Math.PI * 2;
-        if (!p.slammed) {              // gather, stretch, then whip the arm through
+        const turn = clamp((k - 0.16) / 0.84, 0, 1) * Math.PI * 2;      // not straight away: held on, it becomes a signature instead
+        if (p.kind === 3) T.spin = turn;
+        if (p.kind === 4) T.flip = -turn;
+        if (p.kind >= 3 && p.kind !== SIGNATURE.kind) this.wound = { spin: T.spin, flip: T.flip };      // how far round they had got, to come out of it smoothly
+        const own = signature(p);
+        if (own) {
+          const m = clamp((k - p.sigK) / (0.72 - p.sigK), 0, 1), move = slamPose(this.def, m); Object.assign(T, move);
+          if (this.wound) { const w = 1 - THREE.MathUtils.smoothstep(m, 0, 0.55); T.spin += this.wound.spin * w; T.flip += this.wound.flip * w; }
+          if (p.oop && g.ball.holder !== p) Object.assign(T, { rsx: -2.7, rsz: -0.15, rtw: 0, rex: -0.25 });      // hand up for the lob, whatever the rest is doing
+        } else if (!p.slammed) {              // gather, stretch, then whip the arm through
           const load = Math.sin(clamp(k / 0.55, 0, 1) * Math.PI / 2), hang = Math.sin(k * Math.PI);
           T.rsx += (1 - load) * 1.9 - hang * 0.25; T.rex -= (1 - load) * 1.1 + hang * 0.35; T.lx += 0.22 - k * 0.42; T.ty += (k - 0.5) * 0.7 * (p.kind === 1 ? 0.3 : 1);
           T.lhx -= hang * 0.35; T.lkx += hang * 0.35; T.rhx += (k - 0.4) * 0.5; T.rkx += hang * 0.3; T.lsx -= hang * 0.5; T.lsz += hang * 0.35; if (p.kind === 1) T.lsx = T.rsx;
@@ -163,7 +197,7 @@ export class Baller {
         }
         if (k > 0.86 || p.slammed) Object.assign(T, { rsx: p.partyShot ? 2 * Math.PI - 2.7 : -2.7, rex: -0.05, rwx: 0.9, lx: 0.2 });
         if (p.slammed) { const s = Math.sin((u - p.hangT) * 11) * 0.4; T.lhx = -0.5 + s; T.rhx = -0.3 + s; T.lkx = 0.9 - s; T.rkx = 1 - s * 0.6; T.lx = -0.1 - s * 0.3; }      // swing on the rim
-        if (p.slammed) Object.assign(T, { ...arms([-2.8, 0.1, 0, -0.08]), lc: 1, rc: 1, li: 1, ri: 1, lhx: -0.9, rhx: -0.55, lkx: 1.3, rkx: 1.2, by: Math.sin(time * 13) * 0.04, spin: 0, flip: 0, ty: 0 });
+        if (p.slammed) Object.assign(T, { ...arms([-2.8, 0.1, 0, -0.08]), lc: 1, rc: 1, li: 1, ri: 1, lhx: -0.9, rhx: -0.55, lkx: 1.3, rkx: 1.2, by: Math.sin(time * 13) * 0.04, spin: 0, flip: 0, ty: 0 }, own ? { hy: 0, lz: 0, ...SLAMS[W.slam].hang(u - p.hangT) } : {});
         break;
       }
     }
@@ -177,7 +211,7 @@ export class Baller {
   handle(p, g, dt) {
     const has = g.ball.holder === p, sp = Math.hypot(p.vx, p.vz), live = has && g.phase === 'play' && !g.lineup && !g.podium;
     this.plan = null; this.sizing = false;
-    if (!has) { this.hand = 0; this.side = 0; this.ballMode = ''; } else if (p.state !== 'run' && p.state !== 'trick') this.hand = 0;
+    if (!has) { this.hand = 0; this.side = 0; this.ballMode = ''; } else if (p.state !== 'run' && p.state !== 'trick') this.hand = +(p.state === 'dunk' && signature(p) && !p.slammed && (((p.t - p.wait) / p.T - p.sigK) / (0.72 - p.sigK)) < (SLAMS[this.def.swag.slam].left || 0));
     if (has && p.state === 'trick' && this.trick !== p.trickN) this.from = this.froms[p.trickN] ??= this.hand;      // remembered, so a replay starts from the same hand
     // Standing with a live dribble: size the defender up.
     this.sizeT = live && p.state === 'run' && sp < 0.6 ? this.sizeT + dt : 0;
@@ -220,7 +254,7 @@ export class Baller {
     this.u = (((this.u + (name === 'back' ? -1 : 1) * dt / c.t * (moving ? clamp(sp / c.v, 0.75, 1.85) : 1)) % 1) + 1) % 1;
     if (g.lineup || g.podium && !still || (g.phase === 'tip' && !set)) return { core: 0.4, legs: 0.35, arms: 0, head: 0.4 };
     if (p.state === 'steal') return { core: 0.35, legs: 0.6, arms: 0, head: 0 };
-    if (!has && (g.phase === 'over' || (g.phase === 'scored' && g.scorer?.team === p.team))) return { core: still ? 0.15 : 0.8, legs: still ? 0 : 1, arms: 0, head: 0 };
+    if (this.says || !has && (g.phase === 'over' || (g.phase === 'scored' && g.scorer?.team === p.team))) return { core: still ? 0.15 : 0.8, legs: still ? 0 : 1, arms: 0, head: 0 };
     return full;
   }
 
@@ -229,7 +263,7 @@ export class Baller {
 
   // Lay the recording over the hand-made pose, then carry over whatever motion was already there.
   blend(p, g, dt) {
-    const w = this.choose(p, g, dt), b = this.b, c = CLIPS[this.name], key = p.state + (w ? this.name + (this.flipped(p) ? 'L' : '') : this.sizing ? 'size' : '') + (this.plan ? 'p' : '') + (p.slammed ? 1 : 0) + (g.phase === 'scored' && g.scorer?.team === p.team ? 's' : '') + (p.state === 'trick' ? p.trickN : '');
+    const w = this.choose(p, g, dt), b = this.b, c = CLIPS[this.name], key = p.state + (w ? this.name + (this.flipped(p) ? 'L' : '') : this.sizing ? 'size' : '') + (this.plan ? 'p' : '') + (p.slammed ? 1 : 0) + (this.says || (g.phase === 'scored' && g.scorer?.team === p.team ? 's' : '')) + (p.state === 'dunk' && signature(p) ? 'own' : '') + (p.state === 'trick' ? p.trickN : '');
     const hip = P3.set(b.body.position.x, b.body.position.y - J.body, b.body.position.z);
     if (w) { const m = sample(c, this.u, Q).multiplyScalar(LEG / 0.85); if (this.flipped(p)) flipSides(Q, m); hip.lerp(m, w.legs); MOVERS.forEach((n, i) => b[n].quaternion.slerp(Q[i], w[GROUP[n] || 'legs'])); if (this.low > 0.002) this.bend(this.low, hip); }
     if (key !== this.key) {                    // new move: remember how far we are from it, and let that fade
@@ -246,6 +280,9 @@ export class Baller {
     if (this.dip > 0.004 && w && p.y <= 0) this.bend(this.dip, hip);
     hip.y -= this.plant(p, hip, dt);
     b.body.position.set(hip.x, J.body + hip.y, hip.z);
+    // Leaning away from somebody's face (see apart, below).
+    const shy = this.shy, far = shy ? Math.hypot(shy.x, shy.z) : 0;
+    if (far > 0.002) { const s = Math.sin(p.face), c = Math.cos(p.face); b.torso.quaternion.premultiply(QT.setFromAxisAngle(P3.set((shy.x * s + shy.z * c) / far, 0, (shy.z * s - shy.x * c) / far), far)); b.head.quaternion.premultiply(QT.setFromAxisAngle(P3, -far * 0.6)); }
     // Where the hips ended up carries the ball along, less so near the floor.
     if (this.plan) this.planBall.addScaledVector(P3.copy(b.body.position).sub(this.grip), clamp(this.planBall.y / 0.6, 0, 1));
 
@@ -292,9 +329,11 @@ export class Baller {
   // Faces follow the game unless something just happened to them.
   think(p, g, dt) {
     this.moodT = Math.max(0, (this.moodT || 0) - dt);
+    if (this.act && ((this.act.t += dt) > 1.4 || p.state !== 'run' && this.act.t > 0.8)) this.act = null;
     if (this.moodT > 0) return;
     if (g.lineup && p.idx != null) return this.setMood(['cool', 'cool', 'grit'][p.idx]);
     if (p.state === 'down' || p.state === 'stumble') this.setMood('shock');
+    else if (p.state === 'dunk' && !p.slammed && signature(p) && SLAMS[this.def.swag.slam].face) this.setMood(SLAMS[this.def.swag.slam].face);
     else if (p.state === 'dunk' || p.fire) this.setMood(p.slammed ? 'hype' : 'grit');
     else if (g.phase === 'over') this.setMood(g.winner === p.team ? 'hype' : 'shock');
     else if (g.phase === 'scored') this.setMood(g.scorer === p ? 'hype' : g.scorer?.team === p.team ? 'hype' : 'grit');
@@ -328,7 +367,7 @@ export class Baller {
     if (!(w > 0.002)) return;
     const R = this.rim ??= { ball: new THREE.Vector3(), into: new THREE.Vector3(), left: new THREE.Vector3(), move: new THREE.Vector3(), hands: [1, -1].map((s) => ({ s, at: new THREE.Vector3(), way: new THREE.Vector3(), palm: new THREE.Vector3(), w: 0 })) };
     const b = this.b, size = this.root.scale.y;
-    if (on) { R.x = Math.sign(this.root.position.x) * HOOP_X; R.hang = p.slammed ? ease((p.t - p.hangT) / 0.13) : 0; R.two = p.kind === 1 && !p.partyShot; R.drop = ease((k - 0.68) / 0.32); }
+    if (on) { R.x = Math.sign(this.root.position.x) * HOOP_X; R.hang = p.slammed ? ease((p.t - p.hangT) / 0.13) : 0; R.two = this.twoHands(p); R.drop = ease((k - 0.68) / 0.32); }
     const { into, left, ball, move } = R, h = R.hang;
     into.set(R.x - this.root.position.x, 0, -this.root.position.z).normalize(); left.set(into.z, 0, -into.x);
     ball.set(R.x, RIM_Y + 0.38 - 0.3 * R.drop, 0).addScaledVector(into, -0.04);
@@ -349,6 +388,8 @@ export class Baller {
     b.body.position.add(move.multiplyScalar(w / sum / size).applyQuaternion(QT.copy(this.root.quaternion).invert())); this.root.updateMatrixWorld(true);
     for (const H of R.hands) if (H.w > 0) this.reach(H, w * H.w);
   }
+
+  twoHands(p) { return !p.partyShot && (signature(p) ? !!SLAMS[this.def.swag.slam].two : p.kind === 1); }
 
   // Bend one arm so its wrist lands on H.at with the fingers along H.way and the palm facing H.palm, all in world space.
   reach({ s, at, way, palm }, w) {
@@ -419,7 +460,7 @@ export class Baller {
   carried(p, dt, out) {
     // A crossover leaves one hand before the bounce and meets the other after it.
     if (p.state === 'trick' && this.name.startsWith('cross')) { const k = clamp((this.u - CLIPS[this.name].hits[0]) / 0.4 + 0.45, 0, 1); this.side = this.from ? 1 - k : k; }
-    else this.side += (this.hand - this.side) * (1 - Math.exp(-dt * 16));
+    else this.side += ((p.state === 'dunk' && this.twoHands(p) ? 0.5 : this.hand) - this.side) * (1 - Math.exp(-dt * 16));
     this.b.rWr.localToWorld(out.set(0, -0.12, 0)); if (this.side > 0.01) out.lerp(this.b.lWr.localToWorld(P3.set(0, -0.12, 0)), this.side);
     const fx = Math.sin(p.face), fz = Math.cos(p.face);
     if (this.inb) { out.lerp(this.b.lWr.localToWorld(P3.set(0, -0.12, 0)), 0.5); out.x += fx * 0.12; out.z += fz * 0.12; return 1; }

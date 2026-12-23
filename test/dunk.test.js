@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { createGame, step, NO_INPUT, DT, SIZE, HOOP_X, RIM_Y } from '../src/sim.js';
+import { createGame, step, NO_INPUT, DT, SIZE, HOOP_X, RIM_Y, signature } from '../src/sim.js';
 import { CREWS } from '../src/teams.js';
 import { Recorder, standIn } from '../src/replay.js';
 
@@ -18,7 +18,7 @@ function bones(def) {
 }
 
 // Drive one player at the hoop alone and dunk. look() sees every frame.
-function dunk(crew, slot, { kind, party = false, wide = 1, team = 0 }, look) {
+function dunk(crew, slot, { kind, party = false, own = false, wide = 1, team = 0 }, look) {
   const g = createGame(CREWS[team ? (crew + 1) % 5 : crew], CREWS[team ? crew : (crew + 1) % 5], [team], 5), p = g.players[team * 3 + slot], b = bones(p.def), hx = team ? -HOOP_X : HOOP_X;
   g.phase = 'play'; g.offense = team; g.humans[0].pid = p.id;
   for (const q of g.players) if (q !== p) Object.assign(q, { x: -hx * 0.9, z: q.id - 2.5 });
@@ -27,8 +27,9 @@ function dunk(crew, slot, { kind, party = false, wide = 1, team = 0 }, look) {
   g.rand = () => 0.9; const ball = new THREE.Vector3(), near = Math.hypot(2.4, wide); let t = 0;
   for (let i = 0; i < 400; i++) {
     const dx = hx - p.x, far = Math.hypot(dx, p.z) || 1; p.px = p.x; p.py = p.y; p.pz = p.z;
-    step(g, [{ ...NO_INPUT, x: dx / far, z: -p.z / far, turbo: true, shoot: p.state === 'run' && far < near }]);
-    if (p.state === 'dunk' && !party) p.kind = kind;
+    step(g, [{ ...NO_INPUT, x: dx / far, z: -p.z / far, turbo: true, shoot: (p.state === 'run' || own) && far < near }]);
+    if (p.state === 'dunk' && !party && !own) p.kind = kind;
+    if (p.slammed && own && p.state === 'dunk') assert.ok(signature(p), `${p.def.name} did their own dunk`);
     b.update(p, g, DT, t += DT, 1);
     const held = g.ball.holder === p; if (held) b.ballAt(p, DT, ball);
     if (p.state === 'dunk') { b.root.updateMatrixWorld(true); look(b, p, held ? ball : null, hx); }
@@ -37,7 +38,7 @@ function dunk(crew, slot, { kind, party = false, wide = 1, team = 0 }, look) {
   return false;
 }
 const everyone = CREWS.flatMap((c, crew) => [0, 1, 2].map((slot) => ({ crew, slot, name: c.players[slot].name })));
-const STYLES = [{ kind: 0 }, { kind: 1, wide: -1 }, { kind: 2, team: 1 }, { kind: 3, wide: 0 }, { kind: 4, wide: 1.6, team: 1 }, { party: true }];
+const STYLES = [{ kind: 0 }, { kind: 1, wide: -1 }, { kind: 2, team: 1 }, { kind: 3, wide: 0 }, { kind: 4, wide: 1.6, team: 1 }, { party: true }, { own: true }, { own: true, wide: -1.4, team: 1 }];
 
 test('every player hangs from the rim itself, both hands, in every style of dunk', () => {
   const tip = new THREE.Vector3(), bad = [];
