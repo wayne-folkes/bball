@@ -62,7 +62,7 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 
 ### P1 · Saved tour
 
-- [ ] Save a local tour. Win, recruit one defeated player, choose three starters and a bench, reload and face the next crew.
+- [x] Save a local solo tour. City tour visits the four rival crews at home. The winning basket saves the recruitment choice as pending, signing adds one player to the bench, and lineup swaps persist before the next stop. A loss retries the same opponent. Reopening an unfinished game restarts that stop.
 - [ ] Create a player with appearance, clothing, attributes, skills and earned upgrades that persist across games.
 - [ ] Expand beyond the six NYC venues with rival crews and unlockable original legends.
 

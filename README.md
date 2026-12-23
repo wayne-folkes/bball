@@ -33,6 +33,12 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 - Tricks, dunks, steals and blocks fill the team meter. Press Block Party when it’s full. Your crew has 12 seconds to start a shot, dunk or alley-oop. A make adds one extra point and takes one from your opponent, down to zero. The first attempt spends the power even if it misses or gets blocked. An unused charge expires when the timer runs out.
 - For two players, gamepads are the better choice: many keyboards drop keys when several are held at once.
 
+## City tour
+
+Select your crew and choose **City tour** for a solo run against the other four crews on their home courts. After a win, sign one opponent. Select a bench player and then a starter to swap them before the next game. A loss lets you retry that stop.
+
+Open **City tour** again in the same browser to resume. Recruitment and lineup changes save as you make them. Leaving during a match restarts that matchup at tip-off. **Start over** replaces the saved tour with a new one for the crew you have picked. **Run it** still starts a separate pickup game.
+
 ## Courts
 
 Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street, an empty pool, and the flight deck of the Intrepid.

@@ -316,6 +316,32 @@ body.replay #cine .bar { transform: none; }
 #cine .flash { position: absolute; inset: 0; background: #fff; opacity: 0; } #cine .flash.on { animation: flash .4s ease-out; } @keyframes flash { from { opacity: .8; } }
 #hud > * { transition: opacity .25s; } body.replay #hud > * { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { #cine .flash.on { animation: none; } #cine .bar { transition: none; } }
+/* The tour desk uses the same transit signage as the crew selector. */
+.match-actions { display: flex; gap: 6px; }
+.match-actions #go { flex: 1; }
+#tour-entry { flex: 1; margin-top: 6px; background: #21574b; color: white; font: 400 clamp(15px,2vw,24px)/1 var(--big); }
+#tour-entry.sel, #tour-entry:hover { background: #367762; }
+#tour { width: min(640px,94vw); max-height: 90vh; margin: auto; padding: clamp(16px,4vw,32px); background: var(--plate); color: white; border: 1px solid #737384; border-top: 6px solid var(--go); }
+#tour::backdrop { background: #080811cf; }
+#tour header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#tour h2, #tour h3, #tour h4 { font-family: var(--big); font-weight: 400; }
+#tour h2 { color: var(--go); font-size: clamp(24px,5vw,38px); }
+#tour h3 { font-size: clamp(19px,4vw,28px); }
+#tour h4 { margin: 17px 0 4px; }
+#tour p { color: var(--dim); margin: 4px 0 12px; }
+#tour p:empty { display: none; }
+#tour .tour-progress { margin-top: 14px; }
+#tour button { border: 1px solid #7a7a88; padding: 9px 12px; }
+#tour button:hover, #tour button[aria-pressed=true] { border-color: var(--go); background: #353541; }
+#tour [data-tour=play], #tour [data-tour=new] { background: var(--go); color: #111; font-weight: 750; margin-top: 12px; }
+#tour .tour-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 6px; }
+#tour .tour-player { padding: 10px; background: #23232f; text-align: left; }
+#tour .tour-player small { display: block; color: var(--dim); margin-top: 4px; }
+#tour h3:focus { outline: none; }
+#tour [role=status] { color: var(--go); }
+@media (max-width:640px) and (min-height:521px) {
+  .match-actions { flex: 1; } #tour-entry { font-size: 12px; margin: 0; }
+}
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -332,7 +358,7 @@ body.replay #cine .bar { transform: none; }
   </div>
   <div id="base">
     <section id="line" data-row="court"><div id="where"></div><div id="stops"></div></section>
-    <div><section class="modes" data-row="mode"></section><button id="go" data-row="go">Run it</button></div>
+    <div><section class="modes" data-row="mode"></section><div class="match-actions"><button id="go" data-row="go">Run it</button><button id="tour-entry" data-row="tour">City tour</button></div></div>
     <div id="keys"></div>
   </div>
 </main>
@@ -358,6 +384,10 @@ body.replay #cine .bar { transform: none; }
   <div class="flash"></div>
 </div>
 
+<dialog id="tour" aria-labelledby="tour-title">
+  <header><h2 id="tour-title">City tour</h2><button data-tour="close">Close</button></header>
+  <div class="tour-content"></div><p role="status"></p>
+</dialog>
 <section id="how" class="over" hidden>
   <h2 class="block">Controls</h2>
   <div class="plate guide"></div>

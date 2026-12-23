@@ -853,14 +853,15 @@ export function makeParts(d, team, list = ['cool'], own = !!d.street) {
   const moods = Object.fromEntries(list.map((k) => [k, paint(k)]));
   const skin = new THREE.Color(d.skin);
   const mats = [rim(toon('#ffffff', { vertexColors: true }), { skin, muscle: (d.body.fem ? 0.5 : 0.42) + 0.5 * Math.min(1.1, d.body.m) - 0.12 * Math.min(1, d.body.belly) }), rim(toon('#ffffff', { map: canvasTex(1024, 1024, (c, w, h) => paintKit(c, w, h, d, crew)) }), { skin }), rim(toon('#ffffff', { map: moods.cool }), { skin, face: 1, from: 0.66 })];
-  const parts = { g, shell, panels: m.panels, moods, mats, face: (k) => (moods[k] ??= paint(k)) };
+  const parts = { crew: team.name, g, shell, panels: m.panels, moods, mats, face: (k) => (moods[k] ??= paint(k)) };
   if (!own) cache.set(d.name, parts);
   return parts;
 }
 // Hands back the materials, which hold the shaders, for the caller to drop when it suits.
 export function freeParts(q) { q.g.dispose(); q.shell.dispose(); q.mats.forEach((m) => m.map?.dispose()); Object.values(q.moods).forEach((t) => t.dispose()); return q.mats; }
 // Let go of every player who isn't in this list, so browsing the crews doesn't pile them all up in memory.
-export function keepParts(names) { const old = []; for (const [n, q] of cache) if (!names.has(n)) { old.push(...freeParts(q)); cache.delete(n); } return old; }
+// Given a map of who plays for whom, that includes anyone who has changed crews, whose jersey needs painting again.
+export function keepParts(names) { const old = []; for (const [n, q] of cache) if (!names.has(n) || (names.get && names.get(n) !== q.crew)) { old.push(...freeParts(q)); cache.delete(n); } return old; }
 export const builtParts = () => [...cache.keys()];
 
 // Character lighting. One key light with a crisp but smooth terminator, warm shadows on skin and cool ones on cloth,
