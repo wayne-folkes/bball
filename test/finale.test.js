@@ -93,7 +93,7 @@ test('the ice holds for a couple of seconds, then every block shatters and its p
 
 test('nobody is still frozen on the end screen', async () => {
   const { Stage } = await import('../src/stage.js'), g = createGame(CREWS[0], CREWS[1], [], 2); g.finale = 'freeze'; g.phase = 'over'; g.winner = 0; g.mvp = 1;
-  const s = Object.create(Stage.prototype); Object.assign(s, { ballers: [], ball: new THREE.Object3D(), setLamps() {}, spectacle: { clear() {} } });
+  const s = Object.create(Stage.prototype); Object.assign(s, { ballers: [], ball: new THREE.Object3D(), setLamps() {}, spectacle: { clear() {} }, arc: { clear() {} } });
   for (const p of g.players) if (p.team === 1) p.hit = 2;
   s.podium(g); assert.ok(g.players.every((p) => p.hit === 0 && p.state === 'run'));
 });

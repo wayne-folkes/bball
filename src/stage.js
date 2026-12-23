@@ -11,6 +11,7 @@ import { Mirror } from './mirror.js';
 import { toon, inked, canvasTex } from './toon.js';
 import { cheer } from './crowd.js';
 import { Spectacle } from './spectacle.js';
+import { ArcGlow } from './arc.js';
 import { drawnAt } from './between.js';
 import { HOOP_X, hoopX, INTRO, TIP_TIME, RIM_Y, SIZE, clamp } from './sim.js';
 
@@ -81,6 +82,7 @@ export class Stage {
     this.ballers = [];
     this.makeBackdrop();
     this.makeBall(); this.makeMarkers(); this.makeParticles(); this.contacts = new Contacts(this.scene); this.spectacle = new Spectacle(this);
+    this.arc = new ArcGlow(this.spectacle.group);      // in there, its shader is warmed up with the rest
     this.resize();
     addEventListener('resize', () => this.resize());
   }
@@ -328,7 +330,7 @@ export class Stage {
       feel(p, 'hype', 1.6); this.hype = 1; this.shake = 0.5; this.netKick(p.team);
       this.puff(Math.sign(p.x) * HOOP_X, RIM_Y, 0, 50, { colors: [g.crews[p.team].main, '#ffffff', '#ffe23d'], speed: 6, up: 3, size: 0.2, life: 0.8, grav: 9 });
     } else if (e.type === 'signature') { this.hype = Math.max(this.hype, 0.6); this.flash = Math.max(this.flash ?? 0, 0.8); this.puff(p.x, p.y + 0.3, p.z, 14, { colors: [g.crews[p.team].main, '#ffffff'], speed: 2.2, up: 0.4, size: 0.2, life: 0.4, grav: 0 }); }      // the crowd sees it coming
-    else if (e.type === 'swish') { this.hype = Math.max(this.hype, e.pts === 2 ? 0.8 : 0.45); this.netKick(p.team); }
+    else if (e.type === 'swish') { this.hype = Math.max(this.hype, e.pts === 2 ? 0.8 : 0.45); this.netKick(p.team); if (e.pts === 2) this.arc.light(p.team, g.crews[p.team].main); }
     else if (e.type === 'rim') { this.shake = 0.08; }
     else if (e.type === 'block') { feel(p, 'hype', 1.5, 'proud'); feel(e.victim, 'shock', 1.3, 'sore'); this.hype = Math.max(this.hype, 0.85); this.shake = 0.22; this.puff(g.ball.x, g.ball.y, g.ball.z, 24, { colors: ['#ffffff', '#ffe23d'], speed: 5, up: 1, size: 0.17, life: 0.35, grav: 2 }); }
     else if (e.type === 'ankles') { feel(p, 'cool'); feel(e.victim, 'shock'); this.hype = Math.max(this.hype, 0.7); this.puff(e.victim.x, 0.1, e.victim.z, 16, dust); }
@@ -426,7 +428,7 @@ export class Stage {
       m.arc.material.color.set(p.turbo < 0.25 ? '#ff4a3d' : '#ffffff');
     });
 
-    this.spectacle.update(g, dt); this.updateParticles(dt);
+    this.spectacle.update(g, dt); this.arc.update(dt); this.updateParticles(dt);
     this.moveCamera(g, dt, mode);
     this.draw();
   }
@@ -538,7 +540,7 @@ export class Stage {
   }
 
   // Skip the glide when jumping between the menu and a game.
-  cut() { this.snap = true; this.spectacle.clear(); }
+  cut() { this.snap = true; this.spectacle.clear(); this.arc.clear(); }
 
   // Screen position of a point in the world, for DOM drawn over it.
   at(v) { V.copy(v).project(this.camera); return [(V.x + 1) / 2 * innerWidth, (1 - V.y) / 2 * innerHeight]; }
