@@ -367,7 +367,7 @@ let issue = 0;
 function showEnd() {
   const w = game.winner, solo = game.humans.every((h) => h.team === 0), c = COURTS[tourMatch?.court ?? pick.court];
   const stamp = solo ? (w === 0 ? 'You got next' : 'They held court') : `${game.crews[w].name} held court`;
-  const el = $('#end'); el.innerHTML = recap(game, { court: `${c.station}: ${c.name}`, issue: ++issue, stamp }); wire(el);
+  const el = $('#end'); el.innerHTML = recap(game, { court: c.name.includes(c.station.replace('The ', '')) ? c.name : `${c.station}: ${c.name}`, issue: ++issue, stamp }); wire(el);
   const mvp = game.players[game.mvp];
   stage.podium(game); show('end');
   const primary = el.querySelector('[data-act=rematch]');

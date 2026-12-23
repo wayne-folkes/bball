@@ -18,6 +18,6 @@ export const COURTS = [
   { id: 'pool', name: 'The Empty Pool', station: 'Bedford Av', lines: [['L', '#8a8d90']], home: 4, track: 'style', build: pool },
   { id: 'deck', name: 'The Intrepid Flight Deck', station: '50 St', lines: [['C', '#0039a6'], ['E', '#0039a6']], home: 1, track: 'funky', build: deck },
   { id: 'liberty', name: 'Liberty Island', station: 'South Ferry', lines: [['1', '#ee352e']], home: 0, track: 'flow', build: liberty },
-  { id: 'garden', name: 'The Botanical Garden', station: 'Bedford Pk', lines: [['B', '#ff6319'], ['D', '#ff6319'], ['4', '#00933c']], home: 3, track: 'style', build: garden },
-  { id: 'stadium', name: 'Yankee Stadium', station: '161 St', lines: [['B', '#ff6319'], ['D', '#ff6319'], ['4', '#00933c']], home: 2, track: 'oldschool', build: stadium },
+  { id: 'garden', name: 'The Botanical Gardens', station: 'Botanical Gardens', lines: [['B', '#ff6319'], ['D', '#ff6319'], ['4', '#00933c']], home: 3, track: 'style', build: garden },
+  { id: 'stadium', name: 'Yankee Stadium', station: 'The Stadium', lines: [['B', '#ff6319'], ['D', '#ff6319'], ['4', '#00933c']], home: 2, track: 'oldschool', build: stadium },
 ];
