@@ -106,6 +106,17 @@ export function shatter() {
   noise(t, 0.5, 'highpass', 3600, 1800, 0.7, 0.8, [[0.02, 1], [0.25, 0.35], [1, 0]]); tone(t, 0.12, 'square', 420, 90, 0.16);
   for (let i = 0; i < 12; i++) tone(t + 0.02 + i * i * 0.0055 + Math.random() * 0.03, 0.16 + Math.random() * 0.2, 'triangle', 2300 + Math.random() * 3400, 2100 + Math.random() * 1200, 0.1 * (1 - i / 14));
 }
+export function splash(first) {
+  if (!loud()) return; const t = ac.currentTime;
+  if (!first) { noise(t, 0.5, 'bandpass', 1500, 420, 0.7, 0.7, [[0.05, 1], [0.35, 0.4], [1, 0]]); return; }
+  noise(t, 0.22, 'lowpass', 1800, 260, 0.8, 1.2, [[0.05, 1], [1, 0]]); noise(t + 0.04, 2.6, 'bandpass', 700, 2400, 0.5, 0.8, [[0.12, 1], [0.45, 0.6], [1, 0]]); tone(t, 0.5, 'sine', 150, 42, 0.6);
+}
+// Water hitting the camera: a slap, then drips.
+export function lens() {
+  if (!loud()) return; const t = ac.currentTime;
+  noise(t, 0.35, 'lowpass', 2600, 300, 0.9, 1.3, [[0.04, 1], [0.3, 0.4], [1, 0]]); noise(t + 0.05, 1.1, 'highpass', 3800, 2200, 0.6, 0.3, [[0.1, 1], [1, 0]]);
+  for (let i = 0; i < 7; i++) { const f = 500 + Math.random() * 700; tone(t + 0.45 + i * 0.2 + Math.random() * 0.12, 0.09, 'sine', f, f * 2.1, 0.11); }
+}
 export function rocket() { if (loud()) { const f = 700 + Math.random() * 300; tone(ac.currentTime, 0.45, 'sine', f, f * 2.6, 0.06); } }
 export function burstBang() {
   if (!loud()) return; const t = ac.currentTime, v = 0.7 + Math.random() * 0.3;

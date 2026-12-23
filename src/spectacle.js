@@ -1,8 +1,9 @@
-// The game-winning shot, drawn: a contrail behind the ball, then a volcano, a lightning storm, a deep freeze or fireworks when it drops.
+// The game-winning shot, drawn: a contrail behind the ball, then a volcano, a lightning storm, a deep freeze, fireworks or a soaking when it drops.
 // Everything is worked out from the game state (g.finale, g.phaseT and each loser's p.hit), so a replay shows the same thing as the live game.
 import * as THREE from 'three';
 import { HL, HW, RIM_Y, TARGET, clamp, hoopX } from './sim.js';
-import { forTheWin, THAW } from './finale.js';
+import { forTheWin, LENS, THAW } from './finale.js';
+import { Water } from './water.js';
 
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const LAVA = ['#fff3a0', '#ffb52e', '#ff5a1f', '#ff3310'], ICE = ['#ffffff', '#d9f6ff', '#8fdcff'], VOLT = ['#ffffff', '#bfe4ff', '#6fb6ff'], GOLD = ['#fff3c4', '#ffd23d', '#ffa51f'];
@@ -11,7 +12,7 @@ const LAVA = ['#fff3a0', '#ffb52e', '#ff5a1f', '#ff3310'], ICE = ['#ffffff', '#d
 const ROCKETS = Array.from({ length: 17 }, (_, i) => ({ at: i < 3 ? i * 0.07 : 0.12 + i * 0.19, fly: 0.42 + hash(i + 9) * 0.16, x: i < 3 ? (i - 1) * 4.6 : ((i * 0.382 + 0.1) % 1 - 0.5) * 17, y: 5 + hash(i + 40) * 2.6, z: i < 3 ? -1 : -3 - hash(i + 70) * 3.5, hoop: i < 3, shape: i % 3 }));
 const SHELLS = ['#ffd23d', '#ff4fa0', '#4fd8ff', '#7dff6a', '#c58bff', '#ff6a3d'];
 const TRAIL = 1.5;      // seconds the contrail hangs in the air
-const LOOK = { volcano: [0.62, 0.44, 0.42], lightning: [0.26, 0.31, 0.46], freeze: [0.7, 0.86, 1.04], fireworks: [0.27, 0.27, 0.4] };      // what the rest of the picture is tinted while it plays
+const LOOK = { volcano: [0.62, 0.44, 0.42], lightning: [0.26, 0.31, 0.46], freeze: [0.7, 0.86, 1.04], fireworks: [0.27, 0.27, 0.4], splash: [0.8, 0.86, 0.92] };      // what the rest of the picture is tinted while it plays
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), O = new THREE.Object3D();
 
@@ -104,13 +105,14 @@ export class Spectacle {
     this.bolts = Array.from({ length: 12 }, () => { const r = new Ribbon(scene, 16); r.mat.uniforms.hot.value.setRGB(7, 8, 11); r.mat.uniforms.edge.value.setRGB(0.7, 1.6, 6); return r; });
     this.floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 18).rotateX(-Math.PI / 2), floorMat()); this.floor.position.y = 0.036; this.floor.renderOrder = 1; this.floor.visible = false; scene.add(this.floor);
     this.ice = Array.from({ length: 3 }, () => { const m = iceBlock(); scene.add(m); return m; }); this.chunks = iceChunks(); scene.add(this.chunks);
+    this.water = new Water(scene); stage.post.water = this.water;
     this.bombs = []; this.seen = new Set(); this.broke = new Set(); this.dyed = new Set(); this.live = false;
   }
 
   // Get the shaders ready during the tip, or the first winning shot would stutter while they compile.
   warm() {
     if (this.warmed) return; this.warmed = true;
-    const { renderer: r, post, camera, scene } = this.s; r.setRenderTarget(post.main); r.compile(this.group, camera, scene); r.setRenderTarget(null);
+    const { renderer: r, post, camera, scene } = this.s; r.setRenderTarget(post.main); r.compile(this.group, camera, scene); r.setRenderTarget(post.wash); r.compile(this.water.scene, camera); r.setRenderTarget(null);
   }
 
   // Jumping to another moment, or another game: wipe everything it has touched.
@@ -121,9 +123,9 @@ export class Spectacle {
   off() {
     if (!this.live) return;
     this.live = false; this.seen.clear(); this.broke.clear(); this.chunks.visible = false; this.floor.visible = false;
-    for (const o of [...this.bolts.map((b) => b.mesh), ...this.ice]) o.visible = false;
+    for (const o of [...this.bolts.map((b) => b.mesh), ...this.ice]) o.visible = false; this.water.off();
     for (const m of this.dyed) { m.color.set('#ffffff'); m.emissive.set('#000000'); } this.dyed.clear();
-    this.s.post.mood(1, 1, 1); this.s.setLamps(this.s.game?.lineup || this.s.game?.podium);
+    this.s.post.mood(1, 1, 1); this.s.post.wet(-1); this.s.setLamps(this.s.game?.lineup || this.s.game?.podium);
   }
 
   // rate: how many a second, whatever the frame rate.
@@ -295,6 +297,17 @@ export class Spectacle {
       this.dye(p, [0.62, 0.58, 0.55], [0.03, 0.02, 0]);
     }
     this.lamp(hx - Math.sign(hx) * 3, 5, 2.5, '#ffd08a', 70 * Math.min(1, u * 4));      // steady: the sky does the flashing, a small patch at a time
+  }
+
+  // The hoop goes off like a burst main: a flood takes the losers' legs away, and the camera cops a faceful. water.js draws it.
+  splash(g, u, dt, hx, losers) {
+    this.floor.visible = false; this.s.camera.updateMatrixWorld();
+    this.spot ??= []; losers.forEach((p, i) => { const q = this.spot[i] ??= { x: 0, z: 0, age: 0 }; if (p.hit <= 0.05) { q.x = p.x; q.z = p.z; } q.age = p.hit; });
+    this.water.update(u, hx, RIM_Y, this.spot, this.s.camera);
+    if (this.fresh) this.jolt(0.8);
+    const wet = u - LENS; this.s.post.wet(wet > 0 && wet < 3 ? wet : -1, calm?.matches ? 0 : 1); if (this.was < LENS && u >= LENS) { this.jolt(0.45); this.sound?.('lens'); }
+    for (const p of losers) if (p.hit > 0) { if (this.first(p)) this.jolt(0.35); const k = Math.min(1, p.hit / 0.2); this.dye(p, [1 - 0.32 * k, 1 - 0.28 * k, 1 - 0.22 * k], [0, 0, 0]); }      // soaked cloth goes darker
+    this.lamp(hx - Math.sign(hx) * 3, 5, 3, '#eef5ff', 45 * Math.min(1, u * 4));
   }
 
   first(p) { return !this.seen.has(p.id) && !!this.seen.add(p.id); }

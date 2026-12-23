@@ -428,9 +428,9 @@ export class Stage {
   draw() {
     this.post.film(this.filmT = (this.filmT ?? 0) + ((this.cine ? 1 : 0) - (this.filmT ?? 0)) * 0.12, this.time);
     this.renderer.shadowMap.needsUpdate = true; this.contacts.update(this.ballers, this.ball);
-    const { wets } = this.court.kit;
+    const { wets } = this.court.kit, { flood } = this.spectacle.water;
     // The crew screen's camera holds still, so its reflection can skip every other frame.
-    if (wets.length && (!this.game?.lineup || (this.odd = !this.odd))) this.mirror.render(this.scene, this.camera, this.aim, wets);
+    if ((wets.length || flood.visible) && (!this.game?.lineup || (this.odd = !this.odd))) this.mirror.render(this.scene, this.camera, this.aim, flood.visible ? [...wets, flood] : wets);
     this.post.render(this.scene, this.camera);
     if (this.spent) { this.spent.forEach((m) => m.dispose()); this.spent = null; }
   }

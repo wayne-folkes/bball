@@ -10,7 +10,7 @@ import { createGame, step, TARGET, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PAR
 import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip, tipButtons } from './guide.js';
-import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, shatter, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
+import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, shatter, splash, lens, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 import { tourMenu } from './tour-menu.js';
 import { saveWin } from './tour.js';
 
@@ -193,7 +193,7 @@ function say(p, kind, chance = 1) {
   const el = $('#say'); el.textContent = l[Math.floor(Math.random() * l.length)]; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 }
 // first: the bucket itself. After that, each loser it gets to.
-const FINALE_SOUND = { volcano: (first) => (first ? erupt() : sfx('thud')), lightning: () => thunder(), freeze: (first) => ice(first), fireworks: (first) => (first ? sfx('fire') : crackers()) };
+const FINALE_SOUND = { volcano: (first) => (first ? erupt() : sfx('thud')), lightning: () => thunder(), freeze: (first) => ice(first), fireworks: (first) => (first ? sfx('fire') : crackers()), splash: (first) => splash(first) };
 const WIN_TRY = { release: 1, lob: 1, dunkStart: 1 };      // the ways an attempt begins
 let callT = 0, subTimer = 0, swingUntil = 0;
 function call(text, minGap = 0, crew = null) {
@@ -526,7 +526,7 @@ async function boot() {
   await Promise.race([Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
   loadStep(2); await paint();
   try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
-  stage.spectacle.sound = (what) => { if (screen === 'play') ({ rocket, burst: burstBang, shatter })[what](); };
+  stage.spectacle.sound = (what) => { if (screen === 'play') ({ rocket, burst: burstBang, shatter, lens })[what](); };
   watchCard($('#view'));
   watchKeys(onKey);
   for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, awake, { passive: true });
@@ -553,7 +553,7 @@ async function boot() {
   // for the first jumper. Add -hold (#replay-hold, #replay-shot-hold) to freeze it just before the bucket, for screenshots.
   if (location.hash.startsWith('#replay')) debugReplay(location.hash.includes('shot'), location.hash.endsWith('-hold'), location.hash.includes('party'));
   // #winner: a computer-vs-computer game fast-forwarded to the shot that wins it. Pick the finale with #winner-volcano,
-  // #winner-lightning, #winner-freeze or #winner-fireworks, and add -dunk to win it with a dunk.
+  // #winner-lightning, #winner-freeze, #winner-fireworks or #winner-splash, and add -dunk to win it with a dunk.
   if (location.hash.startsWith('#winner')) debugWinner(FINALES.find((k) => location.hash.includes(k)), location.hash.includes('dunk'));
   requestAnimationFrame(frame);
 }

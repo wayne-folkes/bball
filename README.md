@@ -55,9 +55,9 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `src/courts/` | One file per court |
 | `src/kit.js`, `crowd.js` | Shared parts for building courts |
 | `src/stage.js`, `post.js`, `mirror.js` | Camera, lighting, ink outlines, glow and wet floors |
-| `src/finale.js`, `spectacle.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice and fireworks |
+| `src/finale.js`, `spectacle.js`, `water.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice, fireworks and water |
 | `src/main.js`, `input.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
-| `assets/` | Music loops cut by `tools/loops.py`, and effects built by `tools/audio.py`. Sources and licenses are in `assets/CREDITS.md` |
+| `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
 
 If a computer can't keep up, the game lowers its own resolution until it can.
 
