@@ -2,7 +2,7 @@
 // so the hips can move freely without the shoes sliding or the ball leaving the palm.
 import * as THREE from 'three';
 import { J } from './body.js';
-import { feature, ballY, palmY, RIGHT, LEFT, DROP } from './routine.js';
+import { feature, ballY, palmY, RIGHT, LEFT, dropOf } from './routine.js';
 
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), E = new THREE.Euler(), M = new THREE.Matrix4();
 const d = V(), n = V(), c = V(), v = V(), w = V(), qa = Qn(), qb = Qn(), ANKLE = J.hip - J.knee - J.ankle;
@@ -62,7 +62,7 @@ export function solve(baller, slot, P, ball) {
   }
 
   // Push height comes from the shoulder, so tall and low stances both reach the ball.
-  const push = (1.575 - DROP[slot] - [0.06, 0.03, 0.01][slot]) - 0.41 - r - 0.03 - P.ball.low;
+  const push = (1.575 - dropOf(slot, baller.def) - [0.06, 0.03, 0.01][slot]) - 0.41 - r - 0.03 - P.ball.low;
   const T = P.toss; ball.set(P.ball.x, T?.fall != null ? T.top + (r - T.top) * T.fall : T?.y ?? ballY(P.phase, r, push), P.ball.z);
   for (const [k, s, h] of [['r', -1, RIGHT], ['l', 1, LEFT]]) {
     const on = P.hands[h], a = h === LEFT ? P.free.arm : P.spare, sh = b[k + 'Sh'], el = b[k + 'El'], wr = b[k + 'Wr'];

@@ -1,13 +1,14 @@
 // Fictional crews. Stats run 1-10: spd = speed, sht = shooting, dnk = dunking, def = steals and blocks.
 //
 // body:  w shoulders, m muscle, belly, leg thickness, head size (all 1 = average; belly 0 = flat), fem = narrower frame,
-//        optional neck thickness and tuck (how far the head sits down onto it)
+//        optional neck thickness, tuck (how far the head sits down onto it) and hip (width of the hips)
 // face:  jaw, nose (length), nw (nose width), lip, chin, brow (weight), eye (openness), beard, plus extras
-// fit:   what they wear. top = tank | tee | sailor | hoodie, sleeve = none | short | long, short = hem height (under 0.3 = pants), sock = sock height, gear = accessories
+// fit:   what they wear. top = tank | tee | sailor | hoodie, sleeve = none | short | long, short = hem height (under 0.3 = pants), sock = sock height, foot = shoe size, gear = accessories
 // wear:  their own streetwear, in the crew's colours. top/alt/alt2 colours and a print (plain, stripes, pin, rib, camo, tiedye, block, split,
-//        chevron, colorblock, cab, zip, jumper, hivis, apron, uniform, peacoat, floral, comb, overalls, yoke, waistcoat, jersey), num for a number ('back' = only there), name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
-//        baggy, hem = cut short at that height, rise = high-waisted shorts up to that height; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, checks, board, pin), tights, socks, sockBand
-// swag:  how they carry themselves. bounce, lean, arms (swing), idle, party (scored) and sore (beaten) name poses in poses.js,
+//        chevron, colorblock, cab, roof, zip, jumper, hivis, apron, uniform, peacoat, floral, comb, overalls, yoke, waistcoat, jersey), num for a number ('back' = only there), name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
+//        baggy, hem = cut short at that height, rise = high-waisted shorts up to that height, tuck = shirt tucked into them, belt = waistband colour on long pants, band = headband colour;
+//        bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, checks, board, pin, cab), tights, socks, sockBand
+// swag:  how they carry themselves. bounce, lean, arms (swing), drop (how low they dribble, if higher than their position's), idle, party (scored) and sore (beaten) name poses in poses.js,
 //        slam names their own dunk in dunks.js, trip and fall say how they go when they get crossed over or knocked down
 // says:  trash talk, by moment
 const P = (name, num, h, stats, skin, rest) => ({ name, num, h, spd: stats[0], sht: stats[1], dnk: stats[2], def: stats[3], skin, ...rest });
@@ -19,7 +20,7 @@ export const CREWS = [
       P('Easy Pass', 7, 1.84, [9, 7, 5, 6], '#8a5638', {
         tag: 'Never stops for change', hair: 'cornrows', hairCol: '#1d1512',
         body: { w: 0.92, m: 0.88, belly: 0, leg: 0.92, head: 1.04 }, face: { jaw: 0.92, nose: 0.95, nw: 1.05, lip: 1.0, chin: 1.0, brow: 1.2, eye: 1.0, beard: 'goatee' },
-        fit: { top: 'tank', short: 0.44, sock: 0.22, shoe: '#ffffff', gear: ['band', 'sleeveL', 'wristR'] },
+        fit: { top: 'tank', short: 0.54, sock: 0.22, shoe: '#ffffff', gear: ['band', 'sleeveL', 'wristR'] },
         wear: { top: '#ff6319', alt: '#12307a', alt2: '#f4f1ea', print: 'chevron', num: true, under: '#f4f1ea', bottom: '#27406e', bprint: 'denim' },
         swag: { bounce: 1.35, lean: 0.05, arms: 1.25, idle: 'bop', party: 'gate', sore: 'pockets', slam: 'lane', trip: 'windmill', fall: 'flat' },
         says: { score: ['No toll, no problem', 'Keep the change'], dunk: ['Small lane, big truck'], block: ['Lane closed'], steal: ['That one\'s prepaid'], burned: ['Okay, okay, okay'], talk: ['You\'re in the cash lane'] } }),
@@ -44,9 +45,9 @@ export const CREWS = [
     players: [
       P('Riptide', 1, 1.82, [8, 8, 5, 6], '#c98a5e', {
         tag: 'Pulls you under, smiling', hair: 'pony', hairCol: '#6b3f22', tips: '#f0b45a',
-        body: { w: 0.86, m: 0.84, belly: 0, leg: 1, head: 1.02, fem: 1 }, face: { jaw: 0.72, nose: 0.8, nw: 0.85, lip: 1.25, chin: 0.75, brow: 0.8, eye: 1.2 },
+        body: { w: 0.9, m: 0.9, belly: 0, leg: 1.04, hip: 1.08, head: 1.02, fem: 1 }, face: { jaw: 0.72, nose: 0.8, nw: 0.85, lip: 1.25, chin: 0.75, brow: 0.8, eye: 1.2 },
         fit: { top: 'tee', short: 0.13, sock: 0.2, shoe: '#5fd0e8', gear: ['band', 'sleeveR', 'zinc'] },
-        wear: { top: '#5fd0e8', alt: '#1557c0', print: 'plain', num: true, crop: true, bottom: '#1557c0', balt: '#5fd0e8', bprint: 'track' },
+        wear: { top: '#5fd0e8', alt: '#1557c0', print: 'plain', num: true, crop: true, rise: 1.165, belt: '#5fd0e8', bottom: '#1557c0', balt: '#5fd0e8', bprint: 'track' },
         swag: { bounce: 1.2, lean: 0.03, arms: 1.1, idle: 'hips', party: 'wave', sore: 'shrug', slam: 'whirl', trip: 'reel', fall: 'roll' },
         says: { score: ['Tide\'s in', 'Surf\'s up'], dunk: ['Wipeout!'], block: ['Undertow'], steal: ['Swept away'], burned: ['Rude current'], talk: ['Can you even swim?'] } }),
       P('Dock Holiday', 23, 1.97, [7, 6, 8, 6], '#6e452e', {
@@ -95,11 +96,11 @@ export const CREWS = [
     id: 'cagers', name: 'The Cagers', letter: 'C', main: '#d8232a', trim: '#f5f1e6', text: '#ffffff',
     players: [
       P('Sixth Ave', 6, 1.78, [10, 6, 4, 7], '#704530', {
-        tag: 'Beats every light', hair: 'puffs', hairCol: '#1a1210',
-        body: { w: 0.82, m: 0.86, belly: 0, leg: 1.05, head: 0.99, neck: 0.93, tuck: 0.018, fem: 1 }, face: { relaxed: true, jaw: 0.97, nose: 0.88, nw: 1.12, lip: 1.08, chin: 0.74, brow: 0.77, eye: 0.91 },
-        fit: { top: 'tee', short: 0.7, sock: 0.36, shoe: '#ffe23d', gear: ['band', 'wristL', 'wristR'] },
-        wear: { top: '#d8232a', alt: '#17131f', alt2: '#ffd23d', print: 'cab', hem: 1.165, rise: 1.25, bottom: '#17131f', balt: '#d8232a', bprint: 'solid' },
-        swag: { bounce: 1.4, lean: 0.12, arms: 1.35, idle: 'bop', party: 'taxi', sore: 'outrage', slam: 'hail', trip: 'reel', fall: 'roll' },
+        tag: 'Beats every light', hair: 'puffs', puffs: 1.22, hairCol: '#1a1210',
+        body: { w: 0.91, m: 1, belly: 0, leg: 1.15, hip: 1.14, head: 1.02, neck: 0.95, tuck: 0.018, fem: 1 }, face: { relaxed: true, jaw: 0.97, nose: 0.88, nw: 1.12, lip: 1.08, chin: 0.74, brow: 0.77, eye: 0.91 },
+        fit: { top: 'tank', short: 0.735, sock: 0.29, foot: 0.94, shoe: '#ffe23d', gear: ['band', 'wristL', 'wristR'] },
+        wear: { top: '#d8232a', alt: '#17131f', alt2: '#ffd23d', print: 'roof', num: 'back', ink: '#ffd23d', tuck: true, band: '#ffd23d', rise: 1.165, bottom: '#fff1d8', balt: '#17131f', bprint: 'cab' },
+        swag: { bounce: 1.4, lean: 0.12, arms: 1.35, drop: 0.123, idle: 'bop', party: 'taxi', sore: 'outrage', slam: 'hail', trip: 'reel', fall: 'roll' },
         says: { score: ['TAXI!', 'Meter\'s running'], dunk: ['Short? Who\'s short?'], block: ['Red light!'], steal: ['No standing'], burned: ['I\'m walkin\' here!'], talk: ['Too slow, tourist'] } }),
       P('Chain Link', 14, 1.99, [6, 8, 6, 6], '#c58a63', {
         tag: 'Rattles the cage and you', hair: 'locs', hairCol: '#2a1a14', tips: '#a8552e',
@@ -111,8 +112,8 @@ export const CREWS = [
       P('Padlock', 32, 2.07, [5, 4, 8, 9], '#5e3a28', {
         tag: 'Nobody has the key', hair: 'cornrows', hairCol: '#120d0b',
         body: { w: 1.22, m: 1.3, belly: 0, leg: 1.16, head: 0.97 }, face: { jaw: 1.14, nose: 1, nw: 1.4, lip: 1.25, chin: 1.2, brow: 1.4, eye: 0.8, beard: 'goatee' },
-        fit: { top: 'tank', short: 0.45, sock: 0.2, shoe: '#f5f1e6', gear: ['specs', 'padlock', 'wristR'] },
-        wear: { top: '#f5f1e6', alt: '#d8232a', print: 'rib', baggy: true, bottom: '#26262c', bprint: 'denim' },
+        fit: { top: 'tank', short: 0.52, sock: 0.2, shoe: '#f5f1e6', gear: ['specs', 'padlock', 'wristR'] },
+        wear: { top: '#f5f1e6', alt: '#d8232a', print: 'rib', tuck: true, rise: 1.12, bottom: '#26262c', bprint: 'denim' },
         swag: { bounce: 0.6, lean: 0.03, arms: 0.8, idle: 'crossed', party: 'lock', sore: 'fist', slam: 'bolt', trip: 'skate', fall: 'flat' },
         says: { score: ['Locked in'], dunk: ['Bolted down'], block: ['Access denied', 'Click.'], steal: ['Confiscated'], burned: ['...picked'], talk: ['Lose your keys?'] } }),
     ],
@@ -122,9 +123,9 @@ export const CREWS = [
     players: [
       P('Marco', 2, 1.86, [8, 9, 4, 5], '#d9a37b', {
         tag: 'Shoots with his eyes closed', hair: 'shaggy', hairCol: '#5a3a1e',
-        body: { w: 0.88, m: 0.8, belly: 0, leg: 0.86, head: 1.06 }, face: { jaw: 0.8, nose: 1.45, nw: 0.8, lip: 0.85, chin: 0.85, brow: 1, eye: 1.2 },
-        fit: { top: 'tee', short: 0.52, sock: 0.16, shoe: '#ff5b4a', gear: ['swimgoggles', 'zinc', 'wristL'] },
-        wear: { top: '#0b6f78', alt: '#fccc0a', logo: 'MARCO', graphic: 'star', logoInk: '#0b6f78', bottom: '#fccc0a', balt: '#ff5b4a', bprint: 'board' },
+        body: { w: 0.92, m: 0.87, belly: 0, leg: 0.93, head: 1.05 }, face: { jaw: 0.8, nose: 1.45, nw: 0.8, lip: 0.85, chin: 0.85, brow: 1, eye: 1.2 },
+        fit: { top: 'tee', short: 0.62, sock: 0.16, shoe: '#ff5b4a', gear: ['swimgoggles', 'zinc', 'wristL'] },
+        wear: { top: '#0b6f78', alt: '#fccc0a', logo: 'MARCO', graphic: 'star', logoInk: '#0b6f78', hem: 1.04, rise: 1.1, bottom: '#fccc0a', balt: '#ff5b4a', bprint: 'board' },
         swag: { bounce: 1.25, lean: -0.02, arms: 1.2, idle: 'bop', party: 'marco', sore: 'hide', slam: 'blind', trip: 'reel', fall: 'flat' },
         says: { score: ['Marco!', 'Nothing but water'], dunk: ['I can\'t believe that worked'], block: ['Polo!'], steal: ['Found you'], burned: ['Fish out of water'], talk: ['Marcooo...'] } }),
       P('Cannonball', 10, 1.9, [7, 4, 10, 5], '#7b4a30', {
@@ -149,8 +150,8 @@ export const CREWS = [
       P('Crackerjack', 43, 1.83, [9, 8, 4, 6], '#dca583', {
         tag: 'Back on board by midnight', hair: 'dixie', hairCol: '#8a4526',
         body: { w: 0.93, m: 0.92, belly: 0, leg: 0.94, head: 1.03 }, face: { jaw: 0.9, nose: 0.85, nw: 0.95, lip: 0.95, chin: 1.0, brow: 1.0, eye: 1.2, ear: 1.2 },
-        fit: { top: 'tee', short: 0.5, sock: 0.24, shoe: '#17305c', gear: ['neckerchief', 'wristL'] },
-        wear: { top: '#f7f5ef', alt: '#12284f', print: 'jumper', bottom: '#f7f5ef', balt: '#12284f', bprint: 'mesh', sockBand: '#12284f' },
+        fit: { top: 'tee', short: 0.62, sock: 0.24, shoe: '#17305c', gear: ['neckerchief', 'wristL'] },
+        wear: { top: '#f7f5ef', alt: '#12284f', print: 'jumper', hem: 1.05, rise: 1.12, bottom: '#f7f5ef', balt: '#12284f', bprint: 'mesh', sockBand: '#12284f' },
         swag: { bounce: 1.45, lean: 0.02, arms: 1.15, idle: 'bop', party: 'salute', sore: 'swab', slam: 'hornpipe', trip: 'windmill', fall: 'flat' },
         says: { score: ['Aye aye!', 'Ship shape'], dunk: ['Anchors aweigh!'], block: ['Permission denied'], steal: ['Finders keepers, sailor'], burned: ['Man down'], talk: ['I ship out at midnight'] } }),
       P('Wave Off', 18, 1.9, [7, 5, 6, 9], '#7a4a30', {
@@ -207,16 +208,16 @@ export const CREWS = [
         says: { score: ['Oh! Sorry', 'A dozen, long stem'], dunk: ['Full bloom!'], block: ['Not this row'], steal: ['Picked'], burned: ['He loves me not...'], talk: ['I brought you a wreath'] } }),
       P('Hive Mind', 40, 1.97, [6, 7, 5, 8], '#8a5839', {
         tag: 'Forty thousand assistants', hair: 'veil', hairCol: '#8d8783',
-        body: { w: 0.92, m: 0.84, belly: 0, leg: 0.88, head: 0.98 }, face: { jaw: 0.76, nose: 1.2, nw: 1.35, lip: 1.15, chin: 1.15, brow: 1.15, eye: 0.85 },
+        body: { w: 0.95, m: 0.89, belly: 0, leg: 0.94, head: 0.99 }, face: { jaw: 0.76, nose: 1.2, nw: 1.35, lip: 1.15, chin: 1.15, brow: 1.15, eye: 0.85 },
         fit: { sleeve: 'long', top: 'tee', short: 0.13, sock: 0.2, shoe: '#7a5a34', gear: ['gauntlets'] },
-        wear: { top: '#fbf3dd', alt: '#3f9e47', alt2: '#f2a922', print: 'comb', bottom: '#fbf3dd', balt: '#3f9e47', bprint: 'track' },
+        wear: { top: '#fbf3dd', alt: '#3f9e47', alt2: '#f2a922', print: 'comb', tuck: true, rise: 1.12, belt: '#3f9e47', bottom: '#fbf3dd', balt: '#3f9e47', bprint: 'track' },
         swag: { bounce: 0.75, lean: -0.01, arms: 0.7, idle: 'hum', party: 'waggle', sore: 'stung', slam: 'swarm', trip: 'windmill', fall: 'roll' },
         says: { score: ['Sweet', 'Easy now, girls'], dunk: ['The queen says hello'], block: ['Bzzt.'], steal: ['We talked it over'], burned: ['Don\'t run. They smell fear'], talk: ['Hold very, very still'] } }),
       P('Old Growth', 77, 2.18, [3, 4, 9, 10], '#d49a78', {
         tag: 'Planted here before the subway', hair: 'boonie', hairCol: '#7d3f22',
-        body: { w: 1.34, m: 1.28, belly: 0.7, leg: 1.3, head: 0.97 }, face: { jaw: 1.15, nose: 1.45, nw: 1.5, lip: 0.9, chin: 1, brow: 1.8, eye: 0.8, beard: 'big', hang: 0.07 },
+        body: { w: 1.29, m: 1.28, belly: 0.7, leg: 1.3, head: 1 }, face: { jaw: 1.15, nose: 1.45, nw: 1.5, lip: 0.9, chin: 1, brow: 1.8, eye: 0.8, beard: 'big', hang: 0.07 },
         fit: { top: 'tee', short: 0.13, sock: 0.2, shoe: '#6b4426', gear: [] },
-        wear: { top: '#f3e2b4', alt: '#8c5a2c', alt2: '#3c8a42', print: 'overalls', bottom: '#3c8a42', balt: '#2c6b34', bprint: 'solid' },
+        wear: { top: '#f3e2b4', alt: '#8c5a2c', alt2: '#3c8a42', print: 'overalls', tuck: true, rise: 1.12, belt: '#8c5a2c', bottom: '#3c8a42', balt: '#2c6b34', bprint: 'solid' },
         swag: { bounce: 0.35, lean: 0.01, arms: 0.55, idle: 'rooted', party: 'oak', sore: 'timber', slam: 'uproot', trip: 'skate', fall: 'flat' },
         says: { score: ['Mm. Good soil'], dunk: ['Pulled it up by the root'], block: ['Keep off the grass', 'No'], steal: ['Weeds'], burned: ['Timber'], talk: ['I knew you as a sapling'] } }),
     ],
@@ -240,9 +241,9 @@ export const CREWS = [
         says: { score: ['Right down the middle'], dunk: ['SAFE!', 'Block the plate, I dare you'], block: ['Yer out!', 'Not in my house'], steal: ['Caught ya leaning'], burned: ['Passed ball'], talk: ['Your mother blinked first'] } }),
       P('Seventh Stretch', 61, 2.15, [5, 7, 6, 8], '#eec6a8', {
         tag: 'Plays you on, plays you off', hair: 'maestro', hairCol: '#f0eeea',
-        body: { w: 0.94, m: 0.78, belly: 0, leg: 0.84, head: 0.95 }, face: { jaw: 0.78, nose: 1.55, nw: 0.95, lip: 0.8, chin: 1.25, brow: 1.4, eye: 1.05, ear: 1.3 },
+        body: { w: 0.98, m: 0.86, belly: 0, leg: 0.92, head: 0.99 }, face: { jaw: 0.78, nose: 1.55, nw: 0.95, lip: 0.8, chin: 1.25, brow: 1.4, eye: 1.05, ear: 1.3 },
         fit: { sleeve: 'long', top: 'tee', short: 0.13, sock: 0.2, shoe: '#16265a', gear: ['rounds', 'bowtie'] },
-        wear: { top: '#f6eed6', alt: '#16265a', alt2: '#16265a', print: 'waistcoat', bottom: '#f6eed6', balt: '#16265a', bprint: 'pin' },
+        wear: { top: '#f6eed6', alt: '#16265a', alt2: '#16265a', print: 'waistcoat', hem: 1.05, rise: 1.14, bottom: '#f6eed6', balt: '#16265a', bprint: 'pin' },
         swag: { bounce: 0.85, lean: -0.03, arms: 0.9, idle: 'stretch', party: 'organ', sore: 'discord', slam: 'stops', trip: 'reel', fall: 'flat' },
         says: { score: ['Da da da DUM', 'Everybody clap your hands'], dunk: ['All the stops!'], block: ['Wrong note'], steal: ['I\'ll take the solo'], burned: ['Play him off'], talk: ['Any requests? A dirge?'] } }),
     ],

@@ -13,7 +13,8 @@ const drift = (t, seed) => 0.6 * S(t * 0.83 + seed) + 0.4 * S(t * 1.37 + seed * 
 
 export const RIGHT = 0, LEFT = 1;
 // How far each position sinks into the stance.
-export const DROP = [0.2, 0.145, 0.095];
+export const DROP = [0.18, 0.145, 0.095];
+export const dropOf = (slot, def) => Math.min(DROP[slot], def.swag.drop ?? 1);
 const HOLD = 0.42, FLOOR = 0.71;        // share of a beat with the ball in the hand, and when it hits the ground
 
 // Two things each kind of player does besides their own celebration.
@@ -45,7 +46,7 @@ const CARRY = {
   gate: [0.045, 0.08, -0.34, 1.16, 0.07, 0.03], drive: [-0.005, -0.03, 0.06, 0.98, 0.02, 0.05], stop: [0.03, -0.1, -0.12, 1.2, 0, 0],
   wave: [0.03, 0.05, 0.3, 1.08, 0.11, 0.07], guns: [0.02, -0.07, -0.24, 1.1, 0.06, 0.06], horn: [0.04, 0.17, 0.1, 1.16, 0.03, 0],
   dust: [0.01, -0.09, -0.36, 1.02, 0.08, 0.08], up: [-0.045, 0.1, 0.22, 0.86, 0.09, 0.02], rent: [0.02, 0.0, -0.14, 0.9, 0, 0.05],
-  taxi: [0.05, 0.13, -0.34, 1.14, 0.08, 0.02], rattle: [0.02, 0.22, 0.28, 1.04, 0.1, 0.04], lock: [0.045, 0.05, -0.16, 1.2, 0.02, 0],
+  taxi: [0.01, 0.07, -0.34, 1.14, 0.08, 0.02], rattle: [0.02, 0.22, 0.28, 1.04, 0.1, 0.04], lock: [0.045, 0.05, -0.16, 1.2, 0.02, 0],
   marco: [0.045, 0.06, 0.32, 1.12, 0.06, 0.06], tuck: [0.035, 0.2, -0.26, 1.1, 0.05, 0.02], whistle: [0.0, -0.05, 0.08, 0.96, 0.05, 0.07],
   salute: [-0.02, -0.06, 0.16, 0.9, 0.04, 0.07], waveoff: [0.03, 0.04, -0.06, 1.18, 0.02, 0], stir: [0.02, -0.12, 0.12, 1.16, 0, 0.04],
   wares: [0.02, 0.12, 0.24, 1.02, 0.09, 0.05], tour: [-0.02, -0.04, -0.15, 0.92, 0.03, 0.03], watch: [0.0, -0.09, 0.2, 1.1, 0.02, 0.02],
@@ -182,7 +183,7 @@ export function perform(slot, def, time, sc = score(slot, def)) {
   const low = mix(lowOn(sc, n), lowOn(sc, n + 1), smooth(fly)), spread = Math.hypot(feet[1].x - feet[0].x, feet[1].z - feet[0].z);
   // The hips sink for a low ball and for a long stride, so neither the arms nor the legs run out.
   const dip = low * 0.8 + 0.22 * Math.max(0, spread - 0.6 * (0.7 + 0.3 * def.body.w));
-  const drop = DROP[slot], lean = [0.3, 0.17, 0.09][slot] + swag.lean * 0.4;
+  const drop = dropOf(slot, def), lean = [0.3, 0.17, 0.09][slot] + swag.lean * 0.4;
   const plan = {
     beat: n, phase: f, act: act.kind,
     hips: { x: (0.066 + 0.02 * busy) * w, y: -drop - dip - 0.013 * amp * (1 + push(0)) + (G?.sink || 0) * e + 0.008 * (1 - Math.abs(w)), z: -0.02 * lean / 0.3 + 0.012 * drift(t * 0.7, seed + 4), roll: (0.07 + 0.05 * busy) * w + (G?.roll || 0) * e, yaw: -0.05 * w + 0.16 * wrap + 0.03 * push(0.05) * -side, pitch: lean * 0.42 },
