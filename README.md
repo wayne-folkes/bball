@@ -23,7 +23,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 | Turbo | Shift | Left Shift | Right Shift | Triggers |
 | Block Party | I | T | M | Y |
 
-- Baskets count for one, or two beyond the arc. You can block shots even on the way down.
+- Baskets count for one, or two beyond the arc. The arc lights up when one drops from out there. You can block shots even on the way down.
 - Hold shoot to jump. A ring closes in around the ball; let go when it meets the colored band, at the top of the jump. If the ring stops outside the band you were early, inside it you were late. Better shooters get a wider band.
 - Turbo at the rim dunks. Turbo and pass throws the lob. Turbo and steal is a shove.
 - Keep Shoot held after take-off for your player's own signature dunk, or press Shoot while a lob is in the air. It fills the meter faster but is easier to block. To stop one, be at the top of your jump when they reach the rim.
@@ -55,6 +55,7 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `src/courts/` | One file per court |
 | `src/kit.js`, `crowd.js` | Shared parts for building courts |
 | `src/stage.js`, `post.js`, `mirror.js` | Camera, lighting, ink outlines, glow and wet floors |
+| `src/arc.js` | The glow round the arc when a shot from beyond it drops |
 | `src/finale.js`, `spectacle.js`, `water.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice, fireworks and water |
 | `src/main.js`, `input.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
 | `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
