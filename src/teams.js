@@ -5,8 +5,8 @@
 // face:  jaw, nose (length), nw (nose width), lip, chin, brow (weight), eye (openness), beard, plus extras
 // fit:   what they wear. top = tank | tee | sailor | hoodie, sleeve = none | short | long, short = hem height (under 0.3 = pants), sock = sock height, gear = accessories
 // wear:  their own streetwear, in the crew's colours. top/alt/alt2 colours and a print (plain, stripes, pin, rib, camo, tiedye, block, split,
-//        chevron, colorblock, jersey), num for a number, name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
-//        baggy; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, board), tights, socks, sockBand
+//        chevron, colorblock, cab, jersey), num for a number, name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
+//        baggy, hem = cut short at that height, rise = high-waisted shorts up to that height; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, board), tights, socks, sockBand
 // swag:  how they carry themselves. bounce, lean, arms (swing), idle, party (scored) and sore (beaten) name poses in poses.js,
 //        slam names their own dunk in dunks.js, trip and fall say how they go when they get crossed over or knocked down
 // says:  trash talk, by moment
@@ -97,8 +97,8 @@ export const CREWS = [
       P('Sixth Ave', 6, 1.78, [10, 6, 4, 7], '#704530', {
         tag: 'Beats every light', hair: 'puffs', hairCol: '#1a1210',
         body: { w: 0.82, m: 0.86, belly: 0, leg: 1.05, head: 0.99, neck: 0.93, tuck: 0.018, fem: 1 }, face: { relaxed: true, jaw: 0.97, nose: 0.88, nw: 1.12, lip: 1.08, chin: 0.74, brow: 0.77, eye: 0.91 },
-        fit: { top: 'tank', short: 0.7, sock: 0.36, shoe: '#ffe23d', gear: ['band', 'wristL', 'wristR'] },
-        wear: { top: '#d8232a', alt: '#f5f1e6', print: 'stripes', crop: true, bottom: '#17131f', balt: '#d8232a', bprint: 'solid' },
+        fit: { top: 'tee', short: 0.7, sock: 0.36, shoe: '#ffe23d', gear: ['band', 'wristL', 'wristR'] },
+        wear: { top: '#d8232a', alt: '#17131f', alt2: '#ffd23d', print: 'cab', hem: 1.165, rise: 1.25, bottom: '#17131f', balt: '#d8232a', bprint: 'solid' },
         swag: { bounce: 1.4, lean: 0.12, arms: 1.35, idle: 'bop', party: 'taxi', sore: 'outrage', slam: 'hail', trip: 'reel', fall: 'roll' },
         says: { score: ['TAXI!', 'Meter\'s running'], dunk: ['Short? Who\'s short?'], block: ['Red light!'], steal: ['No standing'], burned: ['I\'m walkin\' here!'], talk: ['Too slow, tourist'] } }),
       P('Chain Link', 14, 1.99, [6, 8, 6, 6], '#c58a63', {

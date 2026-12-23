@@ -191,8 +191,8 @@ function torso(m, d) {
     // Jerseys drop over the hips. Hoodies pool just above a snug ribbed band.
     // Gather the fabric at one side seam, leaving the opposite corner hanging.
     const hoodie = d.fit.top === 'hoodie', oversized = d.wear?.baggy;
-    const hem = hoodie ? 1.0 : oversized ? 0.926 : d.fit.top === 'tank' ? 0.982 : 0.955;
-    cloth = { name: 'shirt', top: 1.27, hem };
+    const short = d.wear?.hem, hem = short || (hoodie ? 1.0 : oversized ? 0.926 : d.fit.top === 'tank' ? 0.982 : 0.955);
+    cloth = { name: 'shirt', top: short ? Math.max(1.27, hem + 0.13) : 1.27, hem };
     const side = d.num % 2 ? -1 : 1, volume = oversized ? 1.11 : 1;
     const drape = (y, width, depth, fold) => {
       const drop = smooth01((1.29 - y) / (1.29 - hem));
@@ -203,7 +203,9 @@ function torso(m, d) {
         (0.65 * side * Math.sin(a) + bump(a, side * 1.28, 0.42) - 0.4 * Math.cos(2 * a));
       return [y, width * w ** 0.7 * volume, depth * dp * Math.sqrt(volume), 0, 2.45, shape, lift];
     };
-    R.splice(-6, 6, drape(1.29, 0.187, 0.122, 0.012), drape(1.19, 0.19, 0.128, 0.026),
+    // Cut short, it falls straight from the chest and stands off the waist, so the hem is the widest thing there.
+    if (short) R.splice(-6, 6, drape(1.29, 0.196, 0.128, 0.008), drape(hem + 0.05, 0.2, 0.134, 0.016), drape(hem + 0.012, 0.203, 0.138, 0.018), drape(hem, 0.202, 0.137, 0.018), drape(hem + 0.006, 0.16, 0.106, 0));
+    else R.splice(-6, 6, drape(1.29, 0.187, 0.122, 0.012), drape(1.19, 0.19, 0.128, 0.026),
       drape(1.12, 0.204, 0.14, 0.043), drape(1.085, 0.195, 0.133, 0.035),
       ...(hoodie ? [drape(1.065, 0.212, 0.151, 0.022), drape(1.04, 0.205, 0.147, 0.01), drape(hem, 0.202, 0.146, 0.01)]
         : [drape(hem + 0.055, 0.22, 0.156, 0.05), drape(hem + 0.012, 0.227, 0.16, 0.04), drape(hem, 0.228, 0.161, 0.04)]),
@@ -441,10 +443,15 @@ function seatRing(d) {
 function pelvis(m, d) {
   const k = d.body.w ** 0.7, dp = 0.6 + d.body.m * 0.4;
   const seat = seatRing(d), low = 1.0 - seat.y, sides = (y) => (a) => sway(d, y, a, Math.sin(a) > 0 ? 'lHip' : 'rHip');
-  const waist = [[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125]]
+  // High-waisted shorts carry on up over the hips and close in on the waist. The band and drawcord painted for the usual height
+  // slide up with them, and what lies between is stretched plain cloth.
+  const rise = d.wear?.rise, wst = d.body.w ** 0.3 * (d.body.fem ? 0.9 : 1);
+  const slide = rise ? [[0.93, 0.93], [rise - 0.085, 0.985], [rise - 0.036, 1.03], [rise, 1.068]] : [];       // [height on her, height in the painting]
+  const high = (y) => { const i = slide.findIndex(([at]) => y <= at); if (i < 1) return y; const [a, p] = slide[i - 1], [b, q] = slide[i]; return mix(p, q, (y - a) / (b - a)); };
+  const waist = (rise ? [[rise - 0.008, 0.15 * wst, 0.1], [rise, 0.169 * wst, 0.114], [rise - 0.012, 0.172 * wst, 0.116], [rise - 0.036, 0.172 * wst, 0.116], [rise - 0.044, 0.169 * wst, 0.115], [rise - 0.085, mix(0.17 * wst, 0.174, 0.4), 0.118], [1.045, 0.173, 0.122], [1.0, 0.176, 0.125]] : [[1.06, 0.15, 0.104], [1.068, 0.166, 0.117], [1.05, 0.172, 0.121], [1.0, 0.176, 0.125]])
     // A belly fills the front only, like the jersey's, so the back stays under it.
-    .map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp, p: 2.3, f: (a) => 1 + d.body.belly * 0.18 * bump(a, 0, 0.95), c: '#ffffff', b: 'body' }));
-  m.loft([...waist, ...[[0.2, 0.183, 0.127], [0.42, 0.189, 0.129], [0.62, 0.194, 0.131], [0.82, 0.197, 0.132]].map(([t, rx, rz]) => ({ y: 1.0 - low * t, rx: rx * k, rz: rz * dp, p: 2.4, c: '#ffffff', b: sides(1.0 - low * t) })), { ...seat, b: sides(seat.y) }], { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, r.y)] });
+    .map(([y, rx, rz]) => ({ y, rx: rx * k, rz: rz * dp, p: 2.3, f: (a) => 1 + d.body.belly * 0.18 * bump(a, 0, 0.95), c: '#ffffff', b: y > 1.2 ? 'torso' : rise && y > 1.0 ? ['torso', 'body', Math.min(1, (1.2 - y) / 0.2)] : 'body' }));
+  m.loft([...waist, ...[[0.2, 0.183, 0.127], [0.42, 0.189, 0.129], [0.62, 0.194, 0.131], [0.82, 0.197, 0.132]].map(([t, rx, rz]) => ({ y: 1.0 - low * t, rx: rx * k, rz: rz * dp, p: 2.4, c: '#ffffff', b: sides(1.0 - low * t) })), { ...seat, b: sides(seat.y) }], { seg: clothSeg(d), mat: CLOTH, ink: crotchInk(d), uv: (r, u) => [u < 0.5 ? u : 1 - u, bottomV(d, high(r.y))] });
 }
 
 // ---------------------------------------------------------------- hair
