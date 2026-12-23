@@ -28,7 +28,28 @@ export const sharpness = (w, h, dpr, quality = 1) => Math.max(0.6, Math.min(dpr,
 
 // Let a frame go by. rAF stalls in a background tab, so a timer backs it up.
 export const breathe = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); setTimeout(r, 80); });
-const buildCourt = (i) => { const c = COURTS[i].build(); c.kit.finish(); return c; };
+
+// The first yield hands ownership to the queue. Later yields are checkpoints or pictures ready to upload.
+function* buildCourt(job) {
+  const steps = COURTS[job.i].build();
+  job.kit = steps.next().value;
+  job.c = yield* steps;
+  yield* job.kit.merge();
+}
+
+function startCourt(i) {
+  const job = { i };
+  job.steps = buildCourt(job);
+  return job;
+}
+
+// Free a build nobody wants. Gives back its materials, so the caller can hold on to shaders the next court may share.
+function discard(job) {
+  job.steps.return();
+  if (!job.kit) return [];
+  for (const o of job.kit.pending) { o.map?.dispose(); o.emissiveMap?.dispose(); o.dispose(); }
+  return dispose(job.kit.group);
+}
 
 // The stage's own pictures, painted again if the graphics card ever loses them. First, the scrim behind the selected player:
 // translucent, so the venue stays visible without darkening the player, ball or foreground floor.
@@ -108,11 +129,16 @@ export class Stage {
   // Put a court up right now: boot, the start of a match and the tools.
   setCourt(i) {
     this.wanted = null;
+    const next = this.next;
+    this.next = null;
+    if (next && next.i !== i) this.drop(next);
     if (this.courtIndex === i && this.court) return;
-    let c;
-    if (this.next?.i === i) { c = this.next.c; this.next = null; }      // already built while browsing
-    this.swap(i, c ?? buildCourt(i));
+    const job = next?.i === i ? next : startCourt(i);
+    try { while (!job.steps.next().done) {} } catch (e) { this.drop(job); throw e; }       // finish the very same build, even halfway through a picture
+    this.swap(i, job.c);
   }
+
+  drop(job) { this.spent = [...(this.spent || []), ...discard(job)]; }
 
   // Browsing courts: the old one stays on screen while the next is built and readied. The last pick wins, and there is
   // never more than one spare court in memory.
@@ -126,19 +152,36 @@ export class Stage {
       const i = this.wanted;
       await breathe();                        // the menu shows the pick before the work starts
       if (this.wanted !== i || this.lost) continue;
-      const next = this.next = { i, c: buildCourt(i) };
-      await this.ready(next);
+      const next = this.next = startCourt(i);
+      let since = performance.now();
+      try {
+        while (this.next === next && this.wanted === i) {
+          const { done, value } = next.steps.next();
+          if (done) { await this.ready(next); break; }
+          if (!value && performance.now() - since < 2) continue;
+          await breathe();
+          if (value && this.next === next && this.wanted === i) {
+            this.renderer.initTexture(value);
+            await breathe();
+          }
+          since = performance.now();
+        }
+      } catch (e) {                           // keep the court on screen, and leave nothing half built for the next pick to trip over
+        if (this.next === next) { this.next = null; this.drop(next); }
+        if (this.wanted === i) this.wanted = null;
+        throw e;
+      }
       if (this.next !== next) continue;       // setCourt took it, or the graphics card went away
       this.next = null;
       if (this.wanted === i) this.swap(i, next.c);
-      else this.spent = [...(this.spent || []), ...dispose(next.c.kit.group)];
+      else this.drop(next);
     }
   }
 
   // Send a court's pictures and shaders to the card a few at a time, so no one frame has to carry them all.
   async ready(next) {
     const stale = () => this.next !== next || this.wanted !== next.i, r = this.renderer, pictures = new Set();
-    next.c.kit.group.traverse((o) => { for (const m of [o.material].flat()) for (const t of [m?.map, m?.emissiveMap]) if (t) pictures.add(t); });
+    next.c.kit.group.traverse((o) => { for (const m of [o.material].flat()) for (const t of [m?.map, m?.emissiveMap]) if (t?.image.width) pictures.add(t); });
     let sent = Infinity, since = 0;           // so the building gets a frame to itself first
     for (const t of pictures) {
       if (sent > 3e6 || performance.now() - since > 6) { await breathe(); if (stale()) return; sent = 0; since = performance.now(); }
@@ -170,7 +213,7 @@ export class Stage {
   // the pictures can't be sent again, their canvases were emptied, so restore() paints them afresh.
   lose() {
     this.lost = true; this.spectacle.warmed = false;
-    if (this.next) { dispose(this.next.c.kit.group).forEach((m) => m.dispose()); this.next = null; }
+    if (this.next) { discard(this.next).forEach((m) => m.dispose()); this.next = null; }
     if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group).forEach((m) => m.dispose()); this.court = null; }
     this.spent?.forEach((m) => m.dispose()); this.spent = null;
     for (const b of this.ballers) b?.skeleton.boneTexture?.dispose();

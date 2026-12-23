@@ -6,22 +6,24 @@ import { makeCrowd, row } from '../crowd.js';
 
 const NAVY = '#0d1b45', WHITE = '#f6f3ea', CLAY = '#b5562c', GRASS = '#2f8f45', GOLD = '#ffcf4a';
 
-export function build() {
+export function* build() {
   const k = new Kit(161);
-  k.sky([[0, '#5a6ad0'], [10, '#3346a8'], [34, '#1b2878'], [80, '#0e1650'], [140, '#070b30']], (c, half) => {
+  yield k;
+  yield k.sky([[0, '#5a6ad0'], [10, '#3346a8'], [34, '#1b2878'], [80, '#0e1650'], [140, '#070b30']], (c, half) => {
     for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(255,255,255,${k.r(0.2, 0.8)})`; const s = k.r(0.15, 0.45); c.fillRect(k.r(-half, half), -k.r(50, 180), s, s); }
     k.streaks(c, 20, half, 30, 90, ['rgba(120,140,230,.35)', 'rgba(30,40,120,.5)'], [50, 160]);
     for (const [x, y, w] of [[-120, 44, 90], [70, 56, 80], [160, 40, 100]]) k.cloud(c, x, -y, w, ['#1f2c7c', '#3a4bb0', '#6a7ddc'], 0.05, 0.15);
     for (let x = -half; x < half;) { const w = k.r(6, 14), h = k.r(8, 22); c.fillStyle = '#1a2468'; c.fillRect(x, -h, w + 0.3, h + 10); for (let a = 1; a < w - 1; a += 1.8) for (let b = 1.6; b < h; b += 2.2) if (k.rand() < 0.3) { c.fillStyle = k.pick(['#ffd98a', '#ffeec0']); c.fillRect(x + a, -h + b, 0.8, 1.1); } x += w; }
   });
 
+  yield;
   // Mown in stripes, with a clay track round the edge.
   const R0 = 45, CZ = 20;          // the stands curve round this point
   const mown = canvasTex(1024, 1024, (c) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#3a9c4c' : '#2c8240'; c.fillRect(i * 64, 0, 64, 1024); } c.globalAlpha = 0.5; for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#43a854' : '#277a3c'; c.fillRect(0, i * 64, 1024, 64); } c.globalAlpha = 1; for (let i = 0; i < 5000; i++) { c.fillStyle = k.pick(['rgba(20,70,34,.35)', 'rgba(140,220,120,.22)']); c.fillRect(k.r(0, 1024), k.r(0, 1024), 2, k.r(4, 9)); } }, { repeat: [3.4, 3.4] });
   k.ground(lam('#ffffff', { map: mown }), 130, 130, -0.04, 0);
   const ring = (r1, r2, y, mat) => k.surf(60, 1, (u, v) => { const a = (u - 0.5) * 3.2, r = r1 + (r2 - r1) * v; return [Math.sin(a) * r, y, CZ - Math.cos(a) * r]; }, mat); ring(R0 - 5.4, R0, -0.025, lam(CLAY));
 
-  k.floor({
+  yield* k.floor({
     base: '#0a1536', key: '#a24a24', keyInk: '#e08a4e', line: WHITE, grain: 0.9, shine: { gloss: 0.12, puddle: 0.28, rough: 2.2 },
     mural: (c) => {          // pinstripes, and a diamond cut out of them
       c.fillStyle = '#122659'; c.fillRect(-17, -9.5, 34, 19); c.fillStyle = 'rgba(214,222,246,.62)'; for (let x = -16.6; x < 17; x += 0.92) c.fillRect(x, -9.5, 0.075, 19);
@@ -35,10 +37,12 @@ export function build() {
   });
   k.hoops({ pole: '#f3c62a', mark: '#1c3a8c', board: WHITE });
 
+  yield;
   // The padded rail.
   k.box(35, 0.95, 0.34, lam('#1a3580'), 0, 0.47, -8.85); k.box(35.2, 0.12, 0.46, lam(WHITE), 0, 0.99, -8.85); for (let x = -17.5; x <= 17.6; x += 2.1) k.box(0.05, 0.92, 0.36, lam('#102358'), x, 0.47, -8.84);
   ['NO PEPPER GAMES', 'EXTRA INNINGS: WIN BY 2', 'WATCH FOR FOUL BALLS', 'THREES COUNT AS HOMERS'].forEach((t, i) => k.sign(8, 0.7, (c, W, H) => k.letters(c, t, W / 2, H * 0.56, H * 0.58, { fill: i % 2 ? GOLD : '#ffffff', max: W * 0.95 }), -12.6 + i * 8.4, 0.5, -8.65, 0, false));
 
+  yield;
   // ---- the bowl ----
   // Fans painted on the raked decks: heads, shoulders, the odd foam finger.
   const seats = canvasTex(2048, 512, (c, W, H) => {
@@ -65,11 +69,13 @@ export function build() {
   k.surf(10, 1, (u, v) => P(0.17 + 0.23 * u, R0, v * 2.5), lam('#17307a')); k.surf(10, 1, (u, v) => P(0.17 + 0.23 * u, R0 + v * 0.4, 2.5), lam(GOLD));      // the gap has a wall but no seats
   sweep(-1.55, -0.24); sweep(-0.24, 0.17, 1); sweep(0.4, 1.55);
 
+  yield;
   // Names on the wall, and the distance.
   const wallSign = (a, w, text, fill) => { const [x, , z] = P(a, R0 - 0.08, 0); k.sign(w, 1.5, (c, W, H) => k.letters(c, text, W / 2, H * 0.55, H * 0.78, { fill, max: W * 0.96 }), x, 1.28, z, -a, false); };
   [[-0.86, 11, 'THE BRONX', '#ffffff'], [-0.6, 9, 'HOT PRETZELS', GOLD], [-0.4, 4, '399', '#ffffff'], [0.1, 8, 'GOT NEXT', '#ffffff'], [0.285, 7, 'EXPRESS', GOLD], [0.5, 4, '385', '#ffffff'], [0.68, 9, 'PEANUTS', GOLD], [0.92, 10, 'CALL YOUR OWN', '#ffffff']].forEach((s) => wallSign(...s));
   for (const a of [-0.98, 1.02]) { const [x, , z] = P(a, R0 - 0.3, 0); k.cyl(0.14, 0.14, 20, lam('#ffd21f', { emissive: '#5a4400' }), x, 10, z); }
 
+  yield;
   // The big board over the bleachers. It has already decided who it likes.
   const BZ = CZ - R0 - 11.4; k.box(24, 6.4, 1.4, lam('#101a44'), -1.6, 10.6, BZ); k.box(24.8, 0.4, 1.9, lam(WHITE), -1.6, 13.9, BZ); for (const x of [-11, -1.6, 8]) k.box(0.9, 7.6, 0.9, lam('#1a2858'), x, 3.8, BZ - 0.4);
   const crest = k.add(new THREE.Mesh(new THREE.PlaneGeometry(24, 2.8), lace), -1.6, 15.4, BZ + 0.4); crest.geometry.attributes.uv.array.forEach((v, i, a) => { if (i % 2 === 0) a[i] = v * 1.5; });
@@ -81,25 +87,32 @@ export function build() {
   const bank = (a, r, y) => { const [x, , z] = P(a, r, 0), g = k.add(new THREE.Group(), x, y, z); g.rotation.y = -a; k.box(9, 3, 0.3, lam('#1a2858'), 0, 0, -0.2, g); for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) k.cyl(0.4, 0.4, 0.1, glow('#f4f8ff', { power: 2.6 }), -3.9 + i * 1.12, -1 + j, 0.06, g, 10).rotation.x = Math.PI / 2; };
   bank(-1.0, R0 + 10, 18.4); bank(-0.62, R0 + 10, 18.4); bank(-0.33, R0 + 10, 18.4); bank(0.5, R0 + 10, 18.4); bank(0.86, R0 + 10, 18.4);
 
+  yield;
   // The gap in right field, where the 4 train looks in.
   const steel = lam('#2f6a58'), TZ = -46; k.box(60, 0.7, 5, lam('#2a3a5e'), 20, 4.4, TZ); k.box(60, 1, 0.3, steel, 20, 4.4, TZ + 2.6); for (let x = -6; x < 48; x += 5) { k.box(0.6, 4.4, 0.6, steel, x, 2.2, TZ + 2); k.bar([x, 2.4, TZ + 2.2], [x + 2, 4.2, TZ + 2.2], 0.16, steel); k.bar([x, 2.4, TZ + 2.2], [x - 2, 4.2, TZ + 2.2], 0.16, steel); }
-  const blockF = k.facade({ wall: '#7a4a52', trim: '#c9a090', glass: '#1a2458', brick: true, lit: ['#ffd98a', '#ffe9b8'], litP: 0.42, power: 1 }); k.building(13, 21, 9, blockF, 12, 0, -60, '#3a2a40'); k.building(14, 16, 9, blockF, 26, 0, -60, '#3a2a40');
+  yield;
+  const blockF = yield* k.facade({ wall: '#7a4a52', trim: '#c9a090', glass: '#1a2458', brick: true, lit: ['#ffd98a', '#ffe9b8'], litP: 0.42, power: 1 }); k.building(13, 21, 9, blockF, 12, 0, -60, '#3a2a40'); k.building(14, 16, 9, blockF, 26, 0, -60, '#3a2a40');
+  yield;
   const train = k.live(k.add(new THREE.Group(), 0, 4.75, TZ)), body = lam('#c8d0de', { emissive: '#20263c' }), pane = glow('#fff0bd', { power: 1.35 }); for (let c = 0; c < 6; c++) { const x = -c * 15.4; k.box(15, 3, 3, body, x, 1.8, 0, train); k.box(15, 0.3, 3.04, lam('#8f9ab4'), x, 0.7, 0, train); for (let i = 0; i < 6; i++) k.box(1.5, 1, 0.06, pane, x - 6.1 + i * 2.45, 2.2, 1.53, train); for (const d of [-4.9, 0, 4.9]) k.box(1.1, 2.1, 0.05, lam('#7f8ba8'), x + d + 0.02, 1.75, 1.51, train); }
   const four = k.sign(1.1, 1.1, (c, W) => { c.fillStyle = '#00933c'; c.beginPath(); c.arc(W / 2, W / 2, W / 2, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = `700 ${W * 0.7}px Helvetica, Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('4', W / 2, W * 0.54); }, 0, 0, 0); train.add(four); four.position.set(7, 2.3, 1.56);
   k.tick((t, dt, hype, fx) => { const c = (t + 6) % 24, x = -30 + c * 15; train.visible = x < 150; train.position.x = x; if (train.visible && c < dt * 1.5 && fx) fx.rumble(); });
 
+  yield;
   // Out on the grass: the infield, monuments, a dugout bench each side.
   const base = lam('#ffffff'); for (const [x, z] of [[-24, -13], [24, -13]]) k.box(0.9, 0.16, 0.9, base, x, 0.05, z).rotation.y = 0.78; const clayM = lam(CLAY); for (const s of [-1, 1]) { k.ground(clayM, 7, 7, -0.02, -13, s * 24).rotation.z = 0.78; }
   const slab = lam('#8d93ac'), brass = lam('#c99a3c', { emissive: '#3a2400' }); for (let i = 0; i < 5; i++) { const x = -11 + i * 2.6; k.box(1.7, 0.3, 1, lam('#5a6284'), x, 0.15, -21.6); k.box(1.3, 1.9, 0.5, slab, x, 1.2, -21.6); k.box(0.95, 1.2, 0.08, brass, x, 1.3, -21.33); } for (const x of [-13.4, 1.8]) k.add(new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), lam('#1f6a38')), x, 0.5, -21.8);
+  yield;
   // Pinstriped tarp roller and the grounds crew's cart, going nowhere.
   k.cyl(0.6, 0.6, 9, lam('#dfe3f0'), 20.5, 0.62, -20.4, undefined, 16).rotation.z = Math.PI / 2; for (const x of [16.6, 20.5, 24.4]) k.cyl(0.64, 0.64, 0.5, lam('#1c3a8c'), x, 0.62, -20.4, undefined, 16).rotation.z = Math.PI / 2;
 
+  yield;
   // Camera flashes all round the bowl; more of them when it gets loud.
   const N = 70, pops = k.live(new THREE.InstancedMesh(new THREE.PlaneGeometry(0.7, 0.7), glow('#ffffff', { power: 3, transparent: true, depthWrite: false, fog: false, map: canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 1, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(230,238,255,.75)'); g.addColorStop(1, 'rgba(200,220,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }) }), N)), o = new THREE.Object3D(); pops.frustumCulled = false; k.group.add(pops);
   const seat = Array.from({ length: N }, () => { let a = 0; do a = k.r(-0.95, 0.95); while (a > 0.15 && a < 0.42); const u = k.rand(), tier = a > -0.24 && a < 0.17 ? 0 : Math.floor(k.r(0, 2)), [r1, y1, r2, y2] = [[0.6, 3.4, 9.6, 7.7], [7.4, 9.6, 12, 12]][tier]; return [...P(a, R0 + r1 + (r2 - r1) * u - 0.5, y1 + (y2 - y1) * u), k.r(0, 9), k.r(1.8, 5)]; });
   k.tick((t, dt, hype) => { seat.forEach(([x, y, z, p, v], i) => { const u = ((t + p) % (v / (1 + Math.min(1, hype) * 2))) / 0.13; o.position.set(x, y, z); o.scale.setScalar(u < 1 ? 1.5 - u : 0.0001); o.updateMatrix(); pops.setMatrixAt(i, o.matrix); }); pops.instanceMatrix.needsUpdate = true; });
 
   k.lamp(-13, 9.5, -8, '#eaf0ff', 130, 28); k.lamp(13, 9.5, -8, '#eaf0ff', 130, 28); k.lamp(0, 9, -20, '#dfe8ff', 150, 26); k.lamp(-26, 8, -16, '#dfe8ff', 120, 24); k.lamp(26, 8, -16, '#dfe8ff', 120, 24);
+  yield;
   makeCrowd(k, [...row(k, 40, -16.5, 16.5, -9.7), ...row(k, 40, -16.5, 16.5, -10.7, { y: 0.4 }), ...row(k, 36, -16, 16, -11.7, { y: 0.8 }), ...row(k, 6, -28, -20, -10), ...row(k, 6, 20, 28, -10)], { tint: ['#4a5c98', '#fff2dc'], rim: '#cfdcff' });
   k.box(34, 0.8, 1.9, lam('#14296a'), 0, 0.35, -11.3);
   return {

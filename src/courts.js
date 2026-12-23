@@ -1,4 +1,4 @@
-// The courts. Each build() returns its lighting plus a Kit full of scenery.
+// The courts. Each build() yields its Kit first, then checkpoints and uploadable pictures, and returns the lit court.
 // The camera sits at +z looking toward -z, so scenery goes behind z = -9 and off to the sides.
 import { build as bridge } from './courts/bridge.js';
 import { build as piers } from './courts/piers.js';

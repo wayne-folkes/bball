@@ -6,9 +6,10 @@ import { makeCrowd, row } from '../crowd.js';
 
 const PLUM = '#3b1f78', ORCHID = '#b04ad0', PINK = '#ff7fb8', POLLEN = '#f7b52c', CREAM = '#fff4e2', LEAF = '#3f9a4c';
 
-export function build() {
+export function* build() {
   const k = new Kit(41);
-  k.sky([[0, '#fff0d2'], [12, '#dcefe6'], [34, '#a4dbea'], [70, '#69b8e6'], [140, '#3f86d0']], (c, half) => {
+  yield k;
+  yield k.sky([[0, '#fff0d2'], [12, '#dcefe6'], [34, '#a4dbea'], [70, '#69b8e6'], [140, '#3f86d0']], (c, half) => {
     k.streaks(c, 18, half, 44, 120, ['rgba(255,255,255,.4)']);
     for (const [x, y, w] of [[-150, 20, 110], [-74, 34, 80], [62, 30, 96], [160, 22, 110], [10, 62, 60]]) k.cloud(c, x, -y, w, ['#a9cfe4', '#cfe6ee', '#f3f4ee', '#ffffff'], 0.14, -0.16);
     for (const [col, lo, hi] of [['#9ccfae', 9, 15], ['#6fb48a', 5, 10]]) { c.fillStyle = col; for (let x = -half; x < half; x += 5) { const h = k.r(lo, hi); c.beginPath(); c.arc(x, -h + 6, k.r(5, 8), 0, 7); c.fill(); c.fillRect(x - 4, -h + 6, 9, h + 8); } }
@@ -19,9 +20,10 @@ export function build() {
   k.ground(lam('#ffffff', { map: gravel }), 58, 33, -0.03, 3.2);
   k.ground(lam('#e6cfae'), 90, 3.4, -0.035, -26.4);
 
+  yield;
   // One petal, pointing along +x from the origin.
   const petal = (c, L, W, tip = 0.1) => { c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(L * 0.25, -W * 1.15, L * 0.8, -W * 1.1, L, -tip); c.quadraticCurveTo(L * 1.03, 0, L, tip); c.bezierCurveTo(L * 0.8, W * 1.1, L * 0.25, W * 1.15, 0, 0); c.fill(); };
-  k.floor({
+  yield* k.floor({
     base: '#2c175e', key: '#d8901c', keyInk: '#7a3a12', line: CREAM, grain: 0.8,
     mural: (c) => {          // one orchid, sideline to sideline, its lip and spots drawn as if through a loupe
       c.fillStyle = PLUM; c.fillRect(-17, -9.5, 34, 19);
@@ -40,11 +42,13 @@ export function build() {
   });
   k.hoops({ pole: '#2f7a48', mark: '#c23a86', board: CREAM });
 
+  yield;
   // Clipped box hedge, with the plants politely labelled.
   const box = canvasTex(256, 64, (c) => { c.fillStyle = '#2c6b38'; c.fillRect(0, 0, 256, 64); for (let i = 0; i < 900; i++) { c.fillStyle = k.pick(['#245c31', '#3a8444', '#4c9a50', '#5fae58']); c.beginPath(); c.ellipse(k.r(0, 256), k.r(0, 64), 4, 2.2, k.r(0, 3), 0, 7); c.fill(); } });
   for (let x = -15.75; x < 17; x += 3.5) k.box(3.46, 0.92, 0.7, lam('#ffffff', { map: box }), x, 0.46, -8.95);
   ['NO PICKING. ROLLING OK.', 'KEEP OFF THE GLASS', 'SWISHUS NOTHINGBUTNETICA', 'BLOOMS IN THE FOURTH'].forEach((t, i) => { k.box(6.7, 0.66, 0.08, lam('#1f5a3a'), -12.6 + i * 8.4, 0.52, -8.56); k.sign(6.5, 0.56, (c, W, H) => k.letters(c, t, W / 2, H * 0.56, H * 0.62, { fill: i % 2 ? '#ffd75e' : CREAM, max: W * 0.95 }), -12.6 + i * 8.4, 0.52, -8.51, 0, false); });
 
+  yield;
   // Tulips and friends in ribbons: one draw call for all of them.
   const HUES = ['#ff4f7e', '#ffd23f', '#ffffff', '#ff8a3c', '#a24fe0', '#ff9ccb'], beds = [];
   const bed = (x1, x2, z1, z2, n, cols, y = 0) => { for (let i = 0; i < n; i++) { const u = k.rand(), v = k.rand(), wave = Math.sin(u * 9 + z1) * 0.16; beds.push([x1 + (x2 - x1) * u, y, z1 + (z2 - z1) * v, cols[Math.min(cols.length - 1, Math.max(0, Math.floor((v + wave) * cols.length)))], k.r(0.8, 1.3)]); } };
@@ -54,6 +58,7 @@ export function build() {
   beds.forEach(([x, y, z, col, s], i) => { o.position.set(x, y, z); o.rotation.set(k.r(-0.15, 0.15), 0, k.r(-0.15, 0.15)); o.scale.setScalar(s); o.updateMatrix(); stems.setMatrixAt(i, o.matrix); cups.setMatrixAt(i, o.matrix); cups.setColorAt(i, tone.set(col)); }); stems.frustumCulled = cups.frustumCulled = false; k.group.add(stems, cups);
   for (const [x, z, w, d] of [[-23.8, -10.5, 10.8, 4.6], [23.8, -10.5, 10.8, 4.6], [-26.5, -23.2, 27.4, 2.8], [26.5, -23.2, 27.4, 2.8]]) k.ground(lam('#5a3a34'), w, d, -0.02, z, x);
 
+  yield;
   // The lily pool, dead still, with the big Victoria pads.
   const rimS = lam('#e9e2d0'), pool = [24.4, 7], PZ = -17.4; k.ground(lam('#2f7f8c'), pool[0], pool[1], -0.02, PZ, 0, { gloss: 0.5, puddle: 0.75, rough: 0.35 });
   for (const s of [-1, 1]) { k.box(pool[0] + 1, 0.34, 0.5, rimS, 0, 0.12, PZ + s * (pool[1] / 2 + 0.2)); k.box(0.5, 0.34, pool[1] + 0.8, rimS, s * (pool[0] / 2 + 0.2), 0.12, PZ); }
@@ -64,6 +69,7 @@ export function build() {
   }
   for (const s of [-1, 1]) { const x = s * 2.2, jet = k.live(k.add(new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 5, 4), glow('#eafcff', { power: 1.15 }), 60))); jet.frustumCulled = false; k.cyl(0.16, 0.22, 0.5, rimS, x, 0.2, PZ); k.tick((t) => { for (let i = 0; i < 60; i++) { const u = (t * 0.7 + i / 60 * 5) % 1, a = i % 6 * 1.047, v = u * 1.15; o.position.set(x + Math.cos(a) * v * 1.1, 0.4 + v * 4.6 - v * v * 4.4, PZ + Math.sin(a) * v * 1.1); o.rotation.set(0, 0, 0); o.scale.setScalar(1.2 - u * 0.5); o.updateMatrix(); jet.setMatrixAt(i, o.matrix); } jet.instanceMatrix.needsUpdate = true; }); }
 
+  yield;
   // Hero: the glasshouse. A palm dome in the middle, wings either side, corner pavilions at the ends.
   const iron = lam('#fbf7ec'), HZ = -36, stone = lam('#e3d6bd');
   const glazing = canvasTex(512, 512, (c) => {          // panes, with the jungle pressing up behind them
@@ -89,16 +95,25 @@ export function build() {
     for (let i = 0; i < n; i++) { const a = i / n * 6.283; if (Math.cos(a) < -0.2) continue; k.bar([x + Math.sin(a) * R, 0.8, z + Math.cos(a) * R], [x + Math.sin(a) * R, wall, z + Math.cos(a) * R], 0.14, iron); let last = null; for (let j = 0; j <= 9; j++) { const [r, y] = curve(j / 9), p = [x + Math.sin(a) * (r + 0.05), y, z + Math.cos(a) * (r + 0.05)]; if (last) k.bar(last, p, 0.1, iron); last = p; } }
     const [r, y] = curve(1), q = R * 0.24; k.cyl(q, q, q * 1.1, iron, x, y + q * 0.55, z, undefined, 16); k.add(new THREE.Mesh(new THREE.SphereGeometry(q, 16, 8, 0, 6.3, 0, 1.57), glass), x, y + q * 1.1, z); k.cyl(0.05, 0.16, q * 1.5, iron, x, y + q * 2.7, z, undefined, 8); return r;
   };
-  hall(-31, -8, HZ, 8, 4.4, 3.2); hall(8, 31, HZ, 8, 4.4, 3.2); dome(0, HZ, 9.6, 6.6, 8.4); dome(-34, HZ, 5.6, 5, 4.6); dome(34, HZ, 5.6, 5, 4.6);
+  hall(-31, -8, HZ, 8, 4.4, 3.2); hall(8, 31, HZ, 8, 4.4, 3.2);
+  yield;
+  dome(0, HZ, 9.6, 6.6, 8.4);
+  yield;
+  dome(-34, HZ, 5.6, 5, 4.6);
+  yield;
+  dome(34, HZ, 5.6, 5, 4.6);
+  yield;
   // The front door, under its own little gable.
   k.box(5.4, 5, 3, iron, 0, 2.5, HZ + 9.6); k.box(3.6, 3.8, 0.1, lam('#2f7d60'), 0, 1.9, HZ + 11.12); for (const x of [-0.9, 0.9]) k.box(1.5, 3.2, 0.12, glass, x, 1.8, HZ + 11.16); k.sign(5, 0.9, (c, W, H) => k.letters(c, 'PALM COURT', W / 2, H * 0.56, H * 0.8, { fill: '#1f6b46', max: W * 0.94 }), 0, 4.45, HZ + 11.14, 0, false); const gab = k.cyl(0.01, 3.2, 1.6, iron, 0, 5.8, HZ + 9.6, undefined, 4); gab.rotation.y = Math.PI / 4;
   for (let i = 0; i < 4; i++) k.box(7 - i * 0.5, 0.2, 0.6, stone, 0, 0.7 - i * 0.2, HZ + 11.4 + i * 0.5);
 
+  yield;
   // Cherries in bloom, topiary, and the older trees behind.
   const bloom = [k.leaves(['#c4487e', '#ef7fae', '#ffb0cf', '#fff2f7']), k.leaves(['#d9678f', '#ffa6c4', '#ffd3e2', '#ffffff'])], green = [k.leaves(['#1f5f42', '#3a8d4e', '#64b45a', '#a8d86a']), k.leaves(['#256a48', '#4a9c54', '#83c860', '#d2e87a'])];
   for (const [x, z, h, m] of [[-20, -14.4, 7.6, 0], [-27, -15.4, 8.8, 1], [-34.5, -14, 8, 0], [20.4, -14.4, 7.8, 1], [27.6, -15.6, 9, 0], [35, -14, 8.2, 1]]) k.tree(x, z, h, bloom[m]); for (let i = 0; i < 14; i++) { const x = -70 + i * 10.8; k.tree(x, -52, k.r(13, 18), green[i % 2]); } for (const [x, z, h] of [[-47, -27, 11], [48, -27, 12], [-56, -20, 12], [57, -20, 11]]) k.tree(x, z, h, green[1]);
   const topi = lam('#2f7a40'); for (const x of [-14.6, 14.6]) { k.cyl(0.6, 0.48, 0.9, lam('#c4693e'), x, 0.45, -13.4); k.cyl(0.07, 0.07, 2.6, lam('#5a3a2e'), x, 1.9, -13.4); for (const [y, r] of [[1.7, 0.8], [2.9, 0.6], [3.8, 0.4]]) k.add(new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), topi), x, y, -13.4); }
 
+  yield;
   // Petals coming down, and butterflies with nowhere to be.
   const N = 90, fall = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 5).scale(1.3, 0.8, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N), fl = Array.from({ length: N }, () => [k.r(-21, 21), k.r(0, 9), k.r(-14, 1), k.r(0, 6), k.r(0.35, 0.8)]);
   fl.forEach((_, i) => fall.setColorAt(i, tone.set(k.pick(['#ffd7e6', '#ff9cc4', '#fff0f5'])))); fall.frustumCulled = false; k.group.add(fall);
@@ -107,6 +122,7 @@ export function build() {
 
   k.lamp(0, 6, -27, '#fff0c8', 60, 22);
   const sides = (n, x, z, y) => [...row(k, n, -x, -5, z, { y }), ...row(k, n, 5, x, z, { y })];      // left open in the middle, to see the pool and the door
+  yield;
   makeCrowd(k, [...sides(15, 16.5, -9.9, 0), ...sides(15, 16.5, -10.9, 0.4), ...sides(13, 16, -11.9, 0.8), ...row(k, 9, -13, -3.4, -23), ...row(k, 9, 3.4, 13, -23)], { tint: ['#8a7aa6', '#fff6e6'], rim: '#fff4c8' });
   for (const s of [-1, 1]) k.box(12.4, 0.8, 1.9, lam('#6b4a8e'), s * 10.9, 0.35, -11.5);
   return {

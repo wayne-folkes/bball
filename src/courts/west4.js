@@ -6,16 +6,17 @@ import { makeCrowd, row } from '../crowd.js';
 
 const RED = '#e3262e', GREEN = '#0f7a4c', CREAM = '#fff2d2', AMBER = '#ffb02e';
 
-export function build() {
+export function* build() {
   const k = new Kit(53);
-  k.sky([[0, '#ffe9b0'], [16, '#ffd08a'], [36, '#8fd6c6'], [70, '#2fb0c0'], [140, '#157f9e']], (c, half) => {
+  yield k;
+  yield k.sky([[0, '#ffe9b0'], [16, '#ffd08a'], [36, '#8fd6c6'], [70, '#2fb0c0'], [140, '#157f9e']], (c, half) => {
     for (const [x, y, w] of [[-130, 40, 110], [-50, 56, 80], [40, 48, 100], [140, 44, 120], [-190, 60, 90], [100, 78, 60]]) k.cloud(c, x, -y, w, ['#f08a5a', '#ffc27a', '#fff0c8', '#ffffff'], 0.14, -0.14);
     k.streaks(c, 20, half, 30, 100, ['rgba(255,250,220,.6)', 'rgba(255,190,130,.5)']);
   });
   const walk = canvasTex(512, 512, (c) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = k.r(-8, 8); c.fillStyle = `rgb(${214 + v},${172 + v},${140 + v})`; c.fillRect(i * 128, j * 128, 126, 126); } for (let i = 0; i < 90; i++) { c.fillStyle = k.pick(['#d8322a', '#ff8a2a', '#ffc13a', '#a51f33']); c.beginPath(); c.ellipse(k.r(0, 512), k.r(0, 512), 7, 3.4, k.r(0, 3), 0, 7); c.fill(); } }, { repeat: [22, 16] });
   k.ground(lam('#ffffff', { map: walk }), 160, 120, -0.03, 0);
 
-  k.floor({
+  yield* k.floor({
     base: '#084a35', key: RED, keyInk: '#ff5a4a', line: CREAM, grain: 1.5,
     mural: (c) => {          // The Cage: one enormous chain-link diamond pattern, ribs interlocking
       c.fillStyle = GREEN; c.fillRect(-17, -9.5, 34, 19);
@@ -31,6 +32,7 @@ export function build() {
   });
   k.hoops({ pole: '#0c5a3a', mark: RED, board: CREAM });
 
+  yield;
   // The Cage itself.
   k.fence(-16.6, -9.1, 16.6, -9.1, 5.4, '#ffe0a8'); k.fence(-16.6, -9.1, -16.6, 9, 5.4, '#ffe0a8'); k.fence(16.6, -9.1, 16.6, 9, 5.4, '#ffe0a8');
   k.sign(7.6, 1.5, (c, W, H) => {
@@ -39,6 +41,7 @@ export function build() {
   }, -7.4, 4.5, -8.98);
   k.sign(6.4, 1.1, (c, W, H) => { c.fillStyle = RED; c.fillRect(0, 0, W, H); k.letters(c, 'NO EASY BUCKETS', W / 2, H * 0.55, H * 0.6, { fill: CREAM, max: W * 0.9 }); }, 7.6, 4.5, -8.98);
 
+  yield;
   // Hero: the wall. Five storeys of hand, one ball.
   const WX = 1, WZ = -27.6, WW = 25, WH = 21;
   k.box(WW, WH, 12, lam('#9c3a34'), WX, WH / 2, WZ - 6.1); k.box(WW + 0.8, 0.9, 12.8, lam('#5a1a2a'), WX, WH + 0.3, WZ - 6);
@@ -57,21 +60,27 @@ export function build() {
     for (let y = 0; y < H; y += 9) { c.fillStyle = `rgba(20,8,40,${y % 18 ? 0.05 : 0.1})`; c.fillRect(0, y, W, 2); } for (let i = 0; i < 900; i++) { c.fillStyle = 'rgba(255,240,210,.09)'; c.fillRect(k.r(0, W), Math.floor(k.r(0, H / 9)) * 9, 24, 8); }
   }, WX, WH / 2, WZ, 0, false);
   const wallSign = k.group.children.at(-1); wallSign.material.transparent = false; wallSign.material.depthWrite = true; wallSign.material.emissive.set('#ffffff'); wallSign.material.emissiveMap = wallSign.material.map; wallSign.material.emissiveIntensity = 0.28;
+  yield wallSign.material.map;
 
   // Sixth Avenue: brick rows with shops and fire escapes.
   k.ground(lam('#5b4a66'), 160, 11, -0.01, -19.4); for (let x = -60; x < 60; x += 6) k.ground(lam(CREAM), 2.8, 0.2, 0, -19.4, x); k.box(160, 0.16, 0.4, lam('#f0c9a0'), 0, 0.06, -13.8); k.box(160, 0.16, 5, lam('#e0b48e'), 0, 0.06, -26);
-  const looks = [['#c23c2c', CREAM, '#3a2a56'], ['#8f2437', '#ffcf8f', '#33244e'], ['#e07a3a', '#fff0cf', '#4a2a50'], ['#d1503c', CREAM, '#38284f'], ['#f0b25a', '#8a2a3a', '#42284e']].map(([wall, trim, glass]) => k.facade({ wall, trim, glass, brick: true, lit: ['#ffe9a0'], litP: 0.1, power: 0.8 }));
+  const looks = [];
+  for (const [wall, trim, glass] of [['#c23c2c', CREAM, '#3a2a56'], ['#8f2437', '#ffcf8f', '#33244e'], ['#e07a3a', '#fff0cf', '#4a2a50'], ['#d1503c', CREAM, '#38284f'], ['#f0b25a', '#8a2a3a', '#42284e']]) {
+    looks.push(yield* k.facade({ wall, trim, glass, brick: true, lit: ['#ffe9a0'], litP: 0.1, power: 0.8 }));
+  }
   const shops = [['PIZZA', RED], ['RECORDS', '#1b3fa8'], ['BODEGA', AMBER], ['BAGELS', '#0f7d86'], ['COFFEE', '#7a2440'], ['BOOKS', '#0d6b45'], ['SHOE REPAIR', '#1b3fa8'], ['TATTOO', '#1a0d2c'], ['PIZZA', RED]];
   const lots = [[-64, 13], [-51, 12.5], [-38.5, 14], [-24.5, 12.7], [13.7, 13], [26.7, 14.4], [41.1, 13], [54.1, 13]];
-  lots.forEach(([x, w], i) => {
+  for (const [i, [x, w]] of lots.entries()) {
+    yield;
     const h = 15 + ((i * 5) % 4) * 3.4, mx = x + w / 2, [name, col] = shops[i];
     k.building(w - 0.2, h, 12, looks[i % 5], mx, 0, -34, '#5a1a2a'); k.box(w, 0.5, 0.9, lam(CREAM), mx, h - 0.4, -27.8); for (let q = -w / 2 + 0.8; q < w / 2; q += 1.3) k.box(0.4, 0.7, 0.5, lam(CREAM), mx + q, h - 1, -27.8);
     k.box(w - 1, 3.2, 0.3, lam('#2a1a40'), mx, 1.7, -27.95); for (const q of [-0.27, 0.27]) k.box(w * 0.36, 2.2, 0.1, glow('#ffdf9a', { power: 1.15 }), mx + q * w, 1.6, -27.76);
     k.box(w - 0.8, 1.4, 0.4, lam(col), mx, 4, -27.7); k.sign(w - 1.4, 1.2, (c, W, H) => k.letters(c, name, W / 2, H * 0.56, H * 0.82, { fill: col === AMBER ? '#2a1a40' : CREAM, max: W * 0.92 }), mx, 4, -27.46);
     const awn = k.box(w - 0.8, 0.1, 1.7, lam('#ffffff', { map: canvasTex(256, 16, (c) => { for (let q = 0; q < 16; q++) { c.fillStyle = q % 2 ? col : CREAM; c.fillRect(q * 16, 0, 16, 16); } }) }), mx, 3.1, -26.9); awn.rotation.x = 0.3;
     if (i % 2 === 0) { const iron = lam('#2a1a40'); for (let y = 6.4; y < h - 2; y += 3.4) { k.box(5.4, 0.12, 1.2, iron, mx, y, -27.3); for (const yy of [0.5, 0.95]) k.box(5.4, 0.07, 0.07, iron, mx, y + yy, -26.7); for (let b = -2.6; b <= 2.7; b += 0.65) k.box(0.06, 0.95, 0.06, iron, mx + b, y + 0.5, -26.7); if (y < h - 5.4) k.bar([mx - 1.8, y, -27], [mx + 1.8, y + 3.4, -27], 0.08, iron); } }
-  });
+  }
 
+  yield;
   // Traffic: checker cabs and a delivery truck.
   const shape = (pts, d) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 1 }); g.translate(0, 0, -d / 2); return g; };
   const bodyG = shape([[-2.4, 0.4], [2.35, 0.4], [2.4, 0.95], [1.35, 1.15], [0.75, 1.72], [-1.15, 1.72], [-1.75, 1.18], [-2.4, 1.08]], 1.75), glassG = shape([[1.12, 1.14], [0.66, 1.6], [-1.05, 1.6], [-1.5, 1.16]], 1.8);
@@ -85,15 +94,18 @@ export function build() {
 
   const maples = [k.leaves(['#7a1030', '#c81f2e', '#f0462a', '#ff8a3a']), k.leaves(['#a83018', '#ee6a1c', '#ff9d2a', '#ffd35a'])];
   for (const [x, h, m] of [[-22, 9, 0], [-15.4, 8, 1], [-10, 7, 0], [13.4, 7.4, 1], [18.6, 9, 0], [25, 8.4, 1], [-30, 9.4, 1], [33, 9.6, 0]]) k.tree(x, -13.2, h, maples[m]);
+  yield;
   // Leaves coming down.
   const N = 90, fall = new THREE.InstancedMesh(new THREE.CircleGeometry(0.085, 5).scale(1.5, 0.8, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N), o = new THREE.Object3D(), tone = new THREE.Color(), fl = Array.from({ length: N }, () => [k.r(-20, 20), k.r(0, 9), k.r(-13, 1), k.r(0, 6), k.r(0.5, 1.1)]);
   fl.forEach((_, i) => fall.setColorAt(i, tone.set(k.pick([RED, '#ff8a2a', '#ffc13a', '#c81f2e'])))); fall.frustumCulled = false; k.group.add(fall);
   k.tick((t) => { fl.forEach(([x, y, z, p, v], i) => { const h = 9 - ((t * v + y) % 9); o.position.set(x + Math.sin(t * 0.9 + p) * 0.9 - (9 - h) * 0.25, h, z); o.rotation.set(t * 2 + p, t * 1.4, p); o.updateMatrix(); fall.setMatrixAt(i, o.matrix); }); fall.instanceMatrix.needsUpdate = true; });
 
+  yield;
   // Subway stairs with the green globes.
   const green = toon('#0c5a3a'); for (const dx of [0, 3.4]) { k.cyl(0.1, 0.12, 2.8, green, 19.2 + dx, 1.4, -10.4); k.add(new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), glow('#5cffa0', { power: 1.8 })), 19.2 + dx, 3.1, -10.4); }
   for (let i = 0; i < 9; i++) k.box(0.07, 1, 0.07, green, 19.2 + i * 0.425, 0.5, -10.4); k.bar([19.2, 1.05, -10.4], [22.6, 1.05, -10.4], 0.06, green);
   k.lamp(0, 7, -16, AMBER, 40, 20);
+  yield;
   makeCrowd(k, [...row(k, 42, -16.4, 16.4, -9.9), ...row(k, 42, -16.4, 16.4, -10.8, { y: 0.4 }), ...row(k, 36, -16, 16, -11.8, { y: 0.8 }), ...row(k, 7, -27, -18, -10), ...row(k, 5, 18, 26, -11.8)], { tint: ['#a84a4a', '#fff0cc'], rim: '#ffd98a' });
   k.box(34, 0.8, 1.9, lam('#7a2a3a'), 0, 0.35, -11.4);
   return {
