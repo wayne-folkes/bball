@@ -60,7 +60,8 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `src/arc.js` | The glow round the arc when a shot from beyond it drops |
 | `src/finale.js`, `spectacle.js`, `water.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice, fireworks and water |
 | `src/main.js`, `input.js`, `touch.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
-| `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
+| `src/mc.js`, `stands.js` | What the MC says and how the crowd reacts, and when |
+| `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py` and `tools/stands.py`, the MC's lines recorded by `tools/mc.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
 
 If a computer can't keep up, the game lowers its own resolution until it can.
 

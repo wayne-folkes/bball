@@ -1,6 +1,6 @@
 """Cuts the licensed tracks into seamless loops for assets/music.
 
-    python3 tools/loops.py FOLDER_WITH_THE_ORIGINALS assets
+    python3 tools/loops.py FOLDER_WITH_THE_ORIGINALS assets [NAME...]      # all of them, or just the ones named
 
 Get the originals from the pages listed in assets/CREDITS.md. Needs numpy and lameenc, and afconvert (part of macOS) to decode.
 Each file is one bar of run-up, the loop, then one bar over, so a player's own padding can't put a gap at the seam.
@@ -16,11 +16,17 @@ TUNES = {
     'funky': ('alex-productions-funky-lo-fi-hip-hop', 90, 24, 10, 0.06),
     'flow': ('alex-productions-flow', 94, 24, 6, 0.34),
     'style': ('alex-productions-stylish-cool-rap-hip-hop-style', 86, 24, 7, 0.09),
+    'wozzie': ('Robbero_-_Mr._Wozzie', 95, 24, 31, 2.215),
+    'impala': ('Robbero_-_Black_Impala', 100, 24, 8, 0),
+    'mountains': ('Robbero_-_Mountains_(Hip_hop_instrumental)', 87, 24, 17, 2.541),
+    'sax': ('JohnDope_-_Sax_on_the_Beach', 88, 32, 13, 1.342),
+    'spheres': ('Robbero_-_Spheres_(Hip_Hop_Instrumental)', 93, 24, 7, 2.575),
 }
 src, out = sys.argv[1:3]
 for name, (file, bpm, bars, start, lead) in TUNES.items():
+    if sys.argv[3:] and name not in sys.argv[3:]: continue
     with tempfile.TemporaryDirectory() as d:
-        subprocess.run(['afconvert', '-f', 'WAVE', '-d', f'LEI16@{SR}', f'{src}/{file}.mp3', f'{d}/a.wav'], check=True)
+        subprocess.run(['afconvert', '-f', 'WAVE', '-d', f'LEI16@{SR}', '-c', '2', f'{src}/{file}.mp3', f'{d}/a.wav'], check=True)
         w = wave.open(f'{d}/a.wav'); x = np.frombuffer(w.readframes(w.getnframes()), '<i2').reshape(-1, 2) / 32768
     bar = 240 / bpm * SR; s = int(round((start * bar) + lead * SR)); n = int(round(bars * bar)); b = int(round(bar)); f = int(0.03 * SR)
     y = x[s:s + n].copy(); k = np.linspace(0, 1, f)[:, None]
