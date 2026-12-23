@@ -102,7 +102,8 @@ test('a new pick frees a partial court before it uploads or builds more', async 
   const map = s.next.kit.group.children[0].material.map;
   s.queueCourt(2); await done;
   assert.equal(map.image.width, 0);
-  assert.deepEqual(events, ['paint', 'BoxGeometry', 'texture', 'MeshLambertMaterial']);
+  assert.deepEqual(events, ['paint', 'BoxGeometry', 'texture']);
+  assert.equal(s.spent.length, 1, 'its shaders are kept a moment, in case the next court shares them');
   assert.equal(s.courtIndex, 2);
 });
 
@@ -125,4 +126,14 @@ test('sliced and immediate builds keep the same seeded positions and lamps', asy
   assert.deepEqual(s.court.kit.group.children[0].position, sliced.group.children[0].position);
   assert.deepEqual(s.court.kit.lamps, sliced.lamps);
   assert.equal(s.court.kit.rand(), sliced.rand());
+});
+
+test('a court that fails to build is cleared away, so the next match can still start', async () => {
+  const { s, freed } = setup(), good = COURTS[1].build; let broken = true;
+  COURTS[1].build = function* () { const steps = good(); yield steps.next().value; const c = steps.next().value; if (broken) throw new Error('paint'); return c; };
+  await assert.rejects(s.queueCourt(1), /paint/);
+  assert.equal(s.next, null); assert.equal(s.wanted, null); assert.equal(s.courtIndex, 0); assert.deepEqual(freed, [1]);
+  assert.throws(() => s.setCourt(1), /paint/); assert.equal(s.courtIndex, 0); assert.deepEqual(freed, [1, 1]);
+  broken = false; s.setCourt(1);
+  assert.equal(s.courtIndex, 1); assert.ok(s.court.kit);
 });

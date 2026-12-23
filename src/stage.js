@@ -43,10 +43,12 @@ function startCourt(i) {
   return job;
 }
 
+// Free a build nobody wants. Gives back its materials, so the caller can hold on to shaders the next court may share.
 function discard(job) {
   job.steps.return();
+  if (!job.kit) return [];
   for (const o of job.kit.pending) { o.map?.dispose(); o.emissiveMap?.dispose(); o.dispose(); }
-  dispose(job.kit.group).forEach((m) => m.dispose());
+  return dispose(job.kit.group);
 }
 
 // The stage's own pictures, painted again if the graphics card ever loses them. First, the scrim behind the selected player:
@@ -129,12 +131,14 @@ export class Stage {
     this.wanted = null;
     const next = this.next;
     this.next = null;
-    if (next && next.i !== i) discard(next);
+    if (next && next.i !== i) this.drop(next);
     if (this.courtIndex === i && this.court) return;
     const job = next?.i === i ? next : startCourt(i);
-    while (!job.steps.next().done) {}       // finish the very same build, even halfway through a picture
+    try { while (!job.steps.next().done) {} } catch (e) { this.drop(job); throw e; }       // finish the very same build, even halfway through a picture
     this.swap(i, job.c);
   }
+
+  drop(job) { this.spent = [...(this.spent || []), ...discard(job)]; }
 
   // Browsing courts: the old one stays on screen while the next is built and readied. The last pick wins, and there is
   // never more than one spare court in memory.
@@ -150,21 +154,27 @@ export class Stage {
       if (this.wanted !== i || this.lost) continue;
       const next = this.next = startCourt(i);
       let since = performance.now();
-      while (this.next === next && this.wanted === i) {
-        const { done, value } = next.steps.next();
-        if (done) { await this.ready(next); break; }
-        if (!value && performance.now() - since < 2) continue;
-        await breathe();
-        if (value && this.next === next && this.wanted === i) {
-          this.renderer.initTexture(value);
+      try {
+        while (this.next === next && this.wanted === i) {
+          const { done, value } = next.steps.next();
+          if (done) { await this.ready(next); break; }
+          if (!value && performance.now() - since < 2) continue;
           await breathe();
+          if (value && this.next === next && this.wanted === i) {
+            this.renderer.initTexture(value);
+            await breathe();
+          }
+          since = performance.now();
         }
-        since = performance.now();
+      } catch (e) {                           // keep the court on screen, and leave nothing half built for the next pick to trip over
+        if (this.next === next) { this.next = null; this.drop(next); }
+        if (this.wanted === i) this.wanted = null;
+        throw e;
       }
       if (this.next !== next) continue;       // setCourt took it, or the graphics card went away
       this.next = null;
       if (this.wanted === i) this.swap(i, next.c);
-      else discard(next);
+      else this.drop(next);
     }
   }
 
@@ -203,7 +213,7 @@ export class Stage {
   // the pictures can't be sent again, their canvases were emptied, so restore() paints them afresh.
   lose() {
     this.lost = true; this.spectacle.warmed = false;
-    if (this.next) { discard(this.next); this.next = null; }
+    if (this.next) { discard(this.next).forEach((m) => m.dispose()); this.next = null; }
     if (this.court) { this.scene.remove(this.court.kit.group); dispose(this.court.kit.group).forEach((m) => m.dispose()); this.court = null; }
     this.spent?.forEach((m) => m.dispose()); this.spent = null;
     for (const b of this.ballers) b?.skeleton.boneTexture?.dispose();
