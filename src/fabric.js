@@ -24,6 +24,7 @@ const weave = (def, name) => {
   if (name.endsWith('Leg') && def.fit.short < 0.3) return { ...PANTS };
   const leg = name.endsWith('Leg'), c = { sag: 1, ...(CLOTHS[leg ? def.wear?.bprint || 'mesh' : def.fit.top] || CLOTHS.tee) };
   if (!leg && def.wear?.baggy) c.hold *= 0.72;
+  if (name === 'shirt' && def.wear?.hem) c.band = 0.2;      // cut short, there is little cloth to fly up
   if (leg) { const spare = Math.max(0, Math.min(1, (0.78 - def.fit.short) / 0.2)); c.hold *= 3.2 - 2.2 * spare; c.slack = c.slack * spare + 0.88 * (1 - spare); }      // short shorts sit on the thigh, with no cloth to fall
   if (name.endsWith('Sleeve')) { c.hold *= 1.7; c.damp *= 1.3; c.sag = 0.45; }      // a raised arm keeps most of its sleeve
   return c;
@@ -103,6 +104,19 @@ export class Drape {
     if (d < 1 && d > 1e-4 && lx * (e[0] * p.to[a] + e[4] * p.to[a + 1] + e[8] * p.to[a + 2] + e[12]) + lz * (e[2] * p.to[a] + e[6] * p.to[a + 1] + e[10] * p.to[a + 2] + e[14]) > 0) { const k = 1 / d - 1, h = this.hips, mx = lx * k, mz = lz * k; x[a] += h[0] * mx + h[8] * mz; x[a + 1] += h[1] * mx + h[9] * mz; x[a + 2] += h[2] * mx + h[10] * mz; }
   }
 
+  // A shirt cut short ends above the hips, where waist() has no say. Each point may swing out as it likes, but hardly in
+  // past where the body holds it, or high-waisted shorts would show through the back.
+  stand(p, k) {
+    const { x, to, was } = p, give = 0.008 * this.size;
+    for (let r = COLS; r < p.n; r += COLS) {
+      let cx = 0, cy = 0, cz = 0; for (let i = r; i < r + COLS; i++) { cx += to[i * 3] / COLS; cy += to[i * 3 + 1] / COLS; cz += to[i * 3 + 2] / COLS; }
+      for (let i = r; i < r + COLS; i++) {
+        const a = i * 3, ox = to[a] - cx, oy = to[a + 1] - cy, oz = to[a + 2] - cz, l = Math.hypot(ox, oy, oz) || 1, at = (q) => x[a + q] - was[a + q] - (to[a + q] - was[a + q]) * k;
+        const short = -give - (at(0) * ox + at(1) * oy + at(2) * oz) / l; if (short > 0) { x[a] += ox / l * short; x[a + 1] += oy / l * short; x[a + 2] += oz / l * short; }
+      }
+    }
+  }
+
   // Keep each leg's cloth on its own side of the other's, so two hems can't pass through each other when the feet are
   // close. They only flatten where they meet; nothing is pushed outwards otherwise.
   split(p) {
@@ -161,6 +175,7 @@ export class Drape {
           else { const r = 0.08 * this.k * s; this.clear(p, i, C[0], C[1], r, r * 0.8); }
         }
       }
+      if (p.shirt && this.def.wear?.hem) this.stand(p, k);
       // However hard the player whips round, cloth only strays so far from where the body holds it.
       for (let i = COLS; i < p.n; i++) { const a = i * 3, far = p.pants ? ROAM[i / COLS | 0] * s : (i >= p.n - COLS && p.shirt && c.band || 1) * 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
       // Air under a jump lifts the shorts, but they don't slide up the leg like a sleeve.

@@ -244,6 +244,11 @@ export function paintKit(c, cw, ch, d, crew) {
       c.fillStyle = col; c.beginPath(); c.moveTo(0, Y(y)); for (let x = 0; x <= cw; x += 64) c.lineTo(x, Y(y) + ((x / 64) % 2 ? -34 : 0)); c.lineTo(cw, Y(y) + 30); for (let x = cw; x >= 0; x -= 64) c.lineTo(x, Y(y) + 30 + ((x / 64) % 2 ? -34 : 0)); c.fill();
     }
     if (print === 'colorblock') { c.fillStyle = W.alt2 || '#ffffff'; c.fillRect(0, 0, cw, Y(1.2)); c.fillStyle = trim; c.fillRect(0, Y(1.2) - 6, cw, 14); }
+    if (print === 'cab') {       // a taxi's checkered stripe right round the chest: two rows of squares between two thin lines
+      const n = 40, q = cw / n, h = Y(1) - Y(1.027), y0 = Y(1.412);
+      c.fillStyle = W.alt2 || '#ffffff'; c.fillRect(0, y0, cw, h * 2); c.fillStyle = trim; c.fillRect(0, y0 - 9, cw, 9); c.fillRect(0, y0 + h * 2, cw, 9);
+      for (let i = 0; i < n; i++) c.fillRect(i * q, y0 + (i % 2) * h, q, h);
+    }
     if (print === 'check') { c.fillStyle = trim; for (let y = 0; y < split; y += 64) for (let x = (y / 64 % 2) * 64; x < cw; x += 128) c.fillRect(x, y, 64, 64); }
   };
   c.fillStyle = top === 'tank' && W.under ? W.under : d.skin; c.fillRect(0, 0, cw, split);
@@ -320,6 +325,7 @@ export function paintKit(c, cw, ch, d, crew) {
     list.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); });
     for (const a of [Math.PI, -Math.PI]) { const l2 = glyphs(W.logo, X(a), Y(1.55), 26, 140, 0); c.fillStyle = gc; c.font = font(26); l2.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); }); }
   }
+  if (W.hem) { c.fillStyle = trim; c.fillRect(0, Y(W.hem) - 13, cw, 13); stitch(hline(Y(W.hem) - 18), 0); }       // cut short: the hem band goes where the cloth ends
   if (W.crop) { c.fillStyle = d.skin; c.fillRect(0, Y(1.27), cw, split - Y(1.27)); c.fillStyle = trim; c.fillRect(0, Y(1.27) - 12, cw, 12); }
   c.restore();
 
