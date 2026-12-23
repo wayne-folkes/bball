@@ -398,23 +398,48 @@ function startShot(g, p, input = p.inp) {
 // A dunk is the surest shot in the game. block: a defender in the air at the rim, evenly matched, and what each point of
 // difference is worth. clank: each body standing under the rim.
 const DUNK = { block: 0.15, skill: 0.025, clank: 0.065 };
+// A signature: keep Shoot held after take-off, or press it while an alley-oop is on its way, and a plain dunk becomes the player's
+// own (dunks.js). hold: how long the button stays down. by, oopBy: how far through the flight it has to have started. hang and
+// lift: how much longer and higher it goes, which is the price, since anyone who reads it has time to go up too. Near the top of
+// their jump (float: how fast they may still be moving) they get to it `timed` times as often, on the way down only `late`.
+export const SIGNATURE = { kind: 5, hold: 0.14, by: 0.34, oopBy: 0.42, hang: 1.24, lift: 0.28, float: 2.4, timed: 2.1, late: 0.5, clank: 1.35, style: 18, oopStyle: 26, rimT: 0.58 };
+export const signature = (p) => p.kind === SIGNATURE.kind && !p.partyShot;
 function startDunk(g, p, oop) {
   const hx = hoopX(p.team), d = Math.max(hoopDist(p), 0.01);
   const T = 0.44 + d * 0.066;
   // Finish on the court side of the rim, whatever angle the drive came from.
   let nx = (p.x - hx) / d, nz = p.z / d;
   if (nx * Math.sign(hx) > -0.35) { nx = -Math.sign(hx) * 0.35; nz = Math.sign(nz || 1) * 0.94; }
-  const wild = p.def.dnk >= 8 || p.fire;
+  const wild = p.def.dnk >= 8 || p.fire, keep = humanOf(g, p) ? !oop : g.rand() < showsOff(g, p);
   setState(p, 'dunk', {
     partyShot: takeParty(g, p), oop, wait: oop ? 0.2 : 0, T, slammed: false, vx: 0, vz: 0, vy: 0, tried: new Set(),
-    kind: Math.floor(g.rand() * (wild ? 5 : 3)),
+    kind: Math.floor(g.rand() * (wild && !(keep && !humanOf(g, p)) ? 5 : 3)), sigK: 0, keep,      // no point starting a flip only to swap it for a signature
     lift: 0.35 + p.def.dnk * 0.1 + (p.fire ? 0.6 : 0),
     from: { x: p.x, z: p.z }, to: { x: hx + nx * 0.55, z: nz * 0.55 },
   });
   if (!oop) emit(g, 'dunkStart', { p });
 }
 
+// CPU players save it for a clear lane, or for when they can't miss anyway.
+const showsOff = (g, p) => (openness(g, p) > 2.4 ? 0.55 : 0.12) + (p.fire ? 0.25 : 0);
+
+// Turn a plain dunk into a signature if they are asking for one and there is still time.
+function goBig(g, p) {
+  const s = (p.t - p.wait) / p.T, S = SIGNATURE, human = humanOf(g, p);
+  if (human) p.keep = p.oop ? p.keep || p.press.shoot : p.keep && p.inp.shoot;      // off the dribble it is one long press. For a lob the ball is in the air, so any press will do
+  if (signature(p) || p.partyShot || p.slammed || !p.keep || p.t < S.hold || s < 0 || s > (p.oop ? S.oopBy : S.by)) return;
+  p.kind = S.kind; p.sigK = s;
+  p.plainT = p.T; p.plainLift = p.lift; p.sigT = 0;
+  emit(g, 'signature', { p });
+}
+
 function updateDunk(g, p) {
+  goBig(g, p);
+  const big = signature(p);
+  if (big && !p.slammed) {      // stretch the flight without a jolt: the same point along it, on a longer clock
+    const at = (p.t - DT - p.wait) / p.T, k = Math.min(1, (p.sigT += DT) / 0.3), f = k * k * (3 - 2 * k);
+    p.T = p.plainT * (1 + (p.oop ? 0 : SIGNATURE.hang - 1) * f); p.lift = p.plainLift + SIGNATURE.lift * f; p.t = p.wait + at * p.T + DT;      // but a lob has a time to keep
+  }
   const s = clamp((p.t - p.wait) / p.T, 0, 1);
   const hx = hoopX(p.team), has = g.ball.holder === p;
   face(p, hx, 0);
@@ -425,8 +450,10 @@ function updateDunk(g, p) {
     p.y = Math.max(0, top * s + 4 * p.lift * s * (1 - s));
     if (has && s > 0.3 && s < 0.92) for (const q of g.players) {
       if (q.team === p.team || q.y < 0.25 || p.tried.has(q.id) || dist(p, q) > 1.25) continue;
+      if (big && q.vy > SIGNATURE.float && s < 0.86) continue;      // still on their way up to it
       p.tried.add(q.id);
-      if (g.rand() < clamp(DUNK.block + (q.def.def - p.def.dnk) * DUNK.skill - (p.fire ? 0.1 : 0), 0.03, 0.4)) {
+      const read = big ? (Math.abs(q.vy) <= SIGNATURE.float ? SIGNATURE.timed : SIGNATURE.late) : 1;
+      if (g.rand() < clamp(DUNK.block + (q.def.def - p.def.dnk) * DUNK.skill - (p.fire ? 0.1 : 0), 0.03, 0.4) * read) {
         block(g, q, p);
         setState(p, 'down');
         p.vy = 0;
@@ -437,22 +464,22 @@ function updateDunk(g, p) {
       if (!has) { setState(p, 'jump'); p.vy = 0; return; }   // the lob never arrived
       // A body at the rim can make even a dunk go wrong.
       const crowd = g.players.filter((q) => q.team !== p.team && q.state !== 'down' && q.state !== 'stumble' && dist(p, q) < 1.5).length;
-      if (!p.fire && g.rand() < crowd * (DUNK.clank - p.def.dnk * 0.004)) {
+      if (!p.fire && g.rand() < crowd * (DUNK.clank - p.def.dnk * 0.004) * (big ? SIGNATURE.clank : 1)) {
         setState(p, 'jump'); p.vy = 0; p.stats.fga++;
         return rimOut(g, p);
       }
       p.slammed = true; p.hangT = p.t;
       p.stats.dunks++; p.stats.fga++; g.dunkBy = p;
-      for (const q of g.players) if (q.team !== p.team && dist(q, p) < 1.7 && q.state !== 'dunk' && g.rand() < 0.5) {
+      for (const q of g.players) if (q.team !== p.team && dist(q, p) < 1.7 && q.state !== 'dunk' && g.rand() < (big ? 0.75 : 0.5)) {
         setState(q, 'down');
         const d = Math.max(dist(p, q), 0.1);
         q.vx = (q.x - p.x) / d * 5; q.vz = (q.z - p.z) / d * 5;
       }
-      if (!p.partyShot) addStyle(g, p.team, p.oop ? 20 : 11);      // a special can't pay for the next one
-      emit(g, p.oop ? 'oop' : 'dunk', { p, kind: p.kind });
+      if (!p.partyShot) addStyle(g, p.team, big ? (p.oop ? SIGNATURE.oopStyle : SIGNATURE.style) : p.oop ? 20 : 11);      // a special can't pay for the next one
+      emit(g, p.oop ? 'oop' : 'dunk', { p, kind: p.kind, big });
       score(g, p, 1);
     }
-  } else if (p.t - p.hangT > 0.38) {
+  } else if (p.t - p.hangT > (big ? SIGNATURE.rimT : 0.38)) {
     setState(p, 'jump');
     p.vy = 0;
   }
@@ -561,7 +588,7 @@ function startPass(g, p, input = p.inp, held = 0) {
   }
   emit(g, lob ? 'lob' : 'pass', { p, to: q, t: held, grade, by: g.humans.indexOf(h) });
   // Whoever threw it takes over whoever catches it.
-  if (h && !humanOf(g, q)) h.pid = q.id;
+  if (h && !humanOf(g, q)) { h.pid = q.id; q.keep = false; }      // and from here it is up to them how to finish a lob
 }
 
 function startTrick(g, p) {
@@ -791,7 +818,7 @@ function score(g, p, pts) {
   if (helper) helper.stats.ast++;
   if (g.run.team === team) g.run.pts += pts; else g.run = { team, pts, told: false };
   const won = g.score[team] >= TARGET && g.score[team] - g.score[1 - team] >= 2;
-  note(g, won ? 'winner' : dunk ? 'dunk' : b.pts === 2 ? 'deep' : helper ? 'assist' : 'bucket', p, helper, { pts, far, swing, stolen });
+  note(g, won ? 'winner' : dunk ? 'dunk' : b.pts === 2 ? 'deep' : helper ? 'assist' : 'bucket', p, helper, { pts, far, swing, stolen, big: dunk && signature(p) });
   if (!won && before <= 0 && g.score[team] > g.score[1 - team] && g.log.length > 2) note(g, 'lead', p, null, { team });
   if (g.run.pts >= 6 && !g.run.told) { g.run.told = true; note(g, 'run', p, null, { team, pts: g.run.pts }); }
   else if (g.run.told) g.log.findLast((e) => e.kind === 'run' && e.team === team).pts = g.run.pts;

@@ -1,6 +1,6 @@
 // Instant replays: a rolling recording of the last few seconds, which plays to decide, and how to play them back.
 // No rendering and no DOM here, so it runs in Node for tests; main.js and stage.js do the showing.
-import { DT, ARC, TARGET, hoopDist } from './sim.js';
+import { DT, ARC, TARGET, hoopDist, signature } from './sim.js';
 
 export const SECONDS = 5;
 const N = Math.round(SECONDS / DT);
@@ -8,14 +8,14 @@ const STATES = ['run', 'jump', 'shoot', 'dunk', 'steal', 'trick', 'stumble', 'do
 const PHASES = ['tip', 'play', 'scored', 'inbound', 'over'];
 const MODES = ['dead', 'held', 'shot', 'pass', 'lob', 'loose'];
 // Everything the renderer and the Baller rig read off a player, as plain numbers.
-const NUM = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 't', 'wait', 'T', 'kind', 'hangT', 'trickN', 'turbo'];
+const NUM = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'face', 't', 'wait', 'T', 'kind', 'hangT', 'trickN', 'turbo', 'sigK'];
 const FLAGS = ['oop', 'slammed', 'fire', 'sprint', 'shove', 'partyShot'];
 const PS = NUM.length + 2;                  // + state code + flag bits
 const GS = 13;                              // phase, phaseT, scorer, offense, winner, ball x y z, mode, holder, shooter, time, partyShot
-const KEEP = new Set(['release', 'lob', 'dunkStart', 'dunk', 'oop', 'swish', 'rim', 'block', 'score', 'land', 'bounce', 'catch', 'steal', 'shove', 'ankles']);
+const KEEP = new Set(['release', 'lob', 'dunkStart', 'signature', 'dunk', 'oop', 'swish', 'rim', 'block', 'score', 'land', 'bounce', 'catch', 'steal', 'shove', 'ankles']);
 
 export const LONG = ARC + 1.6;              // a 2 from this far out is worth seeing again whenever it drops
-const GAP = { winner: 0, party: 0, oop: 6, dunk: 14, deep: 10 };     // game seconds since the last replay
+const GAP = { winner: 0, party: 0, oop: 6, big: 7, dunk: 14, deep: 10 };     // game seconds since the last replay
 const id = (o) => (o ? o.id : -1);
 
 // A ring buffer of the last SECONDS of sim frames. Frames are numbered from the start of the game; frame n sits in slot n % N.
@@ -86,7 +86,7 @@ export function standIn(g) {
 // Is this bucket worth a replay? s describes it; lastAt is the game time of the last one.
 export function judge(s, lastAt = -1e9) {
   const kind = s.winner ? 'winner' : s.swing ? 'party' : s.oop ? 'oop' : s.dunk ? 'dunk' : s.deep && (s.far >= LONG || s.late) ? 'deep' : null;
-  if (!kind || s.time - lastAt < GAP[kind]) return null;
+  if (!kind || s.time - lastAt < GAP[kind === 'dunk' && s.big ? 'big' : kind]) return null;
   return kind;
 }
 
@@ -96,7 +96,7 @@ export function describe(g, e, rec) {
   const rel = dunk || !rec ? -1 : rec.find(rec.n - 1, (x) => x.type === 'release' && x.pid === p.id, 3 / DT);
   const far = rel < 0 ? (dunk ? 0 : hoopDist(p)) : rec.events(rel).find((x) => x.type === 'release' && x.pid === p.id).d;
   return {
-    dunk, oop: dunk && !!p.oop, far, deep: !dunk && far > ARC, swing: !!e.swing, time: g.time,
+    dunk, big: dunk && signature(p), oop: dunk && !!p.oop, far, deep: !dunk && far > ARC, swing: !!e.swing, time: g.time,
     winner: g.phase === 'over' && g.winner === e.team,
     late: Math.max(sc[0], sc[1]) >= TARGET - 4 && Math.abs(sc[0] - sc[1]) <= 2,
   };

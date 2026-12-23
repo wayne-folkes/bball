@@ -2,7 +2,7 @@
 import { Contacts } from './ground.js';
 import * as THREE from 'three';
 import { COURTS } from './courts.js';
-import { Baller } from './players.js';
+import { Baller, apart } from './players.js';
 import { rimLight, keepParts, makeParts } from './body.js';
 import { MOODS } from './face.js';
 import { Post } from './post.js';
@@ -290,17 +290,18 @@ export class Stage {
 
   // React to things the sim says happened.
   onEvent(e, g) {
-    const p = e.p, feel = (q, mood, t = 1.3) => this.ballers[q.id].react(mood, t), hot = ['#fff3a0', '#ffb52e', '#ff5a1f'];
+    const p = e.p, feel = (q, mood, t = 1.3, way = null) => { const b = this.ballers[q.id]; b.react(mood, t); if (way) b.feel(way); }, hot = ['#fff3a0', '#ffb52e', '#ff5a1f'];
     const dust = { colors: ['#e9dfcf', '#cfc3b0'], speed: 2.4, up: 0.6, size: 0.2, life: 0.45, grav: 1 };
     if (e.type === 'dunk' || e.type === 'oop') {
       feel(p, 'hype', 1.6); this.hype = 1; this.shake = 0.5; this.netKick(p.team);
       this.puff(Math.sign(p.x) * HOOP_X, RIM_Y, 0, 50, { colors: [g.crews[p.team].main, '#ffffff', '#ffe23d'], speed: 6, up: 3, size: 0.2, life: 0.8, grav: 9 });
-    } else if (e.type === 'swish') { this.hype = Math.max(this.hype, e.pts === 2 ? 0.8 : 0.45); this.netKick(p.team); }
+    } else if (e.type === 'signature') { this.hype = Math.max(this.hype, 0.6); this.flash = Math.max(this.flash ?? 0, 0.8); this.puff(p.x, p.y + 0.3, p.z, 14, { colors: [g.crews[p.team].main, '#ffffff'], speed: 2.2, up: 0.4, size: 0.2, life: 0.4, grav: 0 }); }      // the crowd sees it coming
+    else if (e.type === 'swish') { this.hype = Math.max(this.hype, e.pts === 2 ? 0.8 : 0.45); this.netKick(p.team); }
     else if (e.type === 'rim') { this.shake = 0.08; }
-    else if (e.type === 'block') { feel(p, 'hype'); feel(e.victim, 'shock'); this.hype = Math.max(this.hype, 0.85); this.shake = 0.22; this.puff(g.ball.x, g.ball.y, g.ball.z, 24, { colors: ['#ffffff', '#ffe23d'], speed: 5, up: 1, size: 0.17, life: 0.35, grav: 2 }); }
+    else if (e.type === 'block') { feel(p, 'hype', 1.5, 'proud'); feel(e.victim, 'shock', 1.3, 'sore'); this.hype = Math.max(this.hype, 0.85); this.shake = 0.22; this.puff(g.ball.x, g.ball.y, g.ball.z, 24, { colors: ['#ffffff', '#ffe23d'], speed: 5, up: 1, size: 0.17, life: 0.35, grav: 2 }); }
     else if (e.type === 'ankles') { feel(p, 'cool'); feel(e.victim, 'shock'); this.hype = Math.max(this.hype, 0.7); this.puff(e.victim.x, 0.1, e.victim.z, 16, dust); }
     else if (e.type === 'shove') { this.shake = 0.15; this.puff(e.victim.x, 0.8, e.victim.z, 14, dust); }
-    else if (e.type === 'steal') { feel(p, 'hype'); if (e.victim) feel(e.victim, 'shock'); }
+    else if (e.type === 'steal') { feel(p, 'hype'); if (e.victim) feel(e.victim, 'shock', 1.3, 'sore'); }
     else if (e.type === 'score') {              // the stands belong to both crews: whoever scored, their half goes off
       if (e.swing) {
         this.shake = 0.55;
@@ -338,6 +339,8 @@ export class Stage {
       if (p.fire && Math.random() < dt * 40) this.puff(p.x, p.y + 0.4 + Math.random() * 1.2, p.z, 1, { colors: ['#fff3a0', '#ffb52e', '#ff5a1f'], speed: 0.6, up: 1.6, size: 0.3, life: 0.5, grav: -2, spread: 0.6 });
       else if (p.sprint && Math.random() < dt * 9) this.puff(p.x, 0.06, p.z, 1, { colors: ['#e9dfcf'], speed: 0.6, up: 0.4, size: 0.18, life: 0.35, grav: 0.5 });
     });
+
+    if (!g.lineup && !g.podium) apart(this.ballers, g, dt);
 
     if (g.lineup) {
       const star = this.ballers[g.featured]; if (this.star !== star) { if (this.ballers.includes(this.star)) this.star.bow(); this.star = star; }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PARTIES, arms } from './poses.js';
 import { Baller } from './players.js';
+import { SLAMS } from './dunks.js';
 import { rimLight } from './body.js';
 
 const pick = (list, seed) => list[Math.abs(seed) % list.length];
@@ -106,7 +107,7 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
     switch (e.kind) {
       case 'winner': return p.state === 'dunk' || !e.far ? `${name(p)} ended it at the rim. Lights out on ${crewN(L)}.` : `${name(p)} ended it from ${e.far} meters.${o ? ` ${name(o)} with the feed.` : ''} Good night.`;
       case 'run': return `${e.pts} straight for ${crewN(g.crews[e.team])}. The bench went quiet.`;
-      case 'dunk': return `${name(p)} threw one down${o ? `, ${name(o)} with the lob` : ''}. Somebody check the rim.`;
+      case 'dunk': if (e.big) return `${name(p)} pulled out ${SLAMS[p.def.swag.slam].name}${o ? `, ${name(o)} with the lob` : ''}. Somebody check the rim.`; return `${name(p)} threw one down${o ? `, ${name(o)} with the lob` : ''}. Somebody check the rim.`;
       case 'deep': return `${name(p)} pulled up from ${e.far} meters. Wet.`;
       case 'block': return `${name(p)} sent ${name(o)} back to the bodega.`;
       default: return `${name(p)} scored.`;

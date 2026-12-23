@@ -6,7 +6,7 @@ Run `npm test` and `npm start`. Compare the same viewport and pose before and af
 
 Everything below is on `main`. `npm test` covers it. Start with the open P0 items.
 
-- **Clothing** is a small particle cloth (`src/fabric.js`, class `Drape`): shirt, two short legs and two sleeves per player, 12 points round by 4 down, stepped at about 120 Hz from `Baller.update()`, so it runs in matches, replays, celebrations and team select. Offsets travel in 60 spare bones at the end of the skeleton. Six players cost about 0.9 ms a frame in Node. Shorts can ride about 7 cm up the leg and no further, and the thigh carries on well up inside them, slimmer than the shape the cloth wraps round. Long trousers (Toll Booth, Riptide, Doorman) have modelled folds and a break over the shoe but are not simulated.
+- **Clothing** is a small particle cloth (`src/fabric.js`, class `Drape`): shirt, two short legs and two sleeves per player, 12 points round by 4 down, stepped at about 120 Hz from `Baller.update()`, so it runs in matches, replays, celebrations and team select. Offsets travel in 60 spare bones at the end of the skeleton. Six players cost about 0.9 ms a frame in Node. Shorts can ride about 7 cm up the leg and no further, and the thigh carries on well up inside them, slimmer than the shape the cloth wraps round. Long trousers (Toll Booth, Riptide, Doorman) have modelled folds and a break over the shoe, and move from just above the knee down, within a few centimetres so the hem stays on the ankle. `split()` keeps the two legs' hems on their own sides.
 - **Muscle** is sculpted by `armSwell` and `legSwell` in `src/anatomy.js` and inked by one shared texture, `inkMap()`.
 - **Hands** have thick tapering fingers, a two-joint fold and a thumb bone (`lTh`, `rTh`) that follows the fist by itself. Check them at `/tools/hands.html?only=Dock`.
 - **Stances**: `CARRY` in `src/routine.js` gives each player their own idle on team select. Keep every palm on the ball; `test/showcase.test.js` checks it.
@@ -15,6 +15,9 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - **Timed passes** (new): tap for an ordinary pass, or hold and let go at 0.3 s for a faster one that is hard to steal. Late passes are slower and riskier. Numbers are in `PASS` in `src/sim.js`. CPU passes are unchanged. Not yet playtested by people.
 - **Inbounds**: after scoring on a human crew the CPU gets back over half court (`getBack` in `src/ai.js`). Over 60 scripted games, inbound passes stolen in the air fell from 16.5% to 1.4%.
 - **Dunks** aim at the real hoop. `reachRim()` in `src/players.js` bends the arms (and moves the body when they can't reach) so the ball goes down through the ring, then both hands hold the front of it. The poses only need to be roughly right. Check every style at `/tools/dunk.html?only=Tugboat` and the grip in `test/dunk.test.js`. Odds are in `DUNK` in `src/sim.js`: 82–87% go in, up from 52–60%.
+- **Signature dunks** (new): all 15 players have their own, as keyframes in `src/dunks.js`. Rules are in `SIGNATURE` in `src/sim.js`: keep Shoot held after take-off, or press it while a lob is in the air. It pays 18 style against 11 (26 against 20 on a lob), but flies 24% longer, and a defender near the top of their jump is 2.1 times as likely to block it. Check them at `/tools/dunk.html?crew=0`. Not yet playtested by people.
+- **Reactions** (new): `SORES`, `TRIPS` and `FALLS` in `src/poses.js` say how each player takes being scored on, blocked or robbed, crossed over and knocked down. Blockers do their own celebration. `gesture()` in `src/players.js` decides when; never with the ball or on the run. Check them at `/tools/moods.html?crew=0`.
+- **Heads** stay apart in tight defense: `apart()` in `src/players.js` leans whoever hasn't got the ball back from the hips. Overlaps fell from 5.5% to about 2% of close frames, and what is left is players brushing past at a run.
 - **Tricks** each have a job. Numbers are in `TRICKS` in `src/sim.js`. Crossover: quick and cheap, but easier to steal. Spin: goes through a body, costs a third of the turbo bar. Behind the back: can't be stolen, leaves them flat-footed for 0.3 s and opens about 2.1 m of room, seldom drops anyone. Between the legs: weak alone, makes the next move 2.3 times likelier to drop a defender if it comes within 1.5 s and before the ball changes hands. CPU handlers choose in `pickMove` in `src/ai.js`. Not yet playtested by people.
 - **Feet** are planted by `Baller.plant()`, and `src/ground.js` draws a soft dark patch under each shoe, body and ball in one call.
 - **Camera**: `Stage.keepIn()` slides, then pulls back, to hold the ball and its handler or receiver in the picture in every corner. `test/camera.test.js` covers all corners at three screen shapes.
@@ -34,13 +37,14 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - [x] Rebuild the hands: thicker fingers, a fist that closes and a thumb that wraps.
 - [x] Give long trousers folds and a break at the shoe.
 - [x] Put hands on the rim in every dunk, plant feet on the floor and ground players with contact shadows.
-- [ ] Give long trousers some movement of their own.
-- [ ] Refine Sixth Ave's neck and head proportions, and model ears with some shape on everyone.
-- [ ] Keep players' heads apart when one guards another tightly.
-- [ ] Look at every player's shorts and shirt hems on narrow stances, where two legs' hems can overlap.
+- [x] Give long trousers some movement of their own.
+- [x] Refine Sixth Ave's neck and head proportions, and model ears with some shape on everyone.
+- [x] Keep players' heads apart when one guards another tightly.
+- [x] Look at every player's shorts and shirt hems on narrow stances, where two legs' hems can overlap.
+- [ ] Tidy close-ups: Padlock's strap crosses the middle of his ear, and Carpool's and Tugboat's beards end in a hard edge at the back.
 - [x] Improve contrast under the Manhattan Bridge. Average outline loss fell from about 17.4% to 9.9% across eight default frames at `/tools/venues.html?court=bridge`, using rounded frame captions. This sample differs from the earlier venue comparison below.
 - [ ] Compare each build in motion at gameplay distance and in replay. Push differences in proportions, stance and follow-through where silhouettes still look alike. Check darker kits against bridge shadows.
-- [ ] Give each player distinctive celebrations and reactions to getting crossed, blocked or scored on. Check hands, gaze and body language in the postgame crop.
+- [x] Give each player distinctive celebrations and reactions to getting crossed, blocked or scored on.
 
 ### P0 · Match accuracy, performance and feel
 
@@ -66,7 +70,8 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 
 - [x] Give the four directional tricks distinct costs and benefits: a quick low-cost crossover, a spin through pressure, a protected behind-the-back escape and a between-the-legs combo setup. In simulated games no single habit wins outright, and repeating crossovers, behind the back or between the legs all possession loses (43–44% of games).
 - [ ] Playtest the tricks with people. CPU crews win about as often without tricks as with them, before and after this change, so check that a well-timed move feels worth it.
-- [ ] Add signature dunks, advanced alley-oops and defensive counters with readable timing.
+- [x] Add signature dunks, signature finishes on alley-oops, and a timed jump that stops them.
+- [ ] Playtest signatures: is holding Shoot easy to discover, are they worth the risk, and can a person read one in time to block it?
 - [ ] Use playtest results to set selectable difficulty levels. Repeat the defense drills below and compare human results for each level.
 
 ### P3 · Sound and atmosphere

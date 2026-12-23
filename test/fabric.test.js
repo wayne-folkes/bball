@@ -71,3 +71,52 @@ test('a big jump floats the shorts without sliding them up the leg', () => {
     assert.ok(most > 0.005 && most < 0.09, `${w.d.name}'s hem rode up ${(100 * most).toFixed(1)} cm`);
   }
 });
+
+// Sprint off the mark, stop dead at 1.2 s, then jump. Calls each(t) after every frame.
+const drill = (b, each) => {
+  run(b, 1);
+  for (let i = 0; i < 168; i++) {
+    const t = i / 60;
+    if (t < 1.2) b.root.position.z += Math.min(6, t * 12) / 60;
+    const u = t - 2, leg = t < 1.2 ? Math.sin(t * 14) : 0;
+    b.root.position.y = u > 0 && u < 0.64 ? 9 * u - 14 * u * u : 0;
+    b.b.lHip.rotation.x = leg * 0.8; b.b.rHip.rotation.x = -leg * 0.8; b.b.lKn.rotation.x = 0.6 + 0.6 * leg; b.b.rKn.rotation.x = 0.6 - 0.6 * leg;
+    b.cloth.step(1 / 60); each(t);
+  }
+};
+
+test('long trousers swing on the move and settle, and the hem stays round the ankle', () => {
+  for (const w of everyone) {
+    if (w.d.fit.short >= 0.3) continue;
+    const b = make(w), size = b.root.scale.y, P = leg(b);
+    assert.ok(P, `${w.d.name} has no trouser panel`);
+    let swing = 0, hem = 0, slide = 0;
+    drill(b, () => {
+      const [, knee, ankle] = P.caps, u = [0, 1, 2].map((k) => knee[k] - ankle[k]), len = Math.hypot(...u) || 1;
+      for (let i = COLS; i < P.n; i++) {
+        const d = [0, 1, 2].map((k) => P.x[i * 3 + k] - P.to[i * 3 + k]), far = Math.hypot(...d) / size;
+        if (i < HEM) swing = Math.max(swing, far);
+        else { hem = Math.max(hem, far); slide = Math.max(slide, Math.abs(d.reduce((s, v, k) => s + v * u[k], 0)) / len / size); }
+      }
+    });
+    assert.ok(swing > 0.02 && swing < 0.06, `${w.d.name}'s trousers moved ${(100 * swing).toFixed(1)} cm`);
+    assert.ok(hem < 0.032, `${w.d.name}'s hem strayed ${(100 * hem).toFixed(1)} cm`);
+    assert.ok(slide < 0.018, `${w.d.name}'s hem slid ${(100 * slide).toFixed(1)} cm along the shin`);
+    b.b.lKn.rotation.x = b.b.rKn.rotation.x = 0; run(b, 2); assert.ok(stray(b) < 0.045, `${w.d.name} settles: ${stray(b)}`);
+  }
+});
+
+test('with the feet together, neither leg of a garment passes through the other', () => {
+  for (const w of everyone) for (const close of [0, 0.06, 0.12]) {
+    if (w.d.fit.short < 0.3 && close > 0.06) continue;      // trousers only give a little: they can't leave the leg
+    const b = make(w); b.b.lHip.rotation.z = -close; b.b.rHip.rotation.z = close; run(b, 2);
+    const inv = b.b.body.matrixWorld.clone().invert().elements;
+    for (const p of b.cloth.panels.filter((q) => q.leg)) {
+      const side = p.name[0] === 'l' ? 1 : -1;
+      for (let i = COLS; i < p.n; i++) {
+        const a = i * 3, across = -side * (inv[0] * p.x[a] + inv[4] * p.x[a + 1] + inv[8] * p.x[a + 2] + inv[12]);
+        assert.ok(across < (w.d.fit.short < 0.3 ? 0.016 : 0.004), `${w.d.name}'s ${p.name} reaches ${(100 * across).toFixed(1)} cm into the other leg at ${close}`);
+      }
+    }
+  }
+});

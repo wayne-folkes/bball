@@ -15,7 +15,13 @@ const CLOTHS = {
   mesh: { hold: 62, air: 3, damp: 4, slack: 0.55 }, board: { hold: 95, air: 2.2, damp: 5.5, slack: 0.62 }, plaid: { hold: 110, air: 2, damp: 6, slack: 0.64 }, track: { hold: 85, air: 2.6, damp: 5, slack: 0.6 },
   camo: { hold: 105, air: 1.9, damp: 6.5, slack: 0.66 }, solid: { hold: 100, air: 2.2, damp: 5.5, slack: 0.62 }, cargo: { hold: 115, air: 1.3, damp: 7.5, slack: 0.68 }, denim: { hold: 115, air: 1, damp: 9, slack: 0.7 },
 };
+// Long track pants, from just above the knee down. A tube that wraps the leg to the ankle can't hang free like shorts: it
+// trails and settles a little over the knee and shin, while the hem stays round the shoe.
+const PANTS = { hold: 230, air: 1.2, damp: 7, slack: 0.86, sag: 0.5, pants: true };
+// Row by row below the seam (knee, shin, hem): how firmly it holds, and how far it may stray and slide along the leg.
+const FIRM = [0, 2.4, 1, 3], ROAM = [0, 0.028, 0.045, 0.014], SLIDE = [0, 0.02, 0.022, 0.007];
 const weave = (def, name) => {
+  if (name.endsWith('Leg') && def.fit.short < 0.3) return { ...PANTS };
   const leg = name.endsWith('Leg'), c = { sag: 1, ...(CLOTHS[leg ? def.wear?.bprint || 'mesh' : def.fit.top] || CLOTHS.tee) };
   if (!leg && def.wear?.baggy) c.hold *= 0.72;
   if (leg) { const spare = Math.max(0, Math.min(1, (0.78 - def.fit.short) / 0.2)); c.hold *= 3.2 - 2.2 * spare; c.slack = c.slack * spare + 0.88 * (1 - spare); }      // short shorts sit on the thigh, with no cloth to fall
@@ -31,9 +37,9 @@ export class Drape {
   constructor(baller) {
     const { def, parts, b, root, skeleton } = baller, bones = skeleton.bones;
     this.root = root; this.b = b; this.def = def; this.out = bones.slice(-SPARE); this.live = false;
-    this.k = Math.sqrt(def.body.m) * 1.16; this.leg = def.body.leg * 1.12; this.wide = def.body.w ** 0.7; this.deep = 0.6 + def.body.m * 0.4;
+    this.k = Math.sqrt(def.body.m) * 1.16; this.leg = def.body.leg * 1.12; this.meet = [{ mid: 0, near: 0 }, { mid: 0, near: 0 }]; this.wide = def.body.w ** 0.7; this.pipe = def.body.leg ** 0.7; this.deep = 0.6 + def.body.m * 0.4;
     this.panels = (parts.panels || []).map((p) => {
-      const n = COLS * ROWS, at = PANELS.indexOf(p.name), c = weave(def, p.name), q = { ...p, at, c, n, x: new Float32Array(n * 3), v: new Float32Array(n * 3), to: new Float32Array(n * 3), was: new Float32Array(n * 3), pre: new Float32Array(n * 3), tuck: new Float32Array(n * 3), loc: new Float32Array(n * 6), down: new Float32Array(n * 6), b0: [], b1: [], ringLen: new Float32Array(n), dropLen: new Float32Array(n), leg: p.name.endsWith('Leg'), shirt: p.name === 'shirt', caps: (p.name === 'shirt' ? ['lHip', 'lKn', 'rHip', 'rKn'] : p.name.endsWith('Leg') ? ['Hip', 'Kn', 'An'].map((k) => p.name[0] + k) : ['Sh', 'El'].map((k) => p.name[0] + k)) };
+      const n = COLS * ROWS, at = PANELS.indexOf(p.name), c = weave(def, p.name), q = { ...p, at, c, n, x: new Float32Array(n * 3), v: new Float32Array(n * 3), to: new Float32Array(n * 3), was: new Float32Array(n * 3), pre: new Float32Array(n * 3), tuck: new Float32Array(n * 3), loc: new Float32Array(n * 6), down: new Float32Array(n * 6), b0: [], b1: [], ringLen: new Float32Array(n), dropLen: new Float32Array(n), span: new Float32Array(n), side: p.name[0] === 'l' ? 1 : -1, pants: c.pants, leg: p.name.endsWith('Leg'), shirt: p.name === 'shirt', caps: (p.name === 'shirt' ? ['lHip', 'lKn', 'rHip', 'rKn'] : p.name.endsWith('Leg') ? ['Hip', 'Kn', 'An'].map((k) => p.name[0] + k) : ['Sh', 'El'].map((k) => p.name[0] + k)) };
       for (let i = 0; i < n; i++) {
         q.b0.push(bones[p.bones[i][0]]); q.b1.push(bones[p.bones[i][1]]);
         A.fromArray(p.pos, i * 3).applyMatrix4(skeleton.boneInverses[p.bones[i][0]]).toArray(q.loc, i * 6); A.fromArray(p.pos, i * 3).applyMatrix4(skeleton.boneInverses[p.bones[i][1]]).toArray(q.loc, i * 6 + 3);
@@ -60,19 +66,32 @@ export class Drape {
     }
     for (const { n, at } of this.caps) { const e = this.b[n].matrixWorld.elements; at[0] = e[12]; at[1] = e[13]; at[2] = e[14]; }
     // A tube held level can't stay round: its sides fall together under it. Bring the cloth in toward the upright plane through the limb.
-    for (const p of this.panels) if (!p.shirt) {
+    for (const p of this.panels) if (!p.shirt && !p.pants) {
       const [P, Q] = p.caps, dx = Q[0] - P[0], dz = Q[2] - P[2], flat = Math.hypot(dx, dz), level = flat / (Math.hypot(flat, Q[1] - P[1]) || 1), lx = dz / (flat || 1), lz = -dx / (flat || 1);
       for (let i = COLS; i < p.n; i++) { const a = i * 3, k = -((p.to[a] - P[0]) * lx + (p.to[a + 2] - P[2]) * lz) * 0.5 * level * (i / COLS | 0) / (ROWS - 1); p.tuck[a] = lx * k; p.tuck[a + 2] = lz * k; }
     }
     inv.copy(this.b.body.matrixWorld).invert(); this.hips = this.b.body.matrixWorld.elements;
+    // A bent knee stretches the front of a trouser leg and folds the back, so its threads are measured on the posed leg.
+    for (const p of this.panels) if (p.pants) for (let i = COLS; i < p.n; i++) { const a = i * 3, b = a - COLS * 3; p.span[i] = Math.hypot(p.to[a] - p.to[b], p.to[a + 1] - p.to[b + 1], p.to[a + 2] - p.to[b + 2]); }
+    // Where the two legs are at the knees and ankles, across the hips: how far over the middle between them lies, and
+    // whether they are side by side at all. Legs that are crossed, or far apart fore and aft, have no quarrel.
+    const e = inv.elements;
+    for (const [n, m] of this.meet.entries()) {
+      const L = this.caps[1 + n].at, R = this.caps[4 + n].at, at = (P, r) => e[r] * P[0] + e[4 + r] * P[1] + e[8 + r] * P[2] + e[12 + r], l = at(L, 0), r = at(R, 0);
+      m.mid = (l + r) / 2; m.near = l - r > -0.02 ? Math.max(0, Math.min(1, (0.24 - Math.abs(at(L, 2) - at(R, 2))) / 0.1)) : 0;
+    }
   }
 
   // Push point i out of a tapered bone from P to Q. A point that has been thrown clean through to the far side is led
   // back the way it went, or it would hang there inside out.
-  clear(p, i, P, Q, r0, r1) {
+  clear(p, i, P, Q, r0, r1, give = 1) {
     const x = p.x, a = i * 3, dx = Q[0] - P[0], dy = Q[1] - P[1], dz = Q[2] - P[2], px = x[a] - P[0], py = x[a + 1] - P[1], pz = x[a + 2] - P[2];
-    const t = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz))), ox = px - dx * t, oy = py - dy * t, oz = pz - dz * t, d = Math.sqrt(ox * ox + oy * oy + oz * oz), r = r0 + (r1 - r0) * t;
-    if (ox * (p.to[a] - P[0] - dx * t) + oy * (p.to[a + 1] - P[1] - dy * t) + oz * (p.to[a + 2] - P[2] - dz * t) < 0) { x[a] += (p.to[a] - x[a]) * 0.12; x[a + 1] += (p.to[a + 1] - x[a + 1]) * 0.12; x[a + 2] += (p.to[a + 2] - x[a + 2]) * 0.12; }
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz))), ox = px - dx * t, oy = py - dy * t, oz = pz - dz * t, d = Math.sqrt(ox * ox + oy * oy + oz * oz), tx = p.to[a] - P[0] - dx * t, ty = p.to[a + 1] - P[1] - dy * t, tz = p.to[a + 2] - P[2] - dz * t;
+    let r = r0 + (r1 - r0) * t;
+    // Where the cut itself lies closer than that (a shorts leg, flat against the other one), don't shove it out: split()
+    // would push it straight back, and between them the cloth creeps round to the front.
+    if (give < 1 && d < r) r = Math.max(Math.min(r, Math.sqrt(tx * tx + ty * ty + tz * tz)), r * give);
+    if (ox * tx + oy * ty + oz * tz < 0) { x[a] += (p.to[a] - x[a]) * 0.12; x[a + 1] += (p.to[a + 1] - x[a + 1]) * 0.12; x[a + 2] += (p.to[a + 2] - x[a + 2]) * 0.12; }
     else if (d < r && d > 1e-5) { const k = r / d - 1; x[a] += ox * k; x[a + 1] += oy * k; x[a + 2] += oz * k; }
   }
 
@@ -82,6 +101,18 @@ export class Drape {
     if (y > 0.2 || y < -0.16) return;
     const lx = e[0] * X + e[4] * Y + e[8] * Z + e[12], lz = e[2] * X + e[6] * Y + e[10] * Z + e[14], rx = 0.196 * this.wide, rz = (lz > 0 ? 0.137 + 0.03 * this.def.body.belly : 0.139) * this.deep, d = Math.sqrt((lx / rx) ** 2 + (lz / rz) ** 2);
     if (d < 1 && d > 1e-4 && lx * (e[0] * p.to[a] + e[4] * p.to[a + 1] + e[8] * p.to[a + 2] + e[12]) + lz * (e[2] * p.to[a] + e[6] * p.to[a + 1] + e[10] * p.to[a + 2] + e[14]) > 0) { const k = 1 / d - 1, h = this.hips, mx = lx * k, mz = lz * k; x[a] += h[0] * mx + h[8] * mz; x[a + 1] += h[1] * mx + h[9] * mz; x[a + 2] += h[2] * mx + h[10] * mz; }
+  }
+
+  // Keep each leg's cloth on its own side of the other's, so two hems can't pass through each other when the feet are
+  // close. They only flatten where they meet; nothing is pushed outwards otherwise.
+  split(p) {
+    const x = p.x, e = inv.elements, h = this.hips, s = p.side, [knee, ankle] = this.meet;
+    for (let i = COLS; i < p.n; i++) {
+      // Shorts run from the hips, which are square, to the knees; trousers from the knees to the ankles.
+      const r = (i / COLS | 0) / (ROWS - 1), mid = p.pants ? knee.mid + (ankle.mid - knee.mid) * r : knee.mid * r, near = p.pants ? knee.near + (ankle.near - knee.near) * r : 1 - (1 - knee.near) * r;
+      const a = i * 3, lx = e[0] * x[a] + e[4] * x[a + 1] + e[8] * x[a + 2] + e[12], over = 0.003 - s * (lx - mid);
+      if (over > 0) { const k = s * Math.min(p.pants ? 0.012 : 0.06, over) * near; x[a] += h[0] * k; x[a + 1] += h[1] * k; x[a + 2] += h[2] * k; }
+    }
   }
 
   // Hold a thread between two lengths. share: how much of the fix falls to the first point.
@@ -111,7 +142,7 @@ export class Drape {
       const { x, v, to, was, pre, tuck, c, caps: C } = p, keep = Math.exp(-c.damp * settle * h), air = Math.exp(-c.air * h);
       for (let i = 0; i < COLS; i++) for (let q = 0; q < 3; q++) { const a = i * 3 + q; x[a] = was[a] + (to[a] - was[a]) * k; }
       for (let i = COLS; i < p.n; i++) {
-        const r = (i / COLS | 0) / (ROWS - 1), hold = c.hold * (1 + 5 * (1 - r) ** 1.5) * h, loose = (0.35 + 0.65 * r) * c.sag;
+        const r = (i / COLS | 0) / (ROWS - 1), hold = c.hold * (p.pants ? FIRM[i / COLS | 0] : 1 + 5 * (1 - r) ** 1.5) * h, loose = (0.35 + 0.65 * r) * c.sag;
         for (let q = 0; q < 3; q++) {
           const a = i * 3 + q, go = was[a] + (to[a] - was[a]) * k, body = (to[a] - was[a]) / (n * h);       // the body's own speed here
           let u = v[a] * air; u = body + (u - body) * keep; u += (go + tuck[a] - x[a]) * hold + pre[a] * loose * h; v[a] = x[a]; x[a] += u * h;
@@ -120,24 +151,28 @@ export class Drape {
       for (let it = 0; it < 2; it++) {
         for (let i = COLS; i < p.n; i++) {
           const up = i - COLS, len = p.dropLen[i] * s, j = i % COLS, next = i - j + (j + 1) % COLS, ring = p.ringLen[i] * s;
-          this.thread(x, i, up, len * c.slack, len * 1.03, up < COLS ? 1 : 0.6); this.thread(x, i, next, ring * (p.shirt ? 0.72 : 0.45), ring * 1.05, 0.5);
+          this.thread(x, i, up, (p.pants ? Math.min(len, p.span[i]) : len) * c.slack, (p.pants ? Math.max(len, p.span[i]) : len) * 1.03, up < COLS ? 1 : 0.6); this.thread(x, i, next, ring * (p.shirt ? 0.72 : 0.45), ring * 1.05, 0.5);
         }
         for (let i = COLS; i < p.n; i++) {
-          if (p.leg) { const r = 0.079 * this.leg * s; this.clear(p, i, C[0], C[1], r * 1.12, r * 0.93); this.clear(p, i, C[1], C[2], r * 0.93, r * 0.62); }
+          // Trousers lie much closer to the leg, and narrow to the ankle: the shape to stay outside is slimmer.
+          if (p.pants) { const r = this.pipe * s; this.clear(p, i, C[0], C[1], r * 0.072, r * 0.062); this.clear(p, i, C[1], C[2], r * 0.062, r * 0.054); }
+          else if (p.leg) { const r = 0.079 * this.leg * s; this.clear(p, i, C[0], C[1], r * 1.12, r * 0.93, 0.78); this.clear(p, i, C[1], C[2], r * 0.93, r * 0.62, 0.78); }
           else if (p.shirt) { const r = 0.112 * this.leg * s; this.waist(p, i); this.clear(p, i, C[0], C[1], r, r * 0.9); this.clear(p, i, C[2], C[3], r, r * 0.9); }
           else { const r = 0.08 * this.k * s; this.clear(p, i, C[0], C[1], r, r * 0.8); }
         }
       }
       // However hard the player whips round, cloth only strays so far from where the body holds it.
-      for (let i = COLS; i < p.n; i++) { const a = i * 3, far = (i >= p.n - COLS && p.shirt && c.band || 1) * 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
+      for (let i = COLS; i < p.n; i++) { const a = i * 3, far = p.pants ? ROAM[i / COLS | 0] * s : (i >= p.n - COLS && p.shirt && c.band || 1) * 0.26 * s * (i / COLS | 0) / (ROWS - 1), dx = x[a] - was[a] - (to[a] - was[a]) * k, dy = x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k, dz = x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > far) { const q = far / d - 1; x[a] += dx * q; x[a + 1] += dy * q; x[a + 2] += dz * q; } }
       // Air under a jump lifts the shorts, but they don't slide up the leg like a sleeve.
+      // Trousers can't slide either way, or the hem would climb the shin or swallow the shoe.
       if (p.leg) {
-        const [P, Q] = C, ux = P[0] - Q[0], uy = P[1] - Q[1], uz = P[2] - Q[2], len = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
+        const P = C[p.pants ? 1 : 0], Q = C[p.pants ? 2 : 1], ux = P[0] - Q[0], uy = P[1] - Q[1], uz = P[2] - Q[2], len = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
         for (let i = COLS; i < p.n; i++) {
-          const a = i * 3, up = ((x[a] - was[a] - (to[a] - was[a]) * k) * ux + (x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k) * uy + (x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k) * uz) / len, over = up - 0.07 * s * (i / COLS | 0) / (ROWS - 1);
-          if (over > 0) { const q = over / len; x[a] -= ux * q; x[a + 1] -= uy * q; x[a + 2] -= uz * q; }
+          const a = i * 3, up = ((x[a] - was[a] - (to[a] - was[a]) * k) * ux + (x[a + 1] - was[a + 1] - (to[a + 1] - was[a + 1]) * k) * uy + (x[a + 2] - was[a + 2] - (to[a + 2] - was[a + 2]) * k) * uz) / len, most = p.pants ? SLIDE[i / COLS | 0] * s : 0.07 * s * (i / COLS | 0) / (ROWS - 1), over = up > most ? up - most : p.pants && up < -most ? up + most : 0;
+          if (over) { const q = over / len; x[a] -= ux * q; x[a + 1] -= uy * q; x[a + 2] -= uz * q; }
         }
       }
+      if (p.leg) this.split(p);
       for (let a = COLS * 3; a < p.n * 3; a++) { v[a] = (x[a] - v[a]) / h; if (v[a] > 14) v[a] = 14; else if (v[a] < -14) v[a] = -14; }
     }
   }

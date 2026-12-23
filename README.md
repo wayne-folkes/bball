@@ -26,6 +26,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 - Baskets count for one, or two beyond the arc. You can block shots even on the way down.
 - Hold shoot to jump. A ring closes in around the ball; let go when it meets the colored band, at the top of the jump. If the ring stops outside the band you were early, inside it you were late. Better shooters get a wider band.
 - Turbo at the rim dunks. Turbo and pass throws the lob. Turbo and steal is a shove.
+- Keep Shoot held after take-off for your player's own signature dunk, or press Shoot while a lob is in the air. It fills the meter faster but is easier to block. To stop one, be at the top of your jump when they reach the rim.
 - Press Trick while moving toward the attacking hoop to go between the legs, or away to go behind the back. Move up or down, or stand still, for a crossover. Hold Turbo and press Trick to spin.
 - Crossovers are quick and cheap. A spin goes through a defender but takes a lot of turbo. Behind the back can't be stolen and makes room. Between the legs does little alone, but your next move is much more likely to drop your defender.
 - Press Pass or Shoot during the final 0.2 seconds of a trick to queue your next move. Hold Turbo with the follow-up for a lob or a dunk in range.

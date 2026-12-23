@@ -30,3 +30,40 @@ export const PARTIES = {
   tuck: (t, u) => ({ ...arms([-1.0, 0.25, 0.4, -1.5]), lc: 1, rc: 1, by: Math.abs(S(u * 5.2)) * 0.55, lhx: -1.9, rhx: -1.9, lkx: 2.1, rkx: 2.1, lx: 0.3 }),
   whistle: (t) => ({ ...arms([-1.5, 0.12, 0, 0], [-1.45, -0.02, 0.95, -2.15]), lc: 1, li: 0, rc: 0.8, lx: 0.08, hx: -0.05, lhz: 0.2, rhz: -0.2 }),
 };
+
+// How each of them takes it when the other crew scores on them, swats them, strips them or wins. u: seconds since it happened.
+const go = (u, by) => Math.min(1, Math.max(0, u / by));
+export const SORES = {
+  pockets: (t, u) => ({ ...arms([0.12, 0.2, 0.3, -0.5 - Math.abs(S(u * 7)) * 0.5]), hx: 0.35, hy: S(u * 3.5) * 0.35, lx: 0.12, lc: 0.2, rc: 0.2, lhz: 0.12, rhz: -0.12 }),      // pats himself down for the change
+  knees: (t) => ({ ...arms([-0.66, 0.02, 0.25, -0.3]), lx: 0.95 + S(t * 4.5) * 0.05, hx: -0.5, by: -0.16, lhx: -0.62, rhx: -0.62, lkx: 0.72, rkx: 0.72, lhz: 0.2, rhz: -0.2, lc: 0.3, rc: 0.3 }),      // hands on knees, blowing
+  stare: (t) => ({ ...arms([-0.62, 0.05, 1.12, -1.72], [-0.5, 0.05, 1.2, -1.8]), hx: 0.16, hy: S(t * 2.2) * 0.42, lc: 0.5, rc: 0.5, lhz: 0.16, rhz: -0.16 }),      // arms folded, one slow no
+  shrug: (t, u) => { const k = S(go(u, 1.2) * Math.PI) ** 0.6; return { ...arms([-0.35 - k * 0.2, 0.3 + k * 0.35, -0.9, -1.5]), hz: 0.22 * k, hx: -0.05, lx: -0.08, lc: 0, rc: 0, lkx: 0.1, rkx: 0.35, rhx: -0.2 }; },
+  brow: (t, u) => ({ ...arms([0.32, 0.72, 1, -1.55], [-1.55, 0.1, 0.95, -2.1 + S(u * 4) * 0.1]), hx: 0.42, hy: S(u * 4) * 0.12, lx: 0.05, lc: 0.4, rc: 0.35, lhz: 0.24, rhz: -0.24 }),      // tips a hat he isn't wearing over his eyes
+  stomp: (t, u) => { const k = Math.max(0, S(u * 8)); return { ...arms([-0.5 + k * 0.5, 0.45, 0.2, -1.5 + k * 0.7]), lx: 0.25, hx: 0.2, lc: 1, rc: 1, lhx: -0.24 - k * 0.75, lkx: 0.34 + k * 1, by: -0.05 - k * 0.03 }; },
+  shades: (t, u) => ({ ...arms([0.35, 0.7, 1, -1.55], [-1.5, 0.02, 0.85, -2.05 + S(go(u, 0.5) * Math.PI) * 0.12]), rc: 1, ri: 0, hy: 0.75 * go(u, 0.4), hx: -0.12, lx: -0.1, ty: 0.3, lkx: 0.1, rkx: 0.4, rhx: -0.22 }),      // pushes his glasses up and looks at the view
+  squat: (t, u) => { const k = go(u, 0.35); return { ...arms([-2.35, 0.75, 0.6, -2.2]), by: -0.05 - 0.42 * k, lx: 0.45 * k, hx: 0.3, lhx: -0.24 - 1.35 * k, rhx: -0.24 - 1.35 * k, lkx: 0.34 + 1.75 * k, rkx: 0.34 + 1.75 * k, lhz: 0.3, rhz: -0.3 }; },      // straight down to the basement
+  cuffs: (t, u) => ({ ...arms([-0.85, -0.02, 0.8, -1.35], [-0.95, -0.02, 0.85, -1.25]), rwy: S(u * 6) * 0.45, hx: 0.38, lx: -0.05, lc: 0.6, rc: 0.4, lhx: 0, rhx: 0, lkx: 0.03, rkx: 0.03, by: 0 }),      // straightens a glove as if nothing happened
+  outrage: (t, u) => { const k = Math.abs(S(u * 6)); return { ...arms([-0.95 - k * 0.35, 0.95, -0.5, -0.5]), lx: 0.32, hx: -0.3, lc: 0, rc: 0, lhx: -0.7, lkx: 0.6, rhx: 0.3, rkx: 0.2, by: -0.06 }; },      // both arms out: are you kidding me
+  hood: (t) => ({ ...arms([-2.75, 0.5, 0.5, -2.35]), hx: -0.45, hz: S(t * 1.6) * 0.12, lx: -0.12, lc: 0.8, rc: 0.8 }),      // hands behind his neck, talking to the sky
+  fist: (t, u) => { const k = Math.max(0, S(u * 7)); return { ...arms([-0.95, -0.02, 0.6, -1.15], [-0.9 - k * 0.25, 0.02, 0.75, -1.5 + k * 0.3]), lc: 0, rc: 1, hx: 0.22, lx: 0.1, lhz: 0.2, rhz: -0.2 }; },      // grinds a fist into his palm
+  hide: (t, u) => ({ ...arms([-1.6, -0.04, 0.9, -2.05]), lc: 0.1, rc: 0.1, hx: 0.3, hy: S(u * 5) * 0.25, lx: 0.22, by: -0.1, lkx: 0.5, rkx: 0.5, lhx: -0.35, rhx: -0.35 }),      // both hands over his face
+  flop: (t, u) => ({ ...arms([-0.1 + S(u * 5) * 0.4, 0.16, 0, -0.08], [-0.1 - S(u * 5) * 0.4, 0.16, 0, -0.08]), lx: 0.5, hx: 0.42, lz: S(u * 5) * 0.08, by: -0.1, lkx: 0.5, rkx: 0.5, lhx: -0.35, rhx: -0.35, lc: 0.1, rc: 0.1 }),      // all the air goes out of him
+  scold: (t, u) => ({ ...arms([0.32, 0.72, 1, -1.55], [-0.95 - Math.max(0, S(u * 9)) * 0.25, 0.1, 0, -0.35]), rc: 1, ri: 0, hx: 0.1, hz: -0.12, lx: 0.12, lhz: 0.2, rhz: -0.16 }),      // points at the exact spot where that was a foul
+};
+
+// Crossed over. u: seconds into it, about one in all.
+export const TRIPS = {
+  windmill: (u) => { const w = S(u * 15) * (1.1 - u); return { by: -0.3, lx: -0.42, lz: w * 0.55, ...arms([-1.4 + w, 1.35, 0, -0.3], [-1.4 - w, 1.35, 0, -0.3]), lc: 0, rc: 0, lhx: -1.15, rhx: 0.2 + w, lkx: 1.2, rkx: 1.3, hx: 0.2, hz: w * 0.4 }; },
+  // Big men's feet go out sideways, and they end up doing the splits over it.
+  skate: (u) => { const k = go(u, 0.3), w = S(u * 11) * (1 - u) * 0.3; return { by: -0.1 - 0.3 * k, lx: 0.3 * k, lz: w, ...arms([-0.9, 1.25, 0, -0.5 + w], [-0.9, 1.25, 0, -0.5 - w]), lc: 0, rc: 0, lhx: -0.45, rhx: -0.4, lhz: 0.2 + 0.62 * k, rhz: -0.2 - 0.62 * k, lkx: 0.7, rkx: 0.6, hx: -0.15, hy: w * 2 }; },
+  // Quick ones get turned right round and put a hand down.
+  reel: (u) => { const k = S(go(u, 0.95) * Math.PI); return { by: -0.12 - 0.36 * k, lx: 0.55 * k, ty: 1.05 * k, lz: -0.2 * k, ...arms([-0.5, 1.4, 0, -0.2], [-0.75 * k, 0.3, 0, -0.1]), lc: 0, rc: 0, lhx: -1.25 * k - 0.2, lkx: 1.5 * k + 0.3, rhx: 0.35 * k, rkx: 1.1 * k + 0.3, hx: -0.35, hy: -0.4 * k }; },
+};
+// Knocked down. f: how far over they are, 0 standing and 1 on the floor.
+export const FALLS = {
+  flat: (f) => ({ flip: -1.42 * f, by: -0.8 * f, ...arms([-1.2, 1.2, 0, -0.4], [-0.8, 1.3, 0, -0.6]), lhx: -f, rhx: -0.3 * f, lkx: 1.1, rkx: 0.5, hx: 0.3 * f }),
+  // Straight down on the seat of the pants, legs out in front, propped on both hands.
+  sit: (f) => ({ flip: -0.35 * f, by: -0.86 * f, ...arms([0.75 * f, 0.4, 0, -0.1]), lhx: -1.35 * f, rhx: -1.2 * f, lkx: 0.25, rkx: 0.7, lhz: 0.3, rhz: -0.3, hx: 0.25 * f, hz: 0.1 * f }),
+  // Over sideways onto a hip and an elbow.
+  roll: (f) => ({ lz: 1.25 * f, by: -0.78 * f, ty: -0.3 * f, ...arms([-0.9, 0.75, 0, -1.5], [-0.6, 0.35, 0, -0.9]), lhx: -0.75 * f, rhx: -0.35 * f, lkx: 1.2, rkx: 0.8, hx: 0.1, hz: -0.45 * f }),
+};
