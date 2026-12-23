@@ -9,12 +9,16 @@ import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip, tipButtons } from './guide.js';
 import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
+import { tourMenu } from './tour-menu.js';
+import { saveTour, winStop } from './tour.js';
 
 const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
-const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go'];
+const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go', 'tour'];
 const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
-let meters = [];
+let meters = [], tourMatch = null;
+const cityTour = tourMenu(startMatch);
+const openTour = () => cityTour.open(CREWS[pick.crew].id);
 const PACE = 0.9;      // how fast a match runs against the clock on the wall. Everything slows together, so the rules and the balance don't change
 let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, endT = 0, muted = false;
 let dark = false;        // the graphics card has been taken away, and everything waits for it
@@ -47,12 +51,12 @@ function drawMenu() {
   markRow();
 }
 let padsSeen = -1;
-function drawControls() { padsSeen = padCount(); const teams = MODES[pick.mode][1], n = teams.length; $('#tip-keys').innerHTML = tipButtons(teams); $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1); }); }
+function drawControls() { padsSeen = padCount(); const teams = tourMatch ? [0] : MODES[pick.mode][1], n = teams.length; $('#tip-keys').innerHTML = tipButtons(teams); $('#keys').innerHTML = $('#strip').innerHTML = strip(n); document.querySelectorAll('.guide').forEach((e) => { e.innerHTML = guide(n > 1); }); }
 function markRow() { document.querySelectorAll('[data-row]').forEach((e) => e.classList.toggle('sel', e.dataset.row === ROWS[pick.row])); }
 
 function change(row, d, to) {
   const n = { featured: CREWS[pick.crew].players.length, court: COURTS.length, mode: MODES.length }[row] || CREWS.length;
-  if (row === 'go') return;
+  if (row === 'go' || row === 'tour') return;
   pick[row] = to ?? (pick[row] + d + n) % n;
   if (row === 'crew') pick.featured = 0;
   if (row === 'court') {
@@ -73,7 +77,7 @@ function attract() {
 }
 
 function newGame(humans, lineup = false) {
-  game = createGame(CREWS[pick.crew], CREWS[pick.rival], humans);
+  game = createGame(tourMatch?.crew ?? CREWS[pick.crew], tourMatch?.rival ?? CREWS[pick.rival], humans);
   if (lineup) game.featured = pick.featured;
   stage.setGame(game, lineup); stage.cut();
   acc = 0; slow = 1; endT = 0;
@@ -89,10 +93,14 @@ function show(name) {
   setMusicLevel(name === 'play' ? 0.24 : 0.34);
 }
 
-function startMatch() {
+function startMatch(match = null) {
+  tourMatch = match;
   startAudio(); sfx('ok');
-  stage.setCourt(pick.court);      // the court may still be on its way
-  newGame(MODES[pick.mode][1]);
+  const court = tourMatch?.court ?? pick.court;
+  stage.setCourt(court);
+  setTrack(COURTS[court].track);
+  newGame(tourMatch ? [0] : MODES[pick.mode][1]);
+  drawControls();
   swingUntil = 0;
   ['a', 'b'].forEach((k, t) => {
     const c = game.crews[t], parts = [`<span class="nm">${c.name}</span>`, '<span class="pt">0</span>'], el = $(`.side.${k}`);
@@ -106,20 +114,21 @@ function startMatch() {
   document.activeElement?.blur();
   bubble = null; intro = -1; callT = -9;
 }
-function toMenu() { show('menu'); attract(); drawMenu(); }
+function toMenu() { tourMatch = null; show('menu'); attract(); drawMenu(); }
 function setPause(v) { if (screen !== 'play' || game.phase === 'over') return; paused = v; awake(); if (cine) cine.armed = false; $('#pause').hidden = !v; if (v) $('#pause button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
 function showHow(v) { $('#how').hidden = !v; if (v) $('#how button').focus({ preventScroll: true }); else document.activeElement?.blur(); }
-const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: startMatch, menu: toMenu };
+const act = { how: () => showHow(true), back: () => showHow(false), resume: () => setPause(false), rematch: () => startMatch(tourMatch), tourResult, menu: toMenu };
 
 function nav(k) {
   if (dark) return;
   awake();
+  if (cityTour.navigate(k)) return;
   if (!$('#how').hidden) { if (k !== 'up' && k !== 'down' && k !== 'left' && k !== 'right') showHow(false); return; }
   if (screen === 'play' && !paused) { if (k === 'pause') setPause(true); return; }
   if (screen === 'menu') {
     if (k === 'up' || k === 'down') { pick.row = (pick.row + (k === 'up' ? -1 : 1) + ROWS.length) % ROWS.length; sfx('move'); markRow(); }
     if (k === 'left' || k === 'right') change(ROWS[pick.row], k === 'left' ? -1 : 1);
-    if (k === 'ok' || k === 'pause') startMatch();
+    if (k === 'ok' || k === 'pause') { if (ROWS[pick.row] === 'tour') openTour(); else startMatch(); }
     return;
   }
   const list = [...document.querySelectorAll(`#${screen === 'end' ? 'end' : 'pause'} .acts button`)], i = Math.max(0, list.indexOf(document.activeElement));
@@ -144,6 +153,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || dark) return;
   startAudio();
   if (b.dataset.act) return act[b.dataset.act]();
+  if (b.id === 'tour-entry') return openTour();
   if (b.id === 'go') return startMatch();
   if (b.id === 'mute') { muted = !muted; setMuted(muted); b.textContent = muted ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', muted); return; }
   const row = b.closest('[data-row]')?.dataset.row; if (!row) return;
@@ -240,7 +250,12 @@ function onEvent(e) {
       });
       break;
     }
-    case 'over': { sfx('party'); const team = game.players.filter((p) => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts); game.mvp = team[0].id; call('Game!', 0, game.crews[e.team]); break; }
+    case 'over': {
+      if (tourMatch && e.team === 0) recordTourWin(tourMatch);
+      sfx('party');
+      const team = game.players.filter(p => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts);
+      game.mvp = team[0].id; call('Game!', 0, game.crews[e.team]); break;
+    }
   }
 }
 
@@ -303,14 +318,52 @@ function drawBubble() {
   el.style.left = `${Math.max(130, Math.min(innerWidth - 130, x))}px`; el.style.top = `${Math.max(170, y - up)}px`;
 }
 
+function recordTourWin(match) {
+  // The player can leave during the game-winning replay.
+  match.saving = saveTour(match.raw, winStop(match.tour)).then(
+    () => { match.saveError = ''; },
+    error => { match.saveError = error.name === 'Error' ? error.message : 'Tour win could not be saved. Check browser storage and try again.'; },
+  );
+}
+
+async function tourResult() {
+  const match = tourMatch;
+  if (!match || match.opening) return;
+  match.opening = true;
+  try {
+    if (game.winner === 0) {
+      await match.saving;
+      if (match.saveError) {
+        recordTourWin(match);
+        await match.saving;
+      }
+      if (tourMatch !== match) return;
+      if (match.saveError) {
+        $('#end .tour-error').textContent = match.saveError;
+        return;
+      }
+    }
+    toMenu();
+    openTour();
+  } finally { match.opening = false; }
+}
+
 let issue = 0;
 function showEnd() {
-  const w = game.winner, solo = game.humans.every((h) => h.team === 0), c = COURTS[pick.court];
+  const w = game.winner, solo = game.humans.every((h) => h.team === 0), c = COURTS[tourMatch?.court ?? pick.court];
   const stamp = solo ? (w === 0 ? 'You got next' : 'They held court') : `${game.crews[w].name} held court`;
   const el = $('#end'); el.innerHTML = recap(game, { court: `${c.station}: ${c.name}`, issue: ++issue, stamp }); wire(el);
   const mvp = game.players[game.mvp];
   stage.podium(game); show('end');
-  el.querySelector('[data-act=rematch]').focus({ preventScroll: true });
+  const primary = el.querySelector('[data-act=rematch]');
+  if (tourMatch) {
+    primary.dataset.act = 'tourResult';
+    primary.textContent = w === 0 ? 'Recruit a player' : 'Retry this stop';
+    el.querySelector('[data-act=menu]').textContent = 'Main menu';
+    primary.parentElement.insertAdjacentHTML('afterend', '<p class="tour-error" role="status"></p>');
+    if (tourMatch.saveError) el.querySelector('.tour-error').textContent = tourMatch.saveError;
+  }
+  primary.focus({ preventScroll: true });
   // The portrait needs its own little renderer; draw it after the page is up so the paper never waits on it.
   requestAnimationFrame(() => { try { el.querySelector('.pog img').src = portrait(mvp.def, game.crews[mvp.team], mvp.team); } catch { el.querySelector('.pog img').remove(); } });
 }
