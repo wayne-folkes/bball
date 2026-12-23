@@ -70,3 +70,40 @@ export function chime(delay = 0) {
     }
   });
 }
+
+// The winning shot's noises are synthesised too: shaped hiss for wind, fire and thunder, bell tones for ice.
+let hiss;
+function noise(t, secs, type, from, to, q, vol, env) {
+  if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = hiss; s.loop = true;
+  f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + secs);
+  g.gain.setValueAtTime(0.0001, t); for (const [at, v] of env) g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v * vol), t + at * secs);
+  s.connect(f).connect(g).connect(master); s.start(t, Math.random() * 2); s.stop(t + secs);
+}
+function tone(t, secs, type, from, to, vol) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + secs);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + secs); o.connect(g).connect(master); o.start(t); o.stop(t + secs);
+}
+const loud = () => !!ac && !muted;
+// The ball on its way to win it, rising until it gets there.
+export function whoosh(secs = 1.2) { if (loud()) noise(ac.currentTime, secs, 'bandpass', 260, 2200, 1.4, 0.55, [[0.75, 1], [1, 0]]); }
+export function erupt() {
+  if (!loud()) return; const t = ac.currentTime;
+  noise(t, 3, 'lowpass', 900, 110, 0.7, 1.5, [[0.02, 1], [0.3, 0.6], [0.6, 0.45], [1, 0]]); noise(t, 1.8, 'bandpass', 1500, 500, 0.6, 0.4, [[0.03, 1], [1, 0]]); tone(t, 1.6, 'sine', 90, 30, 0.9);
+}
+export function thunder() {
+  if (!loud()) return; const t = ac.currentTime;
+  noise(t, 0.16, 'highpass', 2600, 900, 0.5, 0.75, [[0.03, 1], [0.3, 0.35], [0.42, 0.8], [1, 0]]); noise(t + 0.03, 1.7, 'lowpass', 700, 70, 0.8, 1.5, [[0.03, 1], [0.25, 0.4], [0.4, 0.6], [1, 0]]); tone(t, 0.5, 'sine', 120, 36, 0.7);
+}
+export function ice(first) {
+  if (!loud()) return; const t = ac.currentTime;
+  if (first) noise(t, 1.6, 'bandpass', 5200, 1300, 0.9, 0.5, [[0.05, 1], [0.5, 0.4], [1, 0]]);
+  (first ? [2093, 1760, 1568, 1319, 1047] : [2637, 3136, 3520]).forEach((f, i) => tone(t + i * (first ? 0.07 : 0.03), 0.5, 'triangle', f, f * 0.985, 0.13));
+  noise(t, 0.09, 'highpass', 5000, 2500, 0.7, 0.5, [[0.05, 1], [1, 0]]);
+}
+export function rocket() { if (loud()) { const f = 700 + Math.random() * 300; tone(ac.currentTime, 0.45, 'sine', f, f * 2.6, 0.06); } }
+export function burstBang() {
+  if (!loud()) return; const t = ac.currentTime, v = 0.7 + Math.random() * 0.3;
+  noise(t, 0.8, 'lowpass', 1100, 90, 0.7, 0.9 * v, [[0.02, 1], [0.3, 0.3], [1, 0]]); tone(t, 0.35, 'sine', 110, 40, 0.4 * v);
+}
+export function crackers() { if (loud()) for (let i = 0; i < 9; i++) noise(ac.currentTime + i * 0.055 + Math.random() * 0.03, 0.06, 'highpass', 2200, 1200, 0.6, 0.5, [[0.06, 1], [1, 0]]); }

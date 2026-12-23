@@ -31,6 +31,7 @@ Then open http://localhost:8000. `npm test` runs the rules tests.
 - Crossovers are quick and cheap. A spin goes through a defender but takes a lot of turbo. Behind the back can't be stolen and makes room. Between the legs does little alone, but your next move is much more likely to drop your defender.
 - Press Pass or Shoot during the final 0.2 seconds of a trick to queue your next move. Hold Turbo with the follow-up for a lob or a dunk in range.
 - Tricks, dunks, steals and blocks fill the team meter. Press Block Party when it’s full. Your crew has 12 seconds to start a shot, dunk or alley-oop. A make adds one extra point and takes one from your opponent, down to zero. The first attempt spends the power even if it misses or gets blocked. An unused charge expires when the timer runs out.
+- When a shot or dunk could win the game, the ball leaves a contrail. If it drops, the hoop erupts, lightning finds the losing crew, they freeze solid, or fireworks go up. You get a different one each game.
 - For two players, gamepads are the better choice: many keyboards drop keys when several are held at once.
 
 ## City tour
@@ -54,6 +55,7 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `src/courts/` | One file per court |
 | `src/kit.js`, `crowd.js` | Shared parts for building courts |
 | `src/stage.js`, `post.js`, `mirror.js` | Camera, lighting, ink outlines, glow and wet floors |
+| `src/finale.js`, `spectacle.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice and fireworks |
 | `src/main.js`, `input.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
 | `assets/` | Music loops cut by `tools/loops.py`, and effects built by `tools/audio.py`. Sources and licenses are in `assets/CREDITS.md` |
 

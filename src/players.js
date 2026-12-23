@@ -341,6 +341,9 @@ export class Baller {
   }
 
   update(p, g, dt, time, alpha) {
+    if (g.finale === 'freeze' && p.hit > 0) {      // solid ice: whatever they were doing, they still are
+      this.setMood('shock'); this.root.position.set(p.px + (p.x - p.px) * alpha, p.py + (p.y - p.py) * alpha, p.pz + (p.z - p.pz) * alpha); return;
+    }
     const speed = Math.hypot(p.vx, p.vz);
     this.phase += dt * (3 + speed * 1.7);
     this.inb = g.phase === 'inbound' && g.ball.holder === p;

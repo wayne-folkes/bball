@@ -5,11 +5,12 @@ import { CREWS } from './teams.js';
 import { SLAMS } from './dunks.js';
 import { recap, portrait, wire } from './recap.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
-import { createGame, step, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
+import { FINALES, forTheWin } from './finale.js';
+import { createGame, step, TARGET, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
 import { Meter } from './meter.js';
 import { watchKeys, clearTaps, readHumans, padNav, padCount } from './input.js';
 import { guide, strip, tipButtons } from './guide.js';
-import { startAudio, sfx, chime, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
+import { startAudio, sfx, chime, whoosh, erupt, thunder, ice, rocket, burstBang, crackers, setTrack, setHype, setMuted, setMusicLevel } from './audio.js';
 import { tourMenu } from './tour-menu.js';
 import { saveWin } from './tour.js';
 
@@ -17,7 +18,7 @@ const $ = (q) => document.querySelector(q);
 const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
 const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go', 'tour'];
 const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
-let meters = [], tourMatch = null;
+let meters = [], tourMatch = null, finales = Math.floor(Math.random() * FINALES.length);
 const cityTour = tourMenu(startMatch);
 const openTour = () => cityTour.open(CREWS[pick.crew].id);
 const PACE = 0.9;      // how fast a match runs against the clock on the wall. Everything slows together, so the rules and the balance don't change
@@ -79,8 +80,8 @@ function attract() {
   newGame([], true);
 }
 
-function newGame(humans, lineup = false) {
-  game = createGame(tourMatch?.crew ?? CREWS[pick.crew], tourMatch?.rival ?? CREWS[pick.rival], humans);
+function newGame(humans, lineup = false, seed = undefined) {
+  game = createGame(tourMatch?.crew ?? CREWS[pick.crew], tourMatch?.rival ?? CREWS[pick.rival], humans, seed);
   if (lineup) game.featured = pick.featured;
   stage.setGame(game, lineup); stage.cut();
   acc = 0; slow = 1; endT = 0;
@@ -103,6 +104,7 @@ function startMatch(match = null) {
   stage.setCourt(court);
   setTrack(COURTS[court].track);
   newGame(tourMatch ? [0] : MODES[pick.mode][1]);
+  game.finale = FINALES[finales++ % FINALES.length];      // a different one each game
   drawControls();
   swingUntil = 0;
   ['a', 'b'].forEach((k, t) => {
@@ -189,9 +191,12 @@ function say(p, kind, chance = 1) {
   bubble = { p, until: stage.time + 1.9 };
   const el = $('#say'); el.textContent = l[Math.floor(Math.random() * l.length)]; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 }
+// first: the bucket itself. After that, each loser it gets to.
+const FINALE_SOUND = { volcano: (first) => (first ? erupt() : sfx('thud')), lightning: () => thunder(), freeze: (first) => ice(first), fireworks: (first) => (first ? sfx('fire') : crackers()) };
+const WIN_TRY = { release: 1, lob: 1, dunkStart: 1 };      // the ways an attempt begins
 let callT = 0, subTimer = 0, swingUntil = 0;
 function call(text, minGap = 0, crew = null) {
-  if (screen !== 'play' || stage.time - callT < minGap) return;
+  if (screen !== 'play' || stage.time - callT < minGap || (game.phase === 'over' && text !== 'Game!')) return;      // nothing talks over the finale
   callT = stage.time;
   const el = $('#call'); el.textContent = text; el.classList.toggle('minor', minGap > 0); el.style.setProperty('--c', crew?.main || '#e3262e'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
 }
@@ -209,6 +214,7 @@ function onEvent(e) {
   if (e.type === 'score') sfx(e.pts > 1 || e.swing || e.p.state === 'dunk' ? 'roar' : 'cheer');
   if (e.type === 'score' && screen === 'play') chime(0.55);      // stand clear: the ball's going the other way
   if (e.type === 'score') queueReplay(e);
+  if (WIN_TRY[e.type] && forTheWin(game, TARGET)) whoosh(e.type === 'dunkStart' ? 0.9 : game.ball.T);
   if (e.type === 'rim' || e.type === 'steal') sfx('ooh');
   if (e.type === 'dunk' || e.type === 'oop') say(e.p, 'dunk', 0.8);
   if (e.type === 'block') say(e.p, 'block', 0.75);
@@ -256,11 +262,13 @@ function onEvent(e) {
       });
       break;
     }
+    case 'finale': FINALE_SOUND[e.kind](true); slow = Math.min(slow, 0.35); break;
+    case 'struck': FINALE_SOUND[e.kind](false); break;
     case 'over': {
       if (tourMatch && e.team === 0) recordTourWin(tourMatch);
       sfx('party');
       const team = game.players.filter(p => p.team === e.team).sort((a, b) => b.stats.pts - a.stats.pts);
-      game.mvp = team[0].id; call('Game!', 0, game.crews[e.team]); break;
+      game.mvp = team[0].id; break;
     }
   }
 }
@@ -385,20 +393,21 @@ function queueReplay(e) {
   if (screen !== 'play' || cine || cue) return;
   try {
     const s = describe(game, e, tape), kind = judge(s, lastReplay);
-    if (kind) cue = { wait: 1, kind, s, key: tape.n - 1, pid: e.p.id, team: e.team, how: s.oop ? 'oop' : s.dunk ? 'dunk' : 'shot' };
+    if (kind) cue = { wait: s.winner ? 2.3 : 1, kind, s, key: tape.n - 1, pid: e.p.id, team: e.team, how: s.oop ? 'oop' : s.dunk ? 'dunk' : 'shot' };
   } catch { cue = null; }
 }
 
 function startReplay(hold = false) {
   const q = cue; cue = null;
   let pl = null;
-  try { pl = plan(tape, q.key, q.pid, q.how); } catch { pl = null; }
+  try { pl = plan(tape, q.key, q.pid, q.how, q.kind === 'winner' ? 1.9 : undefined); } catch { pl = null; }
   if (!pl || screen !== 'play') return;
   try {
-    const v = standIn(game), from = hold ? pl.key - 4 : pl.start;
+    const v = standIn(game); if (q.kind === 'winner') v.forWin = q.pid;
+    const from = hold ? pl.key - 4 : pl.start;
     for (let i = Math.max(tape.oldest + 1, from - 24), first = i; i <= from; i++) { tape.fill(v, i); stage.animate(v, DT, i === first); }     // rigs into the old pose before the first frame shows
     cine = { pl, v, h: from, dt: 0, alpha: tape.fill(v, from), armed: false, hold };
-    stage.cine = { pid: q.pid, hx: pl.hx, how: q.how, focusFrom: pl.focusFrom, h: from, u: (from - pl.start) / (pl.end - pl.start) }; stage.cut();
+    stage.cine = { winner: q.kind === 'winner', pid: q.pid, hx: pl.hx, how: q.how, focusFrom: pl.focusFrom, h: from, u: (from - pl.start) / (pl.end - pl.start) }; stage.cut();
   } catch { cine = null; stage.cine = null; return; }
   lastReplay = game.time;
   const crew = game.crews[q.team], who = game.players[q.pid].def.name, el = $('#cine');
@@ -429,6 +438,8 @@ function replayEvent(e) {
   if (e.type !== 'release' && e.type !== 'lob' && e.type !== 'dunkStart' && e.type !== 'catch' && e.type !== 'bounce') stage.onEvent({ ...e, p, victim }, v);
   const say = { dunk: 'slam', oop: 'slam', swish: 'chain', rim: 'rim', block: 'block', catch: 'catch', score: 'roar' }[e.type];
   if (say) sfx(say);
+  if (WIN_TRY[e.type] && v.forWin === (e.type === 'lob' ? e.vid : e.pid)) whoosh(2);
+  if (e.type === 'finale' || e.type === 'struck') FINALE_SOUND[e.kind](e.type === 'finale');
 }
 
 function endReplay(quiet = false) {
@@ -471,6 +482,7 @@ function frame(now) {
     if (ran) clearTaps();
     if (cue && (cue.wait -= dt * pace) <= 0) startReplay();
     if (game.phase === 'over') {
+      if (endT <= 1.2 && endT + dt > 1.2) call('Game!', 0, game.crews[game.winner]);      // the finale gets a moment to itself first
       endT += dt;
       if (screen === 'play' && endT > 2.6 && !cue && !cine) showEnd();
     }
@@ -512,6 +524,7 @@ async function boot() {
   await Promise.race([Promise.all(['Bungee', 'Bungee Inline', 'Bungee Shade', 'Sedgwick Ave Display'].map((f) => document.fonts.load(`80px "${f}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
   loadStep(2); await paint();
   try { stage = new Stage($('#view')); } catch { $('#load').classList.add('fail'); $('#load .ld-txt').textContent = 'This game needs WebGL. Turn on hardware acceleration in your browser and reload.'; return; }
+  stage.spectacle.sound = (what) => { if (screen === 'play') (what === 'rocket' ? rocket : burstBang)(); };
   watchCard($('#view'));
   watchKeys(onKey);
   for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, awake, { passive: true });
@@ -537,7 +550,22 @@ async function boot() {
   // #replay: a computer-vs-computer game fast-forwarded to its first dunk, then the replay of it. #replay-shot does the same
   // for the first jumper. Add -hold (#replay-hold, #replay-shot-hold) to freeze it just before the bucket, for screenshots.
   if (location.hash.startsWith('#replay')) debugReplay(location.hash.includes('shot'), location.hash.endsWith('-hold'), location.hash.includes('party'));
+  // #winner: a computer-vs-computer game fast-forwarded to the shot that wins it. Pick the finale with #winner-volcano,
+  // #winner-lightning, #winner-freeze or #winner-fireworks, and add -dunk to win it with a dunk.
+  if (location.hash.startsWith('#winner')) debugWinner(FINALES.find((k) => location.hash.includes(k)), location.hash.includes('dunk'));
   requestAnimationFrame(frame);
+}
+function debugWinner(finale, dunk) {
+  startMatch();
+  for (let seed = Math.floor(Math.random() * 1e6), n = 0; n < 40; n++, seed++) {
+    // Play it through once to find the attempt that wins, then play the same game again and stop as that one starts.
+    const g = createGame(CREWS[pick.crew], CREWS[pick.rival], [], seed); let at = 0, was = null, tick = 0;
+    for (; tick < 60 * 900 && g.phase !== 'over'; tick++) { step(g, []); g.events.length = 0; const p = forTheWin(g, TARGET); if (p && p !== was) at = tick; was = p; }
+    if (g.phase !== 'over' || (g.log.at(-1).far === 0) !== dunk) continue;
+    newGame([], false, seed); $('#tags').innerHTML = ''; meters = []; if (finale) game.finale = finale;
+    for (let i = 0; i <= at; i++) { step(game, []); const evs = game.events.splice(0); tape.push(game, evs); if (i === at) evs.forEach(onEvent); }
+    return;
+  }
 }
 function debugReplay(shot, hold, party) {
   startMatch(); newGame([]); $('#tags').innerHTML = ''; meters = [];
