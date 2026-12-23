@@ -1,7 +1,7 @@
 // The crew screen performance: what a featured player is doing at any moment, as a pure function of time.
 // Dribbles come in beats. Gestures, crossovers and looks are laid over them, so nothing repeats in step.
 // showcase.js turns the plan into bones. Distances are metres in the rest pose, +x is the player's left.
-import { PARTIES } from './poses.js';
+import { IDLES, PARTIES } from './poses.js';
 
 const S = Math.sin, TAU = Math.PI * 2;
 const mix = (a, b, k) => a + (b - a) * k;
@@ -20,6 +20,8 @@ const HOLD = 0.42, FLOOR = 0.71;        // share of a beat with the ball in the 
 const EXTRAS = {
   bop: ['cross', 'beckon'], hips: ['chest', 'cross'], crossed: ['stare', 'point'],
   holster: ['point', 'cross'], chin: ['brow', 'shrug'], behind: ['shrug', 'nod'],
+  hustle: ['beckon', 'shrug'], patrol: ['stare', 'nod'], deck: ['nod', 'point'], shy: ['shrug', 'brow'], hum: ['nod', 'shrug'],
+  rooted: ['stare', 'nod'], chew: ['beckon', 'point'], mitt: ['chest', 'stare'], stretch: ['brow', 'beckon'],
 };
 const BEATS = { sig: 5, beckon: 4, chest: 4, stare: 4, point: 4, brow: 4, shrug: 4, nod: 4 };
 // Dribble moves: the hand on each beat, and how the ball leaves it. x = across the front, l = between the legs,
@@ -31,9 +33,11 @@ const MOVES = {
   combo: { hands: 'RLRRLLR', via: 'll.b.x.' },
 };
 // Celebrations led by the right arm. That hand has the ball here, so the left one does them.
-const RIGHT_LED = new Set(['gate', 'stop', 'horn', 'dust', 'rent', 'taxi', 'marco', 'whistle', 'salute']);
+const RIGHT_LED = new Set(['gate', 'stop', 'horn', 'dust', 'rent', 'taxi', 'marco', 'whistle', 'salute', 'bouquet', 'pitch', 'signs', 'watch']);
 // Free arm at rest: [shoulder swing, open, twist, elbow]. Guards each carry it their own way.
-const GUARD = { taxi: [-0.71, 0.56, 0.62, -1.13], gate: [-0.44, 0.88, 0.25, -0.48], wave: [-0.28, 0.63, 0.2, -1.38], dust: [0.1, 0.49, 0.55, -1.1], marco: [-0.85, 0.67, 0.52, -0.6], salute: [0.05, 0.42, 0.3, -0.9], waveoff: [-0.95, 0.75, 0.1, -0.9], stir: [-0.35, 0.78, 0.4, -1.2] };
+const GUARD = { taxi: [-0.71, 0.56, 0.62, -1.13], gate: [-0.44, 0.88, 0.25, -0.48], wave: [-0.28, 0.63, 0.2, -1.38], dust: [0.1, 0.49, 0.55, -1.1], marco: [-0.85, 0.67, 0.52, -0.6], salute: [0.05, 0.42, 0.3, -0.9], waveoff: [-0.95, 0.75, 0.1, -0.9], stir: [-0.35, 0.78, 0.4, -1.2],
+  wares: [-0.9, 0.45, -0.3, -1.2], bouquet: [-0.3, 0.32, 0.85, -1.35], pitch: [0.2, 0.7, 0.85, -1.45] };
+const ANY = [-0.5, 0.6, 0.4, -1];      // big men only handle the ball first in a City tour lineup
 
 // How each player holds themselves on the crew screen, so all of them read apart as silhouettes.
 // [sink deeper, lean in (+) or back (-), shoulders wound toward the ball (-) or away (+), foot width, foot stagger, hips cocked]
@@ -44,6 +48,9 @@ const CARRY = {
   taxi: [0.05, 0.13, -0.34, 1.14, 0.08, 0.02], rattle: [0.02, 0.22, 0.28, 1.04, 0.1, 0.04], lock: [0.045, 0.05, -0.16, 1.2, 0.02, 0],
   marco: [0.045, 0.06, 0.32, 1.12, 0.06, 0.06], tuck: [0.035, 0.2, -0.26, 1.1, 0.05, 0.02], whistle: [0.0, -0.05, 0.08, 0.96, 0.05, 0.07],
   salute: [-0.02, -0.06, 0.16, 0.9, 0.04, 0.07], waveoff: [0.03, 0.04, -0.06, 1.18, 0.02, 0], stir: [0.02, -0.12, 0.12, 1.16, 0, 0.04],
+  wares: [0.02, 0.12, 0.24, 1.02, 0.09, 0.05], tour: [-0.02, -0.04, -0.15, 0.92, 0.03, 0.03], watch: [0.0, -0.09, 0.2, 1.1, 0.02, 0.02],
+  bouquet: [-0.02, 0.02, 0.32, 0.9, 0.1, 0.06], waggle: [0.0, 0.0, -0.3, 0.94, 0.07, 0.02], oak: [0.0, -0.04, 0.0, 1.26, 0, 0],
+  pitch: [0.01, -0.08, -0.28, 1.06, 0.07, 0.08], signs: [0.075, 0.14, -0.08, 1.28, 0.03, 0], organ: [0.02, 0.0, -0.1, 0.94, 0.05, 0.05],
 };
 
 export function score(slot, def) {
@@ -208,7 +215,7 @@ export function perform(slot, def, time, sc = score(slot, def)) {
   plan.palm = [RIGHT, LEFT].map((h) => (now === h ? (f < HOLD ? [bx, bz] : next === h ? stay : gone) : next === h ? due : null));
 
   // Free arm: a counterweight to the dribble that never quite stops moving.
-  const g = slot === 0 ? GUARD[swag.party] : slot === 1 ? [-0.7, 0.48, 0.7, -1.1] : [-0.08, 0.42, 0.2, -0.55];
+  const g = slot === 0 ? GUARD[swag.party] || ANY : slot === 1 ? [-0.7, 0.48, 0.7, -1.1] : [-0.08, 0.42, 0.2, -0.55];
   const q = push(0.14), d1 = drift(t, seed + 1), d2 = drift(t * 1.2, seed + 6);
   const arm = [g[0] - 0.12 * amp * q + 0.13 * d1, g[1] + 0.06 * q + 0.1 * d2 - 0.08 * w, g[2] + 0.1 * d1, g[3] - 0.16 * amp * push(0.2) + 0.16 * d2];
   const k = G?.arm ? e : 0, W = G?.wrist || [0, 0, 0];
@@ -231,6 +238,56 @@ export function perform(slot, def, time, sc = score(slot, def)) {
   plan.face = mood === 'hype' || mood === 'grit' ? mood : blink ? mood + '-' : held < 0.3 && L.eyes && mood === 'cool' ? (L.eyes > 0 ? 'cool>' : 'cool<') : mood;
   return plan;
 }
+
+// First impressions: they stand tall in their own idle, flipping the ball up and catching it. Then one goes higher, they let it
+// fall past them, and by the time it bounces up they are down in their stance with a palm waiting. Heights are metres off the floor.
+const PULL = 8.2, DWELL = 0.36, GIVE = 0.13, PALM = 1.34;     // gravity, how long a catch lasts, how far it sinks, and the ball's height in a waiting hand
+const tosses = (def) => [0, 1, 2].map((i) => i === 2 ? 0.46 + 0.03 * hash(def.num) : 0.3 + 0.1 * hash(def.num + i * 5));
+const ready = new WeakMap();      // worked out once per player
+export function entrance(slot, def) {
+  const kept = ready.get(def); if (kept?.slot === slot) return kept;
+  const up = tosses(def), beat = lay(slot, def, [['idle', 1]]).beat, throws = []; let at = 0.7;
+  for (const h of up) { const v = Math.sqrt(2 * PULL * h); throws.push({ at, h, v, air: 2 * v / PULL }); at += 2 * v / PULL + DWELL; }
+  const last = throws[2], floor = last.at + last.v / PULL + Math.sqrt(2 * (PALM + last.h - 0.16) / PULL);
+  const E = { slot, throws, floor, turn: last.at + 0.12, span: floor + (1 - FLOOR) * beat, beat, end: perform(slot, def, 0) };
+  ready.set(def, E); return E;
+}
+function stand(def, t, E) {
+  const { throws, floor, turn, span, beat, end } = E, last = throws[2], W = IDLES[def.swag.idle](t + def.num * 1.7), C = CARRY[def.swag.party] || [0, 0, 0, 1, 0, 0], wide = 0.7 + 0.3 * def.body.w;
+  // The ball: resting in the hand, in the air, or on its way down to the floor and back up into the dribble.
+  const i = throws.findLastIndex((x) => x.at <= t), now = throws[i], since = now ? t - now.at : 0, x = -(0.13 + 0.17 * def.body.w), z = 0.4;
+  let y = PALM, hand = PALM, held = 0, phase = 0.5, fall = null;
+  if (now && (since < now.air || now === last)) {
+    y = PALM + now.v * since - PULL * since * since / 2; const u = Math.min(1, since / now.air); hand = PALM + 0.12 * (1 - Math.abs(2 * u - 1) ** 5);
+    if (now === last && since > now.v / PULL) fall = Math.min(1, (t - now.at - now.v / PULL) / (floor - now.at - now.v / PULL)) ** 2;
+  } else {
+    // Both ends of a catch move at the speed of the ball, so it never jumps out of the hand or sticks to it.
+    const to = throws[i + 1], u = Math.min(1, Math.max(0, 1 - (to.at - t) / DWELL)), v = u < 0.5 ? now?.v : to.v;
+    held = v ? 1 - Math.abs(2 * u - 1) ** (v * DWELL / 2 / GIVE) : smooth(u * 2); y = hand = PALM - GIVE * held; phase = 0.4 * u;
+  }
+  const down = t > floor; if (down) phase = Math.min(0.99999, FLOOR + (t - floor) / beat);
+  // Everything below is standing (k = 0) melting into the first moment of the dribble (k = 1).
+  const go = sat((t - turn) / (span - turn)), k = smooth(go), air = now && since < now.air ? S(Math.PI * since / now.air) : 0, watch = 0.35 + 0.65 * hash(def.num * 2.3);
+  const track = now === last ? sat((y - PALM) / 0.5) * (1 - k) : air * 0.6 * watch, breath = S(t * 1.9 + def.num), cock = 0.035 + C[5] * 0.5, own = (a, b) => mix(a, b, k);
+  // It drifts out as it drops, so it lands clear of the leg stepping back under it.
+  const out = smooth((t - last.at) / (floor - last.at)), home = down ? smooth((phase - FLOOR) / (1 - FLOOR)) : 0, spill = (a, b, d) => mix(a, b, out) + d * out * (1 - home);
+  const feet = [[-0.155, 0.07, -0.3, 0], [0.145, -0.01, 0.24, 0.4]].map(([fx, fz, yaw, late], j) => {
+    const to = end.feet[j], a = [fx * wide * (0.5 + 0.5 * C[3]), fz], q = sat((go - late) / 0.55), s = smooth(q), far = Math.hypot(to.x - a[0], to.z - a[1]), hop = S(Math.PI * q) ** 2;
+    return { x: mix(a[0], to.x, s), z: mix(a[1], to.z, s), yaw: mix(yaw, to.yaw, s), y: Math.min(0.09, far * 0.6) * hop, heel: to.heel * s + Math.min(0.4, far * 1.6) * hop };
+  });
+  const lean = W.lx || 0, hips = { x: cock * 0.9, y: -0.024 - 0.035 * held + 0.004 * breath, z: 0, roll: cock, yaw: -0.05, pitch: lean * 0.3 }, chest = { pitch: lean * 0.6 + 0.045 * held + 0.01 * breath, yaw: 0.03 - 0.05 * held, roll: -cock * 1.5 + (W.lz || 0) * 0.6 };
+  const blend = (a, b) => Object.fromEntries(Object.keys(b).map((n) => [n, own(a[n] ?? 0, b[n])])), arm = W.lsx < -2 ? [0.55, 0.12, 0.9, -0.75] : [W.lsx ?? -0.1, W.lsz ?? 0.2, -(W.ltw || 0), W.lex ?? -0.35], wrist = [W.lwx || 0, W.lwy || 0, W.lwz || 0];
+  const head = { yaw: (W.hy || 0) * (1 - track) * 0.6 - 0.22 * track, pitch: (W.hx || 0) * 0.6 - 0.24 * track, roll: (W.hz || 0) * 0.7 }, wink = Math.abs(t - 0.9 - 0.4 * hash(def.num)) < 0.06 || Math.abs(t - turn - 0.75) < 0.06;
+  return {
+    beat: -1, phase, act: 'stand', hips: blend(hips, end.hips), chest: blend(chest, end.chest), head: blend(head, end.head), feet, hands: [1, 0], face: wink ? 'cool-' : now === last && go < 0.8 && t > turn ? 'grin' : 'cool',
+    ball: { x: spill(x, end.ball.x, -0.03), z: spill(z, end.ball.z, 0.07), low: end.ball.low }, palm: [[own(x, end.palm[0][0]), own(z, end.palm[0][1])], null], spare: end.spare,
+    // While there is a toss the ball's height comes from here: y in the air or the hand, or how far it has fallen from top to floor.
+    toss: { y: down ? null : y, top: PALM + last.h, fall: down ? null : fall, hand, over: smooth(go / 0.75) },
+    free: { arm: arm.map((v, j) => own(v, end.free.arm[j])), wrist: wrist.map((v, j) => own(v, end.free.wrist[j])), curl: own(W.lc ?? 0.4, end.free.curl), index: own(W.li || (W.lc ?? 0.4), end.free.index), reach: undefined, reachK: 0 },
+  };
+}
+// Everything a featured player does, from the moment they come up.
+export function feature(slot, def, time) { const E = entrance(slot, def), t = Math.max(0, time); return t < E.span ? stand(def, t, E) : perform(slot, def, t - E.span); }
 
 // Every face a routine can ask for beyond the in-game set.
 export const EXTRA_FACES = ['cool-', 'cool<', 'cool>', 'grin', 'grin-'];

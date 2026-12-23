@@ -5,8 +5,8 @@
 // face:  jaw, nose (length), nw (nose width), lip, chin, brow (weight), eye (openness), beard, plus extras
 // fit:   what they wear. top = tank | tee | sailor | hoodie, sleeve = none | short | long, short = hem height (under 0.3 = pants), sock = sock height, gear = accessories
 // wear:  their own streetwear, in the crew's colours. top/alt/alt2 colours and a print (plain, stripes, pin, rib, camo, tiedye, block, split,
-//        chevron, colorblock, cab, zip, jumper, hivis, apron, jersey), num for a number, name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
-//        baggy, hem = cut short at that height, rise = high-waisted shorts up to that height; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, checks, board), tights, socks, sockBand
+//        chevron, colorblock, cab, zip, jumper, hivis, apron, uniform, peacoat, floral, comb, overalls, yoke, waistcoat, jersey), num for a number ('back' = only there), name or logo + graphic for a chest print, under = a tee beneath a tank, crop,
+//        baggy, hem = cut short at that height, rise = high-waisted shorts up to that height; bottom/balt and a bprint (mesh, track, solid, cargo, camo, denim, plaid, checks, board, pin), tights, socks, sockBand
 // swag:  how they carry themselves. bounce, lean, arms (swing), idle, party (scored) and sore (beaten) name poses in poses.js,
 //        slam names their own dunk in dunks.js, trip and fall say how they go when they get crossed over or knocked down
 // says:  trash talk, by moment
@@ -167,6 +167,84 @@ export const CREWS = [
         wear: { top: '#2c4a80', alt: '#f7f5ef', alt2: '#f7f5ef', print: 'apron', baggy: true, bottom: '#e9edf0', balt: '#3f5680', bprint: 'checks' },
         swag: { bounce: 0.5, lean: 0, arms: 0.7, idle: 'hips', party: 'stir', sore: 'smoke', slam: 'tray', trip: 'skate', fall: 'sit' },
         says: { score: ['Soup\'s on', 'Who wants seconds?'], dunk: ['ORDER UP!'], block: ['Kitchen\'s closed'], steal: ['Hands off my tray'], burned: ['Something\'s burning'], talk: ['You look hungry'] } }),
+    ],
+  },
+  {
+    id: 'huddled', name: 'Huddled Masses', letter: 'M', main: '#74cfb1', trim: '#8f3f1d', text: '#0c2f33',
+    players: [
+      P('Knockoff', 20, 1.8, [9, 7, 4, 7], '#b87a50', {
+        tag: 'Genuine everything, five dollars', hair: 'foamcrown', hairCol: '#1d1413',
+        body: { w: 0.9, m: 0.86, belly: 0.15, leg: 0.9, head: 1.05 }, face: { jaw: 0.88, nose: 1.3, nw: 1.15, lip: 0.95, chin: 0.8, brow: 1.45, eye: 1.15, ear: 1.15 },
+        fit: { top: 'tee', short: 0.56, sock: 0.34, shoe: '#c4582c', gear: ['sling', 'wristR'] },
+        wear: { top: '#fbf1d9', alt: '#b5532a', alt2: '#74cfb1', logo: 'LIBER-TEE', graphic: 'box', logoInk: '#0c2f33', baggy: true, bottom: '#74cfb1', balt: '#b5532a', bprint: 'mesh', sockBand: '#b5532a' },
+        swag: { bounce: 1.4, lean: 0.07, arms: 1.2, idle: 'hustle', party: 'wares', sore: 'haggle', slam: 'statue', trip: 'reel', fall: 'flat' },
+        says: { score: ['Two for ten!', 'No refunds'], dunk: ['That one\'s the real thing'], block: ['Get your own corner'], steal: ['Fell off a truck'], burned: ['Hey, I paid for that'], talk: ['Is that jersey even real?'] } }),
+      P('Off Limits', 86, 1.93, [7, 5, 5, 10], '#6f4630', {
+        tag: 'Please stay behind the rope', hair: 'ranger', hairCol: '#1b1210',
+        body: { w: 0.94, m: 1.02, belly: 0, leg: 1.06, head: 1, fem: 1 }, face: { jaw: 0.9, nose: 0.95, nw: 1.3, lip: 1.3, chin: 0.95, brow: 1, eye: 0.9 },
+        fit: { top: 'tee', short: 0.6, sock: 0.4, shoe: '#7a4a28', gear: ['badge', 'radio'] },
+        wear: { top: '#bfe6d3', alt: '#1f5a52', alt2: '#8f3f1d', print: 'uniform', bottom: '#e6cd98', balt: '#1f5a52', bprint: 'cargo', socks: '#e9dcbb', sockBand: '#1f5a52' },
+        swag: { bounce: 0.7, lean: -0.02, arms: 0.85, idle: 'patrol', party: 'tour', sore: 'radio', slam: 'stairs', trip: 'skate', fall: 'roll' },
+        says: { score: ['And on your left, two points', 'Keep the group together'], dunk: ['Crown level. Watch your step'], block: ['Behind the rope!', 'Park\'s closed'], steal: ['I\'ll hold onto that'], burned: ['Sir. SIR.'], talk: ['Do you have a permit for that?'] } }),
+      P('Last Boat', 5, 2.11, [4, 5, 8, 9], '#e3a585', {
+        tag: 'Leaves at five, with or without you', hair: 'skipper', hairCol: '#ece8df',
+        body: { w: 1.2, m: 1.14, belly: 0.6, leg: 1.12, head: 1 }, face: { jaw: 1.1, nose: 1.35, nw: 1.2, lip: 0.9, chin: 1.05, brow: 1.7, eye: 0.75, beard: 'full' },
+        fit: { sleeve: 'long', top: 'tee', short: 0.13, sock: 0.2, shoe: '#23211f', gear: ['epaulets'] },
+        wear: { top: '#8fdcc2', alt: '#17474b', alt2: '#f0c23a', print: 'peacoat', bottom: '#f6ead0', balt: '#17474b', bprint: 'track' },
+        swag: { bounce: 0.5, lean: -0.05, arms: 0.65, idle: 'deck', party: 'watch', sore: 'spyglass', slam: 'anchor', trip: 'skate', fall: 'sit' },
+        says: { score: ['Right on schedule', 'All ashore'], dunk: ['Drop anchor!'], block: ['You missed the boat'], steal: ['Mind the gap'], burned: ['Rough crossing'], talk: ['Next one\'s tomorrow'] } }),
+    ],
+  },
+  {
+    id: 'bloomers', name: 'Late Bloomers', letter: 'L', main: '#46a64a', trim: '#fff3d6', text: '#ffffff',
+    players: [
+      P('Wallflower', 12, 1.79, [8, 9, 4, 6], '#f0c8a2', {
+        tag: 'Nobody picks her. Big mistake', hair: 'topknot', hairCol: '#241a1c',
+        body: { w: 0.87, m: 0.8, belly: 0, leg: 0.94, head: 1.03, fem: 1 }, face: { jaw: 0.8, nose: 0.7, nw: 0.95, lip: 1.05, chin: 0.7, brow: 0.75, eye: 1.05 },
+        fit: { sleeve: 'long', top: 'tank', short: 0.62, sock: 0.36, shoe: '#ff8fb0', gear: ['peony'] },
+        wear: { top: '#3f9e47', alt: '#fff3d6', alt2: '#ff8fb0', print: 'floral', under: '#ffc4d2', bottom: '#fff3d6', balt: '#3f9e47', bprint: 'solid', socks: '#ffc4d2', sockBand: '#3f9e47' },
+        swag: { bounce: 1.05, lean: 0.04, arms: 0.95, idle: 'shy', party: 'bouquet', sore: 'pluck', slam: 'bloom', trip: 'reel', fall: 'sit' },
+        says: { score: ['Oh! Sorry', 'A dozen, long stem'], dunk: ['Full bloom!'], block: ['Not this row'], steal: ['Picked'], burned: ['He loves me not...'], talk: ['I brought you a wreath'] } }),
+      P('Hive Mind', 40, 1.97, [6, 7, 5, 8], '#8a5839', {
+        tag: 'Forty thousand assistants', hair: 'veil', hairCol: '#8d8783',
+        body: { w: 0.92, m: 0.84, belly: 0, leg: 0.88, head: 0.98 }, face: { jaw: 0.76, nose: 1.2, nw: 1.35, lip: 1.15, chin: 1.15, brow: 1.15, eye: 0.85 },
+        fit: { sleeve: 'long', top: 'tee', short: 0.13, sock: 0.2, shoe: '#7a5a34', gear: ['gauntlets'] },
+        wear: { top: '#fbf3dd', alt: '#3f9e47', alt2: '#f2a922', print: 'comb', bottom: '#fbf3dd', balt: '#3f9e47', bprint: 'track' },
+        swag: { bounce: 0.75, lean: -0.01, arms: 0.7, idle: 'hum', party: 'waggle', sore: 'stung', slam: 'swarm', trip: 'windmill', fall: 'roll' },
+        says: { score: ['Sweet', 'Easy now, girls'], dunk: ['The queen says hello'], block: ['Bzzt.'], steal: ['We talked it over'], burned: ['Don\'t run. They smell fear'], talk: ['Hold very, very still'] } }),
+      P('Old Growth', 77, 2.18, [3, 4, 9, 10], '#d49a78', {
+        tag: 'Planted here before the subway', hair: 'boonie', hairCol: '#7d3f22',
+        body: { w: 1.34, m: 1.28, belly: 0.7, leg: 1.3, head: 0.97 }, face: { jaw: 1.15, nose: 1.45, nw: 1.5, lip: 0.9, chin: 1, brow: 1.8, eye: 0.8, beard: 'big', hang: 0.07 },
+        fit: { top: 'tee', short: 0.13, sock: 0.2, shoe: '#6b4426', gear: [] },
+        wear: { top: '#f3e2b4', alt: '#8c5a2c', alt2: '#3c8a42', print: 'overalls', bottom: '#3c8a42', balt: '#2c6b34', bprint: 'solid' },
+        swag: { bounce: 0.35, lean: 0.01, arms: 0.55, idle: 'rooted', party: 'oak', sore: 'timber', slam: 'uproot', trip: 'skate', fall: 'flat' },
+        says: { score: ['Mm. Good soil'], dunk: ['Pulled it up by the root'], block: ['Keep off the grass', 'No'], steal: ['Weeds'], burned: ['Timber'], talk: ['I knew you as a sapling'] } }),
+    ],
+  },
+  {
+    id: 'innings', name: 'Extra Innings', letter: 'E', main: '#f1e8cd', trim: '#16265a', text: '#16265a',
+    players: [
+      P('Cheap Seats', 4, 1.81, [7, 10, 4, 6], '#cf9670', {
+        tag: 'Hits row Z from the first base line', hair: 'papercap', hairCol: '#4b2618',
+        body: { w: 0.95, m: 0.94, belly: 0.25, leg: 1.08, head: 1.04, fem: 1 }, face: { jaw: 0.98, nose: 0.9, nw: 1.05, lip: 1.2, chin: 0.85, brow: 1.05, eye: 1.2 },
+        fit: { top: 'tee', short: 0.5, sock: 0.42, shoe: '#16265a', gear: ['peanuts', 'wristR'] },
+        wear: { top: '#f6eed6', alt: '#16265a', alt2: '#16265a', print: 'yoke', logo: 'PEANUTS', graphic: 'box', logoInk: '#f6eed6', bottom: '#f6eed6', balt: '#16265a', bprint: 'pin', socks: '#16265a', sockBand: '#f6eed6' },
+        swag: { bounce: 1.15, lean: -0.01, arms: 1.1, idle: 'chew', party: 'pitch', sore: 'shells', slam: 'rowz', trip: 'windmill', fall: 'sit' },
+        says: { score: ['PEANUTS! Getcha peanuts!', 'Pass it down the row'], dunk: ['Souvenir!'], block: ['Down in front!'], steal: ['Exact change, hon'], burned: ['Aw, ya bum'], talk: ['You paid to see this?'] } }),
+      P('Backstop', 13, 1.92, [4, 6, 7, 10], '#a96f4a', {
+        tag: 'Knees retired. He didn\'t', hair: 'catcher', hairCol: '#4a423f',
+        body: { w: 1.24, m: 1.2, belly: 0.55, leg: 1.24, head: 1.03 }, face: { jaw: 1.18, nose: 1.25, nw: 1.35, lip: 0.95, chin: 1.2, brow: 1.5, eye: 0.8, beard: 'stubble', grit: 1 },
+        fit: { top: 'tank', short: 0.5, sock: 0.2, shoe: '#23262f', gear: ['protector', 'shins'] },
+        wear: { top: '#f6eed6', alt: '#16265a', alt2: '#16265a', print: 'pin', num: 'back', ink: '#f6eed6', under: '#16265a', bottom: '#f6eed6', balt: '#16265a', bprint: 'pin', socks: '#f6eed6' },
+        swag: { bounce: 0.6, lean: 0.06, arms: 0.8, idle: 'mitt', party: 'signs', sore: 'popup', slam: 'slide', trip: 'skate', fall: 'sit' },
+        says: { score: ['Right down the middle'], dunk: ['SAFE!', 'Block the plate, I dare you'], block: ['Yer out!', 'Not in my house'], steal: ['Caught ya leaning'], burned: ['Passed ball'], talk: ['Your mother blinked first'] } }),
+      P('Seventh Stretch', 61, 2.15, [5, 7, 6, 8], '#eec6a8', {
+        tag: 'Plays you on, plays you off', hair: 'maestro', hairCol: '#f0eeea',
+        body: { w: 0.94, m: 0.78, belly: 0, leg: 0.84, head: 0.95 }, face: { jaw: 0.78, nose: 1.55, nw: 0.95, lip: 0.8, chin: 1.25, brow: 1.4, eye: 1.05, ear: 1.3 },
+        fit: { sleeve: 'long', top: 'tee', short: 0.13, sock: 0.2, shoe: '#16265a', gear: ['rounds', 'bowtie'] },
+        wear: { top: '#f6eed6', alt: '#16265a', alt2: '#16265a', print: 'waistcoat', bottom: '#f6eed6', balt: '#16265a', bprint: 'pin' },
+        swag: { bounce: 0.85, lean: -0.03, arms: 0.9, idle: 'stretch', party: 'organ', sore: 'discord', slam: 'stops', trip: 'reel', fall: 'flat' },
+        says: { score: ['Da da da DUM', 'Everybody clap your hands'], dunk: ['All the stops!'], block: ['Wrong note'], steal: ['I\'ll take the solo'], burned: ['Play him off'], talk: ['Any requests? A dirge?'] } }),
     ],
   },
 ];

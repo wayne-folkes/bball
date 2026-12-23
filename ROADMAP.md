@@ -35,7 +35,7 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - [x] Reshape eyes and expressions in close-up. Correct stretched pupils, add lid shadow and vary the jaw and smile during celebrations.
 - [x] Vary fit and folds across jerseys, hoodies, mesh shorts, board shorts and cargo cuffs.
 - [x] Shift weight onto the outside leg and rotate shoulders against the hips in the team selector.
-- [x] Add delayed jersey, sleeve and shorts movement on team select. Narrow the openings and tilt short hems toward gravity when a knee lifts. Check Sixth Ave at `/tools/lineup.html?crew=3&only=0&show=2,2.2,2.4`.
+- [x] Add delayed jersey, sleeve and shorts movement on team select. Narrow the openings and tilt short hems toward gravity when a knee lifts. Check Sixth Ave at `/tools/lineup.html?crew=3&only=0&show=6,6.2,6.4`.
 - [x] Extend the fabric response to matches and replays. Shorts hang from a raised thigh instead of flaring, and cloth recovers from spins and cuts.
 - [x] Rebuild the hands: thicker fingers, a fist that closes and a thumb that wraps.
 - [x] Give long trousers folds and a break at the shoe.
@@ -67,8 +67,8 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 
 - [x] Save a local solo tour. City tour visits every rival crew at home. The winning basket saves the recruitment choice as pending, signing adds one player to the bench, and lineup swaps persist before the next stop. A loss retries the same opponent. Reopening an unfinished game restarts that stop.
 - [ ] Create a player with appearance, clothing, attributes, skills and earned upgrades that persist across games.
-- [x] Add three courts: Liberty Island, the Botanical Garden and Yankee Stadium. They are extra places to play; City tour still visits each crew's own home court.
-- [ ] **In progress:** give the newer venues rival crews of their own. Shore Leave has the Intrepid. To come: Huddled Masses (Liberty Island), Late Bloomers (Botanical Gardens) and Extra Innings (Yankee Stadium).
+- [x] Add three courts: Liberty Island, the Botanical Garden and Yankee Stadium. Each now has a home crew and its own City tour stop.
+- [x] Give the newer venues rival crews of their own: Shore Leave (the Intrepid), Huddled Masses (Liberty Island), Late Bloomers (Botanical Gardens) and Extra Innings (Yankee Stadium). A new tour now has eight stops. A tour saved earlier keeps the stops it started with.
 - [ ] Add unlockable original legends.
 
 ### P2 · On-court choices
@@ -124,7 +124,7 @@ Opponent spacing tightens over 2.2 seconds after crossing half court. Passing do
 
 ### Visual pass handoff
 
-The selector previews one home player at a time with a live routine: planted feet, shifting weight, a dribble the hand stays on, crossovers, between-the-legs and behind-the-back moves, a signature gesture for the free hand, looks, blinks and changing faces. src/routine.js decides what happens when, and src/showcase.js solves the limbs. Step through it with `/tools/lineup.html?crew=0&only=0&show=2&step=0.15&n=8`. Click roster names or use the featured row with left/right. Previewing a player keeps the entire crew in the game. The camera adjusts to the center lane on tablets and a stacked layout on phones. Signature gestures reuse the celebrations in src/poses.js.
+The selector previews one home player at a time. They come up standing in their own idle, toss the ball three times, let the last one bounce and sink into their dribble (`entrance()` and `stand()`, about 4 s). Then a live routine takes over: planted feet, shifting weight, a dribble the hand stays on, crossovers, between-the-legs and behind-the-back moves, a signature gesture for the free hand, looks, blinks and changing faces. src/routine.js decides what happens when, and src/showcase.js solves the limbs. Step through it with `/tools/lineup.html?crew=0&only=0&show=2&step=0.15&n=8`; times count from the first toss, so the dribbling starts at about 4. Click roster names or use the featured row with left/right. Previewing a player keeps the entire crew in the game. The camera adjusts to the center lane on tablets and a stacked layout on phones. Signature gestures reuse the celebrations in src/poses.js.
 
 Checked all five crew leads, desktop and narrow layouts, face close-ups, bridge gameplay, `/#replay-hold` and `/#replay-shot-hold`. Compared against RIMLIGHT’s Pick-Up player focus, warm/cool separation and dark reflective court. The bridge is the first court with retuned lamps and bloom. Skin shadow detail applies to every player. RIMLIGHT still uses deeper body twists and more varied clothing silhouettes.
 

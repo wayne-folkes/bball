@@ -2,7 +2,7 @@
 // so the hips can move freely without the shoes sliding or the ball leaving the palm.
 import * as THREE from 'three';
 import { J } from './body.js';
-import { perform, ballY, palmY, RIGHT, LEFT, DROP } from './routine.js';
+import { feature, ballY, palmY, RIGHT, LEFT, DROP } from './routine.js';
 
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), E = new THREE.Euler(), M = new THREE.Matrix4();
 const d = V(), n = V(), c = V(), v = V(), w = V(), qa = Qn(), qb = Qn(), ANKLE = J.hip - J.knee - J.ankle;
@@ -40,7 +40,7 @@ export function mirror(b, ball) {
 }
 
 // Pose `baller` for the moment `time` and write the ball's centre, in rig space, to `ball`. Returns the plan.
-export const show = (baller, slot, time, ball) => solve(baller, slot, perform(slot, baller.def, time), ball);
+export const show = (baller, slot, time, ball) => solve(baller, slot, feature(slot, baller.def, time), ball);
 export function solve(baller, slot, P, ball) {
   const b = baller.b, r = 0.17 / baller.root.scale.y;
   pBody.set(P.hips.x, J.body + P.hips.y, P.hips.z); qBody.setFromEuler(E.set(P.hips.pitch, P.hips.yaw, P.hips.roll, 'YXZ'));
@@ -63,7 +63,7 @@ export function solve(baller, slot, P, ball) {
 
   // Push height comes from the shoulder, so tall and low stances both reach the ball.
   const push = (1.575 - DROP[slot] - [0.06, 0.03, 0.01][slot]) - 0.41 - r - 0.03 - P.ball.low;
-  ball.set(P.ball.x, ballY(P.phase, r, push), P.ball.z);
+  const T = P.toss; ball.set(P.ball.x, T?.fall != null ? T.top + (r - T.top) * T.fall : T?.y ?? ballY(P.phase, r, push), P.ball.z);
   for (const [k, s, h] of [['r', -1, RIGHT], ['l', 1, LEFT]]) {
     const on = P.hands[h], a = h === LEFT ? P.free.arm : P.spare, sh = b[k + 'Sh'], el = b[k + 'El'], wr = b[k + 'Wr'];
     const wrist = h === LEFT ? P.free.wrist : [0, 0.2, 0], curl = h === LEFT ? P.free.curl : 0.3, index = h === LEFT ? P.free.index : 0.2;
@@ -88,6 +88,8 @@ export function solve(baller, slot, P, ball) {
       // Fingers ride forward over the ball and snap down as it leaves. Behind the hip they hang down and the palm turns in.
       fingers.set(-s * 0.12, -0.22 - 0.5 * flick, 1).lerp(v.set(-s * 0.3, -0.95, 0.05), rear).normalize(); palm.set(-s * 0.18, -1, -0.12).lerp(v.set(-s * 0.8, -0.6, 0.05), rear).normalize();
       goal.set(px, palmY(P.phase, r, push), pz);
+      // Tossing it, the palm is underneath. It rolls over, thumb side up, to meet the ball off the floor.
+      if (T) { const roll = Math.PI * T.over; goal.y = T.hand + (push - T.hand) * T.over; palm.set(-s * (Math.sin(roll) + 0.18 * T.over), Math.cos(roll), -0.12 * T.over).normalize(); fingers.set(s * 0.25 * (1 - T.over) - s * 0.12 * T.over, 0.12 - 0.34 * T.over, 1).normalize(); }
       goal.addScaledVector(palm, -(r + 0.022)).addScaledVector(fingers, -0.085);
       pole.set(s * 0.75, -0.1, -0.7);
       pull(on, 0.25);

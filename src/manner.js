@@ -15,6 +15,15 @@ const HANDS = {
   hug: [[-1.35, 0.75, 0.2, -0.75]],                                     // round, as if to pick you up
   salute: [[0.1, 0.35, 0, -0.5], [-1.5, 0.75, 0.6, -1.9]],             // the shooting hand at the brow, shading the eyes
   signal: [[-1.5, 1.45, 0, -1.35]],                                     // both forearms up like paddles
+  offer: [[-1.25, 0.4, -0.5, -0.75], [-0.55, 0.75, -0.5, -0.95]],       // palms up, one high and one low: what'll it take
+  rope: [[-1.5, 0.85, 0, 0]],                                           // both arms out straight like a barrier
+  helm: [[-1.35, 0.6, 0.35, -0.85], [-0.7, 0.55, 0.55, -1.15]],         // hands at ten and four on a ship's wheel
+  screen: [[-0.4, 0.95, 0, -0.25], [-1.95, 0.5, 0, -1.3]],              // peeping out from behind a raised hand
+  still: [[-0.35, 0.95, -0.3, -0.1]],                                   // open palms held low, nothing sudden
+  branch: [[-2.45, 0.85, 0, -0.35]],                                    // a tree
+  holler: [[-1.45, 0.1, 0.85, -2.1], [-1.2, 1, 0, -0.3]],               // one hand cupped to the mouth
+  mitt: [[-1.4, 0.05, 0.2, -0.7], [0.55, 0.3, 0.8, -1.35]],             // the glove out as a target, the bare hand kept safe behind
+  baton: [[-1.75, 0.6, 0, -0.75], [-1.05, 1.05, 0, -0.45]],             // conducting
   // Finishes: what the arms do once the ball has gone.
   pure: [[0.05, 0.42, 0, -0.45], [-2.95, 0.02, 0, -0.04]],
   both: [[-2.45, 0.34, 0, -0.2]],
@@ -24,6 +33,15 @@ const HANDS = {
   hook: [[-1.35, 0.2, 0.7, -1.25], [-3.05, -0.12, 0, -0.1]],
   serve: [[0.3, 0.3, 0.6, -1.2], [-2.7, 0.35, 0, -0.75]],
   shrug: [[-0.75, 0.75, 0, -1.5], [-2.6, 0.3, 0, -0.35]],
+  torch: [[-0.6, 0.1, 0.95, -1.75], [-3.05, 0.08, 0, 0]],               // the statue: a torch in one hand, a tablet in the other
+  present: [[-0.3, 0.3, 0.9, -1.4], [-2.2, 0.75, 0, -0.1]],
+  bye: [[0.45, 0.4, 0.8, -1.1], [-2.75, 0.5, 0, -0.5]],
+  scatter: [[-2, 0.75, 0, -0.3], [-2.65, 0.45, 0, -0.1]],
+  hush: [[-0.45, 0.85, 0, -0.2], [-2.45, 0.1, 0, -0.75]],
+  heave: [[-1.2, 0.5, 0, -0.5], [-2.35, 0.25, 0, -0.3]],
+  sling: [[-1.5, 0.5, 0, -0.1], [-2.5, -0.35, 0, -0.25]],
+  peg: [[-0.95, 0.15, 0.5, -1.5], [-1.95, 0, 0, -0.1]],
+  finale: [[-2.1, 1.05, 0, -0.35], [-2.8, 0.55, 0, -0.55]],
 };
 
 // run: stride (1 = as recorded), lean (+ forward), pump (extra arm swing), out (arms carried wide), elbow (+ more bent), roll
@@ -40,7 +58,7 @@ export const MANNERS = {
   Penthouse: { run: { stride: 1, lean: -0.21, pump: -0.1, elbow: 0.5, out: 0.06, chin: -0.12 }, guard: { low: 0.45, hands: 'behind', lean: -0.12 }, shot: { arms: 'pure', back: 0.24, twist: 0.35, lhx: -0.25, lkx: 0.9, hold: true } },
   Elevator: { run: { stride: 1.25, lean: 0.03, pump: 0.55, elbow: 0.2 }, guard: { low: 0.8, hands: 'wall', lean: 0.05 }, shot: { arms: 'pure', back: -0.04, lhx: -0.5, rhx: -0.5, lkx: 1.5, rkx: 1.5 } },
   Landlord: { run: { stride: 0.88, lean: -0.1, pump: -0.35, out: 0.16, roll: 0.1, chin: 0.12 }, guard: { low: 0.32, hands: 'hug', lean: -0.06 }, shot: { arms: 'hook', back: 0.04, twist: 0.5, rhx: -0.5, rkx: 0.7 } },
-  'Sixth Ave': { run: { stride: 1.18, lean: 0.31, pump: 0.45, elbow: 0.3, chin: -0.16 }, guard: { low: 1.12, hands: 'low', lean: 0.1, splay: 0.1 }, shot: { arms: 'snap', back: 0.16, twist: -0.4, lhx: 0.45, rhx: -0.5, lkx: 0.6 } },
+  'Sixth Ave': { run: { stride: 1.18, lean: 0.31, pump: 0.45, elbow: 0.3, chin: -0.16 }, guard: { low: 1.12, hands: 'low', lean: 0.17, splay: 0.14 }, shot: { arms: 'snap', back: 0.16, twist: -0.4, lhx: 0.45, rhx: -0.5, lkx: 0.6 } },
   'Chain Link': { run: { stride: 1.06, lean: 0.02, pump: -0.05, out: -0.04, chin: 0.2 }, guard: { low: 0.72, hands: 'point' }, shot: { arms: 'pure', back: 0.05, lhx: -0.5, rhx: 0.35, rkx: 0.4, hold: true } },
   Padlock: { run: { stride: 0.88, lean: 0.2, pump: 0.1, out: 0.38, elbow: 0.25, chin: -0.08 }, guard: { low: 0.88, hands: 'bar', lean: 0.06, splay: 0.12 }, shot: { arms: 'hook', back: -0.03, lhx: -0.2 } },
   Marco: { run: { stride: 1.1, lean: -0.05, pump: 0.4, out: 0.36, elbow: -0.25, roll: 0.1 }, guard: { low: 0.65, hands: 'chest', lean: 0.12 }, shot: { arms: 'fly', back: 0.1, lhz: 0.42, rhz: -0.42, lkx: 0.5, rkx: 0.5 } },
@@ -49,6 +67,15 @@ export const MANNERS = {
   Crackerjack: { run: { stride: 1.02, lean: -0.02, pump: 0.6, out: 0.18, elbow: 0.35, roll: 0.14 }, guard: { low: 0.78, hands: 'salute', lean: 0.02 }, shot: { arms: 'snap', back: -0.05, lhz: 0.5, rhz: -0.1, lkx: 0.9, rkx: 0.2 } },
   'Wave Off': { run: { stride: 1.06, lean: 0.07, pump: 0.2, out: 0.02, elbow: 0.6, chin: -0.06 }, guard: { low: 0.7, hands: 'signal', splay: 0.06 }, shot: { arms: 'signal', back: 0.02, rhx: -0.55, rkx: 1.1 } },
   'Mess Hall': { run: { stride: 0.84, lean: -0.2, pump: 0.05, out: 0.5, elbow: 0.15, roll: 0.24 }, guard: { low: 0.38, hands: 'wing', lean: -0.1, splay: 0.1 }, shot: { arms: 'serve', back: 0.1, lhx: -0.7, lkx: 1.2, hold: true } },
+  Knockoff: { run: { stride: 1.08, lean: 0.1, pump: 0.15, out: 0.24, elbow: 0.7, roll: 0.08, chin: -0.12 }, guard: { low: 0.92, hands: 'offer', lean: 0.07 }, shot: { arms: 'torch', back: -0.02, rhx: 0.3, rkx: 0.9, hold: true } },
+  'Off Limits': { run: { stride: 1, lean: -0.08, pump: 0.35, elbow: 0.3, chin: -0.04 }, guard: { low: 0.62, hands: 'rope', splay: 0.04 }, shot: { arms: 'present', back: 0.03, twist: 0.3, lhx: -0.35, lkx: 0.35 } },
+  'Last Boat': { run: { stride: 0.86, lean: -0.06, pump: -0.25, out: 0.3, elbow: 0.25, roll: 0.28, chin: -0.06 }, guard: { low: 0.5, hands: 'helm', splay: 0.1, lean: -0.04 }, shot: { arms: 'bye', back: 0.14, lhx: -0.15, lkx: 0.25, hold: true } },
+  Wallflower: { run: { stride: 1.04, lean: 0.15, pump: -0.2, out: -0.02, elbow: 0.75, chin: 0.14 }, guard: { low: 0.88, hands: 'screen', lean: -0.02 }, shot: { arms: 'scatter', back: 0.06, lhx: -0.2, lkx: 1.6, rhx: 0.15, rkx: 0.3, twist: 0.25 } },
+  'Hive Mind': { run: { stride: 1.16, lean: -0.04, pump: -0.3, out: 0.12, elbow: 0.1, chin: 0.04 }, guard: { low: 0.6, hands: 'still', lean: 0.03 }, shot: { arms: 'hush', back: 0, lhx: 0.2, rhx: 0.2, lkx: 0.5, rkx: 0.5, hold: true } },
+  'Old Growth': { run: { stride: 0.76, lean: 0.06, pump: -0.2, out: 0.46, elbow: 0.05, roll: 0.3, chin: 0.08 }, guard: { low: 0.3, hands: 'branch', splay: 0.16 }, shot: { arms: 'heave', back: -0.12, lhz: 0.2, rhz: -0.2 } },
+  'Cheap Seats': { run: { stride: 0.98, lean: -0.1, pump: 0.45, out: 0.28, elbow: 0.5, roll: 0.16, chin: -0.14 }, guard: { low: 0.74, hands: 'holler', lean: -0.05 }, shot: { arms: 'sling', back: 0.26, twist: 0.45, lhx: -0.95, lkx: 0.35, rhx: 0.2, hold: true } },
+  Backstop: { run: { stride: 0.8, lean: 0.24, pump: 0.3, out: 0.34, elbow: 0.6, roll: 0.22, chin: -0.14 }, guard: { low: 1.22, hands: 'mitt', splay: 0.2, lean: -0.02 }, shot: { arms: 'peg', back: -0.14, lhx: -0.6, lkx: 0.5, rhx: 0.4, rkx: 0.5 } },
+  'Seventh Stretch': { run: { stride: 1.2, lean: -0.14, pump: 0.15, out: 0.2, elbow: 0.45, chin: -0.16, roll: -0.08 }, guard: { low: 0.52, hands: 'baton', lean: -0.08 }, shot: { arms: 'finale', back: 0.2, rhx: -0.4, rkx: 0.5, lhx: 0.25, hold: true } },
 };
 
 const GUARDS = new Set(['guard', 'slideL', 'slideR', 'back']), GOING = { run: 1, walk: 0.7, drun: 0.7, dwalk: 0.55 };

@@ -1,6 +1,6 @@
 # Got Next
 
-Fast 3-on-3 street basketball in the browser. Nine New York courts, six crews, play to 21 and win by two.
+Fast 3-on-3 street basketball in the browser. Nine New York courts, nine crews, play to 21 and win by two.
 
 ## Run it
 
