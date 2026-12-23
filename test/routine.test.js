@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { perform, score, ballY, palmY, RIGHT, LEFT, EXTRA_FACES } from '../src/routine.js';
+import { entrance, feature, perform, score, sizeUp, ballY, palmY, RIGHT, LEFT, EXTRA_FACES } from '../src/routine.js';
 import { CREWS } from '../src/teams.js';
 
 const everyone = CREWS.flatMap((c) => c.players.map((def, slot) => ({ def, slot })));
@@ -30,6 +30,24 @@ test('nothing on the body jumps between frames, through a whole routine and its 
       if (last) for (const k in now) if (!clock.test(k) && k in last && !(k.startsWith('palm') && !(now['hands.' + k[5]] && last['hands.' + k[5]]))) assert.ok(Math.abs(now[k] - last[k]) < 0.12, `${who.def.name} ${k} at ${t.toFixed(2)}: ${last[k]} -> ${now[k]}`);
       last = now;
     }
+  }
+});
+
+test('the opening tosses melt into the routine without a jump', () => {
+  for (const { def, slot } of everyone) {
+    let last = null; for (let t = 0; t < entrance(slot, def).span + 0.5; t += 1 / 240) { const { hips, chest, head, feet, free, ball } = feature(slot, def, t), now = flat({ hips, chest, head, feet, free, ball }); if (last) for (const k in now) assert.ok(Math.abs(now[k] - last[k]) < (k.endsWith('heel') ? 0.05 : 0.03), `${def.name} ${k} at ${t.toFixed(2)}: ${last[k]} -> ${now[k]}`); last = now; }
+    const { span } = entrance(slot, def), a = feature(slot, def, span - 1e-6), b = feature(slot, def, span); assert.deepEqual(a.hands, b.hands); a.palm[RIGHT].forEach((v, i) => assert.ok(Math.abs(v - b.palm[RIGHT][i]) < 1e-3, `${def.name} reaches for the ball in the wrong place`));
+  }
+});
+
+test('anyone can be the first ball handler, as they can be in a City tour lineup', () => {
+  for (const { def } of everyone) for (let t = 0; t < sizeUp(0, def).span; t += 0.1) for (const [k, v] of Object.entries(flat(perform(0, def, t, sizeUp(0, def))))) assert.ok(Number.isFinite(v), `${def.name} ${k} at ${t.toFixed(1)}`);
+});
+
+test('the newest idles, celebrations and sulks never snap from one frame to the next', async () => {
+  const all = await import('../src/poses.js'), newest = CREWS.slice(6).flatMap((c) => c.players.map((p) => p.swag));
+  for (const [table, key] of [['IDLES', 'idle'], ['PARTIES', 'party'], ['SORES', 'sore']]) for (const w of newest) {
+    let last = null; for (let t = 0; t < 2.99; t += 1 / 240) { const now = all[table][w[key]](t, t); if (last) for (const k in now) assert.ok(Math.abs(now[k] - last[k]) < 0.12, `${w[key]} ${k} at ${t.toFixed(2)}: ${last[k]} -> ${now[k]}`); last = now; }
   }
 });
 

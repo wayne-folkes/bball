@@ -41,7 +41,7 @@ export function beardAt(B, x, y, z = 1) {
 }
 
 // Hairline height by how far round the head it is (0 = face, 1 = back). LINES holds the styles that differ from the usual one.
-export const LINES = { hightop: { side: 0.045 }, capback: { front: 0.05, side: 0, back: -0.07 }, beanie: { front: 0.03, side: -0.01, back: -0.075 } };
+export const LINES = { hightop: { side: 0.045 }, capback: { front: 0.05, side: 0, back: -0.07 }, beanie: { front: 0.03, side: -0.01, back: -0.075 }, maestro: { front: 0.1, side: 0.034, back: -0.06 } };
 export function hairline(q, { front = 0.074, side = 0.03, back = -0.055 } = {}) {
   const mix = (a, b, t) => a + (b - a) * Math.min(1, t);
   return q < 0.36 ? mix(front, side, (q / 0.36) ** 3) : q < 0.56 ? side : mix(side, back, (q - 0.56) / 0.2);
@@ -234,7 +234,69 @@ export function paintKit(c, cw, ch, d, crew) {
   const pattern = () => {
     const blobs = (n, colors, r0, seed) => { for (let i = 0; i < n; i++) { c.fillStyle = colors[i % colors.length]; c.beginPath(); const x = hash(i + seed) * cw, y = hash(i * 3.1 + seed) * split, r = r0 * (0.6 + hash(i * 7.7 + seed)); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, q = r * (0.7 + 0.5 * hash(i * 13 + k + seed)); c[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q * 1.5, y + Math.sin(a) * q); } c.closePath(); c.fill(); } };
     if (print === 'stripes') { c.fillStyle = trim; for (let y = Y(1.6); y < split; y += 54) c.fillRect(0, y, cw, 24); }
-    if (print === 'pin') { c.fillStyle = trim; for (let x = 0; x < cw; x += 26) c.fillRect(x, 0, 5, split); }
+    if (print === 'pin') { c.fillStyle = trim; for (let i = 0; i < 24; i++) c.fillRect((i + 0.5) * cw / 24 - 2.5, 0, 5, split); }
+    if (print === 'uniform') {      // a park ranger's shirt: collar, tie, buttoned placket and two pockets with flaps
+      const q = tone(main, 0.86), P = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([a, y], i) => c[i ? 'lineTo' : 'moveTo'](X(a), Y(y))); c.fill(); };
+      for (const o of [0, Math.PI, -Math.PI]) stitch([[X(o - 1.6), Y(1.53)], [X(o), Y(o ? 1.5 : 1.53)], [X(o + 1.6), Y(1.53)]], 0, tone(main, 0.6), 4);      // the yoke
+      c.fillStyle = q; c.fillRect(X(-0.11), Y(1.6), X(0.11) - X(-0.11), split); stitch([[X(-0.1), Y(1.5)], [X(-0.1), split]], 0); stitch([[X(0.1), Y(1.5)], [X(0.1), split]], 0);
+      for (const s of [-1, 1]) {
+        P([[s * 0.24, 1.468], [s * 0.86, 1.468], [s * 0.86, 1.36], [s * 0.55, 1.345], [s * 0.24, 1.36]], q); P([[s * 0.22, 1.475], [s * 0.88, 1.475], [s * 0.88, 1.448], [s * 0.55, 1.43], [s * 0.22, 1.448]], tone(main, 0.7)); stitch([[X(s * 0.24), Y(1.36)], [X(s * 0.55), Y(1.345)], [X(s * 0.86), Y(1.36)]], 0, tone(main, 0.55), 3);
+        c.fillStyle = W.alt2; c.beginPath(); c.arc(X(s * 0.55), Y(1.442), 6, 0, TAU); c.fill();
+      }
+      P([[-0.1, 1.6], [0.1, 1.6], [0.07, 1.545], [0.13, 1.31], [0, 1.27], [-0.13, 1.31], [-0.07, 1.545]], W.alt2); P([[-0.1, 1.6], [0.1, 1.6], [0.07, 1.55], [-0.07, 1.55]], tone(W.alt2, 0.72));      // the tie, tucked in at the bottom
+      for (const s of [-1, 1]) { P([[0, 1.63], [s * 0.06, 1.6], [s * 0.42, 1.52], [s * 0.72, 1.6], [s * 0.72, 1.64]], tone(main, 0.7)); P([[0, 1.64], [s * 0.05, 1.605], [s * 0.41, 1.53], [s * 0.69, 1.605], [s * 0.69, 1.65]], main); }
+      c.fillStyle = W.alt2; for (const y of [1.22, 1.14, 1.06]) { c.beginPath(); c.arc(X(0), Y(y), 7, 0, TAU); c.fill(); }
+    }
+    if (print === 'peacoat') {      // a captain's jacket: wide lapels over a shirt and tie, and two rows of brass buttons
+      const P = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([a, y], i) => c[i ? 'lineTo' : 'moveTo'](X(a), Y(y))); c.fill(); }, line = tone(main, 0.6);
+      P([[-0.42, 1.66], [0.42, 1.66], [0.06, 1.38], [-0.06, 1.38]], '#fffaf0'); P([[-0.085, 1.62], [0.085, 1.62], [0.06, 1.56], [0.1, 1.42], [0, 1.37], [-0.1, 1.42], [-0.06, 1.56]], trim);
+      stitch([[X(-0.36), Y(1.37)], [X(-0.42), Y(1.2)], [X(-0.42), split]], 0, line, 5);      // where it laps over
+      for (const s of [-1, 1]) {
+        P([[0, 1.355], [s * 0.36, 1.66], [s * 0.7, 1.66], [s * 0.72, 1.575], [s * 0.52, 1.548], [s * 0.74, 1.515], [s * 0.3, 1.36], [0, 1.315]], trim); P([[s * 0.07, 1.372], [s * 0.41, 1.66], [s * 0.66, 1.66], [s * 0.67, 1.583], [s * 0.45, 1.55], [s * 0.66, 1.512], [s * 0.28, 1.376], [s * 0.05, 1.343]], tone(trim, 1.35, 8));
+        P([[s * 0.72, 1.13], [s * 1.35, 1.13], [s * 1.35, 1.098], [s * 0.72, 1.098]], tone(main, 0.8));
+        for (const y of [1.34, 1.25, 1.16, 1.07]) { const x = X(s * (0.3 + (1.34 - y) * 0.12)); c.fillStyle = '#6b4a10'; c.beginPath(); c.arc(x + 1.5, Y(y) + 3, 13, 0, TAU); c.fill(); c.fillStyle = W.alt2; c.beginPath(); c.arc(x, Y(y), 12, 0, TAU); c.fill(); c.fillStyle = '#fff0b0'; c.beginPath(); c.arc(x - 3, Y(y) - 4, 4, 0, TAU); c.fill(); }
+      }
+      for (const o of [Math.PI, -Math.PI]) { stitch([[X(o), Y(1.5)], [X(o), split]], 0, line, 4); c.fillStyle = tone(main, 0.82); c.fillRect(X(o) - 100, Y(1.2), 200, 26); c.fillStyle = W.alt2; for (const q of [-1, 1]) { c.beginPath(); c.arc(X(o) + q * 82, Y(1.2) + 13, 9, 0, TAU); c.fill(); } }
+    }
+    if (print === 'floral') {       // big loose blossoms, no two the same size
+      const spots = [[0.32, 1.4, 1], [-0.62, 1.33, 0.86], [0.75, 1.2, 0.9], [-0.18, 1.16, 1.05], [-1.05, 1.13, 0.8], [1.3, 1.31, 0.78], [-1.5, 1.27, 0.85], [0.3, 1.0, 0.8], [1.35, 1.06, 0.9], [2.0, 1.37, 0.9], [2.75, 1.45, 1.05], [2.35, 1.17, 1], [-2.1, 1.42, 0.95], [-2.65, 1.25, 1.05], [-2.05, 1.08, 0.85], [3.05, 1.05, 0.9], [-0.6, 0.98, 0.7], [-0.1, 1.5, 0.6]];
+      const leaf = (x, y, a, L, col) => { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(L * 0.5, -L * 0.36, L, 0); c.quadraticCurveTo(L * 0.5, L * 0.36, 0, 0); c.fill(); c.strokeStyle = tone(main, 0.6); c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(L * 0.85, 0); c.stroke(); c.restore(); };
+      spots.forEach(([a, y, k], n) => { for (let i = 0; i < 4; i++) leaf(X(a), Y(y), n * 1.3 + i * 1.7, 76 * k, i % 2 ? tone(main, 0.68) : tone(main, 1.3, 20)); });
+      spots.forEach(([a, y, k], n) => {
+        const pink = n % 3 !== 1, x = X(a), v = Y(y), R = 41 * k, petals = (r, w, col, off) => { c.fillStyle = col; for (let i = 0; i < 6; i++) { const q = i / 6 * TAU + n + off; c.beginPath(); c.ellipse(x + Math.cos(q) * r * 0.55, v + Math.sin(q) * r * 0.55, r * 0.56, r * w, q, 0, TAU); c.fill(); } };
+        petals(R * 1.1, 0.44, tone(main, 0.42), 0); petals(R, 0.4, pink ? W.alt2 : trim, 0); petals(R * 0.68, 0.38, pink ? '#ffc9d6' : '#ffe9a8', 0.5); c.fillStyle = '#e8a126'; c.beginPath(); c.arc(x, v, R * 0.2, 0, TAU); c.fill();
+      });
+    }
+    if (print === 'comb') {         // a white bee suit: a long zip, and honeycomb filling up from the hem, some cells capped and some not
+      const R = 25, dx = R * 1.5, dy = R * Math.sqrt(3), n = Math.round(cw / dx / 2) * 2, sx = cw / n, hex = (x, y, r) => { c.beginPath(); for (let i = 0; i < 6; i++) c.lineTo(x + Math.cos(i / 6 * TAU) * r * sx / dx, y + Math.sin(i / 6 * TAU) * r); c.closePath(); };
+      for (let i = 0; i < n; i++) for (let j = 0; j < 9; j++) { const x = i * sx, y = split + 6 - j * dy - (i % 2 ? dy / 2 : 0), h = j + (i % 2) / 2, k = hash(i * 7.3 + j * 3.1); if (h > 3.2 + 3.1 * hash(Math.floor(i / 2) * 5.9 + 2) + 0.9 * k) continue; for (const X0 of i ? [x] : [x, cw]) { hex(X0, y, R * 1.04); c.fillStyle = '#9a5a12'; c.fill(); hex(X0, y, R * 0.86); c.fillStyle = k < 0.22 ? '#7a4310' : k < 0.6 ? W.alt2 : '#ffc94f'; c.fill(); if (k > 0.22) { hex(X0 - 4, y - 5, R * 0.36); c.fillStyle = 'rgba(255,240,190,.75)'; c.fill(); } } }
+      c.fillStyle = trim; c.fillRect(X(0) - 11, 0, 22, split); c.fillStyle = '#e2b13c'; for (let y = 0; y < split; y += 9) c.fillRect(X(0) - 4 + (y / 9 % 2) * 2, y, 6, 5);
+      for (const s of [-1, 1]) { const x0 = X(s * 0.55); c.strokeStyle = tone(main, 0.74); c.lineWidth = 4; c.strokeRect(x0 - 48, Y(1.47), 96, 84); c.fillStyle = trim; c.fillRect(x0 - 50, Y(1.47) - 4, 100, 18); }
+    }
+    if (print === 'overalls') {     // a bib with a pocket, straps over the shoulders that cross behind, brass buckles
+      const D = W.alt2, dk = tone(D, 0.66), P = (pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([a, y], i) => c[i ? 'lineTo' : 'moveTo'](X(a), Y(y))); c.fill(); };
+      c.fillStyle = 'rgba(140,90,44,.28)'; for (let x = 0; x < cw; x += 64) c.fillRect(x, 0, 22, split); for (let y = 0; y < split; y += 56) c.fillRect(0, y, cw, 20);      // the check of an old work shirt
+      for (const o of [Math.PI, -Math.PI]) for (const s of [-1, 1]) { P([[o + s * 0.95, 1.66], [o + s * 0.62, 1.66], [o - s * 0.34, 1.2], [o - s * 0.08, 1.2]], dk); P([[o + s * 0.91, 1.66], [o + s * 0.66, 1.66], [o - s * 0.3, 1.2], [o - s * 0.12, 1.2]], D); }
+      for (const o of [Math.PI, -Math.PI]) P([[o - 1.7, 1.12], [o - 0.5, 1.26], [o + 0.5, 1.26], [o + 1.7, 1.12], [o + 1.7, 0.9], [o - 1.7, 0.9]], D);
+      for (const s of [-1, 1]) { P([[s * 0.43, 1.44], [s * 0.7, 1.44], [s * 0.94, 1.66], [s * 0.64, 1.66]], dk); P([[s * 0.46, 1.44], [s * 0.67, 1.44], [s * 0.91, 1.66], [s * 0.68, 1.66]], D); }
+      P([[-0.72, 1.455], [0.72, 1.455], [0.8, 1.27], [1.5, 1.13], [1.7, 1.12], [1.7, 0.9], [-1.7, 0.9], [-1.7, 1.12], [-1.5, 1.13], [-0.8, 1.27]], D);
+      stitch([[X(-0.69), Y(1.443)], [X(0.69), Y(1.443)]], 0, '#f0cf8a', 4); for (const s of [-1, 1]) stitch([[X(s * 0.68), Y(1.45)], [X(s * 0.765), Y(1.275)], [X(s * 1.5), Y(1.118)]], 0, '#f0cf8a', 4);
+      c.fillStyle = tone(D, 0.84); c.fillRect(X(-0.4), Y(1.39), X(0.4) - X(-0.4), 92); stitch([[X(-0.38), Y(1.39) + 8], [X(0.38), Y(1.39) + 8]], 0, '#f0cf8a', 4); stitch([[X(-0.38), Y(1.39)], [X(-0.38), Y(1.39) + 88], [X(0.38), Y(1.39) + 88], [X(0.38), Y(1.39)]], 0, '#f0cf8a', 4);
+      for (const s of [-1, 1]) { c.fillStyle = '#7d5a18'; c.beginPath(); c.roundRect(X(s * 0.565) - 21, Y(1.47), 42, 34, 8); c.fill(); c.fillStyle = '#e2b13c'; c.beginPath(); c.roundRect(X(s * 0.565) - 18, Y(1.47) + 1, 36, 28, 7); c.fill(); c.fillStyle = D; c.fillRect(X(s * 0.565) - 9, Y(1.47) + 9, 18, 12); }
+    }
+    if (print === 'yoke') {         // pinstripes under a solid yoke, the way a stand vendor's shirt is cut
+      c.fillStyle = trim; for (let i = 0; i < 24; i++) c.fillRect((i + 0.5) * cw / 24 - 2.5, 0, 5, split);
+      for (const o of [0, Math.PI, -Math.PI]) { c.beginPath(); c.moveTo(X(o - 1.7), 0); c.lineTo(X(o - 1.7), Y(1.49)); c.quadraticCurveTo(X(o - 0.8), Y(1.44), X(o), Y(1.51)); c.quadraticCurveTo(X(o + 0.8), Y(1.44), X(o + 1.7), Y(1.49)); c.lineTo(X(o + 1.7), 0); c.fill(); }
+      c.fillStyle = '#d8343a'; for (const o of [0, Math.PI, -Math.PI]) { c.beginPath(); c.moveTo(X(o - 1.7), Y(1.49)); c.quadraticCurveTo(X(o - 0.8), Y(1.44), X(o), Y(1.51)); c.quadraticCurveTo(X(o + 0.8), Y(1.44), X(o + 1.7), Y(1.49)); c.lineTo(X(o + 1.7), Y(1.478)); c.quadraticCurveTo(X(o + 0.8), Y(1.428), X(o), Y(1.498)); c.quadraticCurveTo(X(o - 0.8), Y(1.428), X(o - 1.7), Y(1.478)); c.fill(); }
+    }
+    if (print === 'waistcoat') {    // a pinstriped waistcoat over a dress shirt, with a keyboard running all the way round the bottom
+      const cut = (o, neck) => { c.beginPath(); c.moveTo(X(o - 1.6), split); c.lineTo(X(o - 1.6), Y(1.36)); c.quadraticCurveTo(X(o - 1.12), Y(1.4), X(o - 1.02), Y(1.68)); c.lineTo(X(o - 0.5), Y(1.68)); c.lineTo(X(o), Y(neck)); c.lineTo(X(o + 0.5), Y(1.68)); c.lineTo(X(o + 1.02), Y(1.68)); c.quadraticCurveTo(X(o + 1.12), Y(1.4), X(o + 1.6), Y(1.36)); c.lineTo(X(o + 1.6), split); c.closePath(); };
+      stitch([[X(0), 0], [X(0), Y(1.4)]], 0, tone(main, 0.7), 3);
+      for (const [o, neck] of [[0, 1.42], [Math.PI, 1.62], [-Math.PI, 1.62]]) { c.save(); cut(o, neck); c.fillStyle = trim; c.fill(); c.clip(); c.fillStyle = main; for (let i = 0; i < 24; i++) c.fillRect((i + 0.5) * cw / 24 - 2, 0, 4, split); c.restore(); cut(o, neck); c.strokeStyle = tone(trim, 1.9, 10); c.lineWidth = 5; c.stroke(); }
+      c.fillStyle = tone(trim, 0.6); c.fillRect(X(0) - 2, Y(1.42), 4, split); c.fillStyle = '#e2b13c'; for (const y of [1.36, 1.28, 1.2, 1.12]) { c.beginPath(); c.arc(X(0) + 13, Y(y), 8, 0, TAU); c.fill(); }
+      const K = 42, q = cw / K, y0 = Y(1.062), h = Y(0.975) - y0; c.fillStyle = '#0d1430'; c.fillRect(0, y0 - 7, cw, h + 14); c.fillStyle = '#fffdf4'; for (let i = 0; i < K; i++) c.fillRect(i * q + 1.5, y0, q - 3, h);
+      c.fillStyle = '#0d1430'; for (let i = 0; i < K; i++) if (![2, 6].includes(i % 7)) c.fillRect((i + 1) * q - q * 0.3, y0, q * 0.6, h * 0.62);
+    }
     if (print === 'rib') { c.fillStyle = 'rgba(0,0,0,0.09)'; for (let x = 0; x < cw; x += 7) c.fillRect(x, 0, 3, split); }
     if (print === 'camo') { soft(1.5); blobs(70, [tone(main, 0.7), trim, tone(trim, 0.7, 10)], 34, 5); soft(0); }
     if (print === 'tiedye') {
@@ -334,8 +396,8 @@ export function paintKit(c, cw, ch, d, crew) {
     c.restore(); c.save();
   } else if (jersey || W.num) {       // jersey numbers, on any garment that wants them
     // A name or wordmark across the chest, the number below it, and the player's name across the back.
-    word((W.name || W.logo || crew.team?.name || crew.name).toUpperCase().replace('THE ', ''), 0, W.name ? 1.46 : 1.43, W.name ? 46 : 36, 235, 360);
-    for (const a of [0, Math.PI, -Math.PI]) word(String(d.num), a, a ? 1.33 : 1.27, a ? 190 : 150, 210);
+    if (W.num !== 'back') word((W.name || W.logo || crew.team?.name || crew.name).toUpperCase().replace('THE ', ''), 0, W.name ? 1.46 : 1.43, W.name ? 46 : 36, 235, 360);
+    for (const a of W.num === 'back' ? [Math.PI, -Math.PI] : [0, Math.PI, -Math.PI]) word(String(d.num), a, a ? 1.33 : 1.27, a ? 190 : 150, 210);
     for (const a of [Math.PI, -Math.PI]) word(d.name.toUpperCase(), a, 1.49, 34, 235, 420);
   } else if (W.logo) {       // graphic tee: a chest print, and a small tag across the shoulders at the back
     const g = W.graphic || 'circle', gc = W.alt2 || trim, cx = X(0), cy = Y(1.4);
@@ -348,7 +410,7 @@ export function paintKit(c, cw, ch, d, crew) {
     const list = glyphs(W.logo, cx, cy, g === 'box' ? 44 : 40, g === 'circle' ? 128 : 210, 0);
     c.font = font(g === 'box' ? 44 : 40); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = ink;
     list.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); });
-    for (const a of [Math.PI, -Math.PI]) { const l2 = glyphs(W.logo, X(a), Y(1.55), 26, 140, 0); c.fillStyle = gc; c.font = font(26); l2.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); }); }
+    if (!d.fit.gear.includes('sling')) for (const a of [Math.PI, -Math.PI]) { const l2 = glyphs(W.logo, X(a), Y(1.55), 26, 140, 0); c.fillStyle = gc; c.font = font(26); l2.forEach((q) => { c.save(); c.translate(q.x, q.y); c.scale(q.k, 1); c.fillText(q.g, 0, 0); c.restore(); }); }
   }
   if (W.hem) { c.fillStyle = trim; c.fillRect(0, Y(W.hem) - 13, cw, 13); stitch(hline(Y(W.hem) - 18), 0); }       // cut short: the hem band goes where the cloth ends
   if (W.crop) { c.fillStyle = d.skin; c.fillRect(0, Y(1.27), cw, split - Y(1.27)); c.fillStyle = trim; c.fillRect(0, Y(1.27) - 12, cw, 12); }
@@ -361,6 +423,7 @@ export function paintKit(c, cw, ch, d, crew) {
   if (!d.street && d.fit.short < 0.3) {       // joggers or track pants: full-length panels
     c.fillStyle = SM; c.fillRect(0, ch * 0.62, cw, ch * 0.38);
     if (bp === 'camo') { c.save(); c.beginPath(); c.rect(0, ch * 0.62, cw, ch * 0.38); c.clip(); for (let i = 0; i < 60; i++) { c.fillStyle = [tone(SM, 0.7), ST, tone(ST, 0.75)][i % 3]; c.beginPath(); c.ellipse(hash(i + 3) * cw, ch * 0.62 + hash(i * 2.3) * ch * 0.38, 30 + 30 * hash(i * 5.1), 18 + 14 * hash(i * 1.9), hash(i) * 3, 0, TAU); c.fill(); } c.restore(); }
+    if (bp === 'pin') { c.fillStyle = ST; for (let i = 0; i < 14; i++) c.fillRect((i + 0.5) * cw / 14 - 3, ch * 0.62, 6, ch * 0.38); }
     if (bp === 'track') { c.fillStyle = ST; for (const o of [-16, 8]) c.fillRect(cw * 0.25 + o - 4, ch * 0.62, 12, ch * 0.38); }
     c.strokeStyle = sseam; c.lineWidth = 4; for (const u of bp === 'track' ? [0.75] : [0.25, 0.75]) {        // side seams only: a line down the front reads as a panel
       c.beginPath(); c.moveTo(cw * u, ch * 0.66); c.lineTo(cw * u, ch); c.stroke(); }
@@ -390,6 +453,7 @@ export function paintKit(c, cw, ch, d, crew) {
   if (bp === 'denim') { c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 2; for (let x = -ch; x < cw; x += 6) { c.beginPath(); c.moveTo(x, ch); c.lineTo(x + ch * 0.38, ch * 0.62); c.stroke(); } }
   if (bp === 'plaid') { c.globalAlpha = 0.45; c.fillStyle = ST; for (let x = 0; x < cw; x += 90) c.fillRect(x, ch * 0.62, 34, ch * 0.38); for (let y = ch * 0.62; y < ch; y += 90) c.fillRect(0, y, cw, 34); c.globalAlpha = 1; }
   if (bp === 'checks') { c.globalAlpha = 0.6; c.fillStyle = ST; for (let x = 0; x < cw; x += 44) c.fillRect(x, ch * 0.62, 20, ch * 0.38); for (let y = ch * 0.62; y < ch; y += 44) c.fillRect(0, y, cw, 20); c.globalAlpha = 1; }      // cook's trousers
+  if (bp === 'pin' && d.fit.short >= 0.3) { c.fillStyle = ST; for (let i = 0; i < 14; i++) c.fillRect((i + 0.5) * cw / 14 - 3, ch * 0.62, 6, ch * 0.38); }
   if (bp === 'board') { c.fillStyle = ST; for (let i = 0; i < 90; i++) { const x = hash(i + 21) * cw, y = ch * 0.62 + hash(i * 3.3 + 1) * ch * 0.38; c.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.ellipse(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 11, 6, a, 0, TAU); } c.fill(); } }
   // Folds first, so stripes and stitching sit on top. Crotch: diagonals from the inseam; knees: soft creases above the hem; long drapes between.
   for (const [u0, y0, u1, y1] of [[0.74, 0.9, 0.62, 0.8], [0.79, 0.9, 0.68, 0.83], [0.76, 0.89, 0.9, 0.81]]) fold([[U(u0), V(y0)], [U((u0 + u1) / 2 + 0.01), V((y0 + y1) / 2)], [U(u1), V(y1)]], 13);

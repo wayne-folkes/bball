@@ -19,7 +19,7 @@ function setup() {
 }
 
 test('the first court listed for each crew is its own, because that is where City tour goes', () => {
-  assert.deepEqual(CREWS.map((_, home) => COURTS.find((c) => c.home === home).id), ['bridge', 'piers', 'roof', 'west4', 'pool', 'deck']);
+  assert.deepEqual(CREWS.map((_, home) => COURTS.find((c) => c.home === home).id), ['bridge', 'piers', 'roof', 'west4', 'pool', 'deck', 'liberty', 'garden', 'stadium']);
   assert.equal(new Set(COURTS.map((c) => c.id)).size, COURTS.length);
 });
 

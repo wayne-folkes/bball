@@ -26,7 +26,7 @@ let stage, game, screen = 'menu', paused = false, last = 0, acc = 0, slow = 1, e
 let dark = false;        // the graphics card has been taken away, and everything waits for it
 
 const bullet = (t, c, ink = c === '#fccc0a' ? '#111' : '#fff') => `<i class="bullet" style="background:${c};color:${ink};font-style:normal">${t}</i>`;
-const crewBullet = (c) => bullet(c.letter, c.main);
+const crewBullet = (c) => bullet(c.letter, c.main, c.text);
 
 // ---------------------------------------------------------------- menu
 const slamOf = (def) => SLAMS[def.swag.slam].name;

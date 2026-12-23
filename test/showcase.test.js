@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { score } from '../src/routine.js';
+import { entrance, score } from '../src/routine.js';
 import { CREWS } from '../src/teams.js';
 
 // The browser finds three through an import map, so point node at the same vendored file.
@@ -32,7 +32,7 @@ test('on the bones: no pops, planted feet, and a palm that stays on a ball that 
   for (const { def, slot } of everyone) {
     const r = rig(def), s = score(slot, def), radius = 0.17 / r.root.scale.y, was = {};
     let y = null; const peak = {}; const note = (k, v, t) => { if (!Number.isNaN(peak[k]?.v) && !(v <= (peak[k]?.v ?? 0))) peak[k] = { v, t, act: `${now.act} ${now.phase.toFixed(2)}` }; }; let now;
-    for (let t = 0; t < s.span * 1.2; t += dt) {
+    for (let t = 0; t < entrance(slot, def).span + s.span * 1.2; t += dt) {
       const P = now = show(r, slot, t, ball); r.root.updateMatrixWorld(true);
       if (y !== null) note('ball', Math.abs(ball.y - y), t); y = ball.y;
       for (const k in r.b) { const q = r.b[k].quaternion; if (was[k]) note(k, 2 * Math.acos(Math.min(1, Math.abs(q.dot(was[k])))), t); (was[k] ??= new THREE.Quaternion()).copy(q); }
@@ -46,6 +46,20 @@ test('on the bones: no pops, planted feet, and a palm that stays on a ball that 
     for (const [k, { v, t, act }] of Object.entries(peak)) { const cap = { ball: 0.06, slide: 0.005, grip: 0.07, shin: 0, thigh: 0.02 }[k] ?? 0.25; if (!(v <= cap)) worst.push(`${def.name} ${k} ${v.toFixed(3)} at ${t.toFixed(2)} (${act})`); }
   }
   assert.deepEqual(worst, []);
+});
+
+test('the first thing anyone sees is a player standing tall, tossing the ball up off an open palm', () => {
+  const ball = new THREE.Vector3(), palm = new THREE.Vector3(), top = new THREE.Vector3();
+  for (const { def, slot } of everyone) {
+    const r = rig(def), E = entrance(slot, def), radius = 0.17 / r.root.scale.y; let peaks = 0, was = 0, rising = false, low = 9;
+    for (let t = 0; t < E.span; t += 1 / 120) {
+      const P = show(r, slot, t, ball); r.root.updateMatrixWorld(true); r.root.worldToLocal(r.b.rWr.localToWorld(palm.set(0, -0.085, 0))); r.root.worldToLocal(r.b.head.localToWorld(top.set(0, 0.29, 0)));
+      if (t < E.turn) { assert.ok(P.hips.y > -0.08, `${def.name} sags at ${t.toFixed(2)}`); assert.ok(ball.y + radius < top.y + 0.35, `${def.name} throws it out of the picture`); }
+      if (t < E.throws[2].at && P.phase < 0.42) assert.ok(ball.y - palm.y > radius * 0.8, `${def.name} has a hand beside the ball at ${t.toFixed(2)}`);
+      if (rising && ball.y < was && was > 1.55) peaks++; rising = ball.y > was; was = ball.y; low = Math.min(low, ball.y);
+    }
+    assert.equal(peaks, 3, def.name); assert.ok(low < radius + 0.03, `${def.name} lets the last one bounce`); assert.ok(E.span > 3 && E.span < 5, `${def.name} ${E.span}`);
+  }
 });
 
 test('stepping into the spotlight starts from the pose they were standing in and ends on the routine', async () => {
