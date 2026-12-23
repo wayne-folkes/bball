@@ -58,7 +58,7 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - [x] Explain Block Party scoring in the recap. Preserve individual points and show team deductions in the box score. `test/recap.test.js` covers the 19–20 to 21–19 finish, deductions on both sides and the zero floor.
 - [ ] Confirm Safari survives a long idle on team select and repeated crew and court changes at large window sizes. The earlier memory results were measured in Chromium.
 - [x] Reduce the court-switch hitch. The old court stays up while the next is built, uploaded and compiled. The longest single task is now 18–62 ms, down from a 55–152 ms freeze, measured by driving frames by hand in Chromium. Peak memory while switching rose from 424 to 555 MB.
-- [ ] Split court painting and geometry in `src/courts/*.js` over several frames to remove what is left of the hitch and lower that peak.
+- [x] Split court painting and geometry in `src/courts/*.js` over several frames. Driving all nine switches by hand in headless Chrome, the longest build slice per court fell from 18.3–59.0 ms to 3.9–6.7 ms. Peak tracked memory in the same run fell from 495.6 to 481.2 MB.
 - [x] Recover from WebGL context loss without losing the match. Checked in Chromium with `WEBGL_lose_context` on team select, mid-match, in replays and on the recap.
 - [ ] Check that recovery in Safari and Firefox, and after a real graphics driver reset.
 - [ ] Play full solo and co-op games with new and experienced players. Record crews, scores, steals, blocks and shot timing under pressure. Check early pull-ups, crowded drives, five seconds of backcourt space, meter readability, timed passes and Block Party use before retuning.

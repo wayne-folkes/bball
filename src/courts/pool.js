@@ -6,9 +6,10 @@ import { makeCrowd, row } from '../crowd.js';
 
 const AQUA = '#25f0dc', PINK = '#ff2f87';
 
-export function build() {
+export function* build() {
   const k = new Kit(71), D = 2.9;            // pool depth
-  k.sky([[0, '#ff5f8f'], [12, '#d8327f'], [30, '#7b1f86'], [62, '#30145f'], [120, '#0f0b34']], (c, half) => {
+  yield k;
+  yield k.sky([[0, '#ff5f8f'], [12, '#d8327f'], [30, '#7b1f86'], [62, '#30145f'], [120, '#0f0b34']], (c, half) => {
     for (let i = 0; i < 240; i++) { c.fillStyle = `rgba(255,220,255,${k.r(0.2, 0.9)})`; const s = k.r(0.15, 0.5); c.fillRect(k.r(-half, half), -k.r(40, 180), s, s); }
     k.streaks(c, 26, half, 10, 60, ['rgba(255,120,150,.35)', 'rgba(255,170,120,.3)', 'rgba(120,40,150,.4)']);
     for (const [x, y, w] of [[-150, 24, 90], [-52, 34, 60], [64, 27, 84], [170, 32, 90]]) k.cloud(c, x, -y, w, ['#5b1f7c', '#a92d86', '#ff6f91']);
@@ -19,8 +20,9 @@ export function build() {
     }
   });
 
+  yield;
   // The floor: ripples running out from both hoops until they collide.
-  k.floor({
+  yield* k.floor({
     base: '#0a6c80', key: PINK, keyInk: '#ff77b0', line: '#f1fffb', grain: 1.1, shine: { gloss: 0.22, puddle: 0.5, rough: 1.7 },
     mural: (c) => {
       c.fillStyle = '#0c7a8e'; c.fillRect(-17, -9.5, 34, 19);
@@ -37,6 +39,7 @@ export function build() {
   });
   k.hoops({ pole: '#ffffff', mark: PINK, board: '#dffffa' });
 
+  yield;
   // Tiled walls, inward faces only so the near one never blocks the camera.
   const tile = (len, marks) => canvasTex(Math.min(4096, len * 116), 336, (c, W, H) => {
     const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b5870'); g.addColorStop(1, '#1b929c'); c.fillStyle = g; c.fillRect(0, 0, W, H);
@@ -46,7 +49,9 @@ export function build() {
   });
   const wall = (len, x, z, ry, marks) => { const m = k.add(new THREE.Mesh(new THREE.PlaneGeometry(len, D), lam('#ffffff', { map: tile(len, marks) })), x, D / 2, z); m.rotation.y = ry; m.receiveShadow = true; };
   wall(35, 0, -9.5, 0, [[0.05, '9 FT'], [0.19, 'NO DIVING', '#ff8fbd'], [0.36, '9 FT'], [0.5, 'NO LIFEGUARD ON DUTY'], [0.65, '9 FT'], [0.81, 'NO REFUNDS', '#ff8fbd'], [0.95, '9 FT']]);
+  yield;
   wall(19, -17.5, 0, Math.PI / 2, [[0.5, 'NO RUNNING']]); wall(19, 17.5, 0, -Math.PI / 2, [[0.5, 'NO RUNNING']]);
+  yield;
   // Underwater lights still on, low and tinted so none can pass for the ball, throwing ripples that have no water left to come from.
   for (let i = 0; i < 6; i++) { const x = -14.5 + i * 5.8; k.cyl(0.2, 0.2, 0.06, glow('#7df0e4', { power: 1.5 }), x, 0.5, -9.45).rotation.x = Math.PI / 2; k.cyl(0.28, 0.28, 0.05, lam('#8fb6c4'), x, 0.5, -9.47).rotation.x = Math.PI / 2; }
   for (const x of [-11.5, 0, 11.5]) k.lamp(x, 1.7, -6.9, AQUA, 14, 13);
@@ -54,6 +59,7 @@ export function build() {
   const shimmer = k.add(new THREE.Mesh(new THREE.PlaneGeometry(35, D - 0.75), glow('#5ffbe6', { map: caustic, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 })), 0, (D - 0.75) / 2, -9.44); shimmer.renderOrder = 1;
   k.tick((t) => { caustic.offset.set(Math.sin(t * 0.3) * 0.2 + t * 0.015, Math.sin(t * 0.47) * 0.12); shimmer.material.opacity = 0.28 + Math.sin(t * 1.3) * 0.1; });
 
+  yield;
   // Deck.
   const deckTex = canvasTex(256, 256, (c) => { c.fillStyle = '#8c5a94'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#84528c' : '#955f9b'; c.fillRect((i % 2) * 128, Math.floor(i / 2) * 128, 126, 126); } }, { repeat: [30, 10] });
   k.ground(lam('#ffffff', { map: deckTex }), 120, 40, D, -29.5);
@@ -62,6 +68,7 @@ export function build() {
   const chrome = toon('#dbe9f5');
   for (const x of [-15.9, 6.2]) { for (const d of [0, 0.7]) { k.bar([x + d, 0.5, -9.3], [x + d, D + 0.9, -9.3], 0.045, chrome); k.bar([x + d, D + 0.9, -9.3], [x + d, D + 0.7, -10.2], 0.045, chrome); } for (let y = 0.7; y < D; y += 0.5) k.bar([x, y, -9.3], [x + 0.7, y, -9.3], 0.045, chrome); }
 
+  yield;
   // Hero: the neon diver, five frames off the high board and into the sign.
   const Z = -16.4, X = -8, navy = lam('#1b0f3a');
   k.box(1.7, 7.6, 1.3, lam('#f3d9ea'), X - 8.6, D + 3.8, Z - 0.6); k.box(2.1, 0.4, 1.7, lam(PINK), X - 8.6, D + 7.7, Z - 0.6);
@@ -74,6 +81,7 @@ export function build() {
     [-1.5, 8.3, '#ffd84a', 0, [[[[0.35, -0.5], [0.62, 0.35], [0.4, 1.15]], 0.24], [[[0.4, -0.45], [-0.3, -0.75]], 0.56], [[[-0.4, -0.7], [-0.15, 0.2], [0.1, 1.2]], 0.36], [[[0.85, -0.1]], 0.54]]],
     [1.3, 6.9, '#ff8a3c', 0.95, dive], [3.2, 4.9, PINK, 1.95, dive],
   ].map(([x, y, col, turn, limbs]) => k.figure(5, 5, col, limbs, X + x, D + y, Z, { turn, tube: 0.11 }));
+  yield;
   const splash = k.neon(8, 3, AQUA, (c) => {
     for (let r = 0; r < 3; r++) { c.beginPath(); for (let x = 0.4; x <= 7.6; x += 0.1) c.lineTo(x, 2.05 + r * 0.32 + Math.sin(x * 4 + r) * 0.1); c.stroke(); }
     for (const [a, l] of [[-1.1, 0.9], [-0.65, 1.3], [-0.22, 1.55], [0.22, 1.55], [0.65, 1.3], [1.1, 0.9]]) { c.beginPath(); c.moveTo(4 + Math.sin(a) * 0.35, 1.8 - Math.cos(a) * 0.3); c.lineTo(4 + Math.sin(a) * l, 1.8 - Math.cos(a) * l); c.stroke(); }
@@ -84,6 +92,7 @@ export function build() {
   k.tick((t) => { deep.material.color.setScalar(Math.sin(t * 37) > 0.93 && Math.sin(t * 0.9) > 0.4 ? 0.7 : 2.5); });
   k.lamp(8, D + 5, -13, PINK, 90, 24); k.lamp(-8, D + 6, -12.5, '#ff6fb0', 60, 22);
 
+  yield;
   // Bathhouse: long arcade, every arch lit from inside.
   const brick = canvasTex(512, 256, (c, W, H) => { c.fillStyle = '#6d2350'; c.fillRect(0, 0, W, H); for (let y = 0; y < 32; y++) for (let x = -1; x < 17; x++) { const v = k.r(-16, 22); c.fillStyle = `rgb(${128 + v},${40 + v * 0.6},${88 + v * 0.7})`; c.fillRect(x * 32 + (y % 2) * 16 + 1, y * 8 + 1, 30, 6.4); } }, { repeat: [10, 3] });
   const bm = lam('#ffffff', { map: brick }), trim = lam('#ffc1d8'), BZ = -27;
@@ -96,6 +105,7 @@ export function build() {
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) arch(s * (12.2 + i * 5.6), 3.4, 4.2, BZ + 0.05, i % 2 ? '#ff9a5a' : '#ff6a9e');
   for (const x of [-5, 0, 5]) arch(x, 3.4, 6.2, BZ + 0.85, '#ffb066');
 
+  yield;
   // Furniture: striped umbrellas, lifeguard chairs, and one enormous flamingo.
   const stripes = (a, b) => canvasTex(256, 32, (c) => { for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? a : b; c.fillRect(i * 25.6, 0, 26, 32); } });
   for (const [x, a] of [[-24.5, '#25d5cf'], [-19.4, PINK], [18.6, '#ffc93d'], [23.6, '#25d5cf']]) { k.cyl(0.05, 0.05, 2.9, chrome, x, D + 1.45, -13.6); k.add(new THREE.Mesh(new THREE.ConeGeometry(2, 0.9, 20, 1, true), lam('#ffffff', { map: stripes(a, '#fff3f8'), side: THREE.DoubleSide, emissive: a, emissiveIntensity: 0.18 })), x, D + 3.1, -13.6); }
@@ -113,6 +123,7 @@ export function build() {
   for (const x of [-13, 0, 13]) k.cyl(0.05, 0.07, 5.5, chrome, x, D + 2.7, -11.55);
   const leaf = k.leaves(['#1c1248', '#4a1c6e', '#8c2a80', '#ff6fa0']); for (const x of [-40, -33, 34, 41]) k.tree(x, -20, 10, leaf, D); for (let i = 0; i < 9; i++) k.tree(-52 + i * 13, -40, k.r(14, 18), leaf, D);
 
+  yield;
   makeCrowd(k, [...row(k, 30, -17, 13, -9.75, { y: D + 0.1, sit: true }), ...row(k, 34, -19, 12.4, -10.9, { y: D }), ...row(k, 32, -18, 12, -12, { y: D + 0.4 }), ...row(k, 24, -26, 27, -14, { y: D + 0.9 }), ...row(k, 10, 17, 24, -10.6, { y: D })], { tint: ['#4b2a72', '#ffb3d1'], rim: AQUA });
   return {
     kit: k, sun: [-8, 17, 12], sunColor: '#ffe6ee', sunPower: 2.3, hemi: ['#a06cff', '#1fd6cc', 1.35], fog: ['#b32c80', 60, 260],

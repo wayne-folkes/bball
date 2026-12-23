@@ -39,6 +39,7 @@ function chainNet() {
 
 export class Kit {
   constructor(seed) {
+    this.pending = new Set();      // facade pictures can span several frames before their first building
     this.group = new THREE.Group();
     this.rand = seeded(seed);
     this.ticks = [];       // (time, dt, hype) callbacks
@@ -84,6 +85,7 @@ export class Kit {
     const geo = new THREE.CylinderGeometry(230, 230, H / m, 64, 1, true, Math.PI * 80 / 180, Math.PI * 200 / 180);
     this.add(new THREE.Mesh(geo, glow('#ffffff', { map: tex, fog: false, depthWrite: false, side: THREE.BackSide })), 0, H / m / 2 - 14, 0).renderOrder = -10;
     this.top = stops.at(-1)[1];
+    return tex;
   }
 
   // A graphic cloud: flat base, stacked puffs, each tone shifted toward the light.
@@ -132,26 +134,27 @@ export class Kit {
   }
 
   // Facade material whose tile holds cols x rows window bays, each bay 3.2 x 3.4 m. Lit windows glow on their own map.
-  facade({ wall, trim, glass, lit = [], litP = 0, brick = false, cols = 6, rows = 6, win = [0.26, 0.2, 0.48, 0.6], power = 1.5, sill = true }) {
+  *facade({ wall, trim, glass, lit = [], litP = 0, brick = false, cols = 6, rows = 6, win = [0.26, 0.2, 0.48, 0.6], power = 1.5, sill = true }) {
     const S = 1024, on = [];
-    const map = canvasTex(S, S, (c, W, H) => {
-      const bw = W / cols, bh = H / rows;
-      c.fillStyle = wall; c.fillRect(0, 0, W, H);
-      if (brick) for (let y = 0; y < H; y += 8) for (let x = (y % 16) ? 0 : -10; x < W; x += 20) {
-        c.fillStyle = `rgba(${this.rand() < 0.55 ? '0,0,10' : '255,190,150'},${this.r(0.02, 0.2)})`; c.fillRect(x, y, 18.5, 6.8);
-      }
-      for (let j = 0; j < rows; j++) { c.fillStyle = 'rgba(0,0,10,.16)'; c.fillRect(0, j * bh, W, 5); }
-      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-        const x = i * bw + win[0] * bw, y = j * bh + win[1] * bh, w = win[2] * bw, h = win[3] * bh, l = this.rand() < litP && this.pick(lit);
-        c.fillStyle = 'rgba(0,0,10,.35)'; c.fillRect(x - 3, y - 2, w + 12, h + 12);
-        c.fillStyle = trim; c.fillRect(x - 6, y - 8, w + 12, h + 14);
-        c.fillStyle = glass; c.fillRect(x, y, w, h);
-        c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(x, y + h * 0.7); c.lineTo(x + w * 0.7, y); c.lineTo(x + w, y); c.lineTo(x, y + h); c.fill();
-        c.fillStyle = trim; c.fillRect(x, y + h * 0.48, w, 4);
-        if (sill) { c.fillRect(x - 10, y + h + 2, w + 20, 7); if (!l && this.rand() < 0.16) { c.fillStyle = '#8a8f98'; c.fillRect(x + w * 0.16, y + h * 0.6, w * 0.68, h * 0.38); c.fillStyle = '#4a4e58'; for (let q = 0; q < 4; q++) c.fillRect(x + w * 0.2, y + h * (0.64 + q * 0.08), w * 0.6, 4); } }
-        if (l) on.push([x, y, w, h, l, this.rand()]);
-      }
-    }, { repeat: [1, 1] });
+    const map = canvasTex(S, S, () => {}, { repeat: [1, 1] }), c = map.image.getContext('2d'), W = S, H = S;
+    this.pending.add(map);
+    const bw = W / cols, bh = H / rows;
+    c.fillStyle = wall; c.fillRect(0, 0, W, H);
+    if (brick) for (let y = 0; y < H; y += 8) for (let x = (y % 16) ? 0 : -10; x < W; x += 20) {
+      if (x === -10 && y % 256 === 0) yield;
+      c.fillStyle = `rgba(${this.rand() < 0.55 ? '0,0,10' : '255,190,150'},${this.r(0.02, 0.2)})`; c.fillRect(x, y, 18.5, 6.8);
+    }
+    for (let j = 0; j < rows; j++) { c.fillStyle = 'rgba(0,0,10,.16)'; c.fillRect(0, j * bh, W, 5); }
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const x = i * bw + win[0] * bw, y = j * bh + win[1] * bh, w = win[2] * bw, h = win[3] * bh, l = this.rand() < litP && this.pick(lit);
+      c.fillStyle = 'rgba(0,0,10,.35)'; c.fillRect(x - 3, y - 2, w + 12, h + 12);
+      c.fillStyle = trim; c.fillRect(x - 6, y - 8, w + 12, h + 14);
+      c.fillStyle = glass; c.fillRect(x, y, w, h);
+      c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(x, y + h * 0.7); c.lineTo(x + w * 0.7, y); c.lineTo(x + w, y); c.lineTo(x, y + h); c.fill();
+      c.fillStyle = trim; c.fillRect(x, y + h * 0.48, w, 4);
+      if (sill) { c.fillRect(x - 10, y + h + 2, w + 20, 7); if (!l && this.rand() < 0.16) { c.fillStyle = '#8a8f98'; c.fillRect(x + w * 0.16, y + h * 0.6, w * 0.68, h * 0.38); c.fillStyle = '#4a4e58'; for (let q = 0; q < 4; q++) c.fillRect(x + w * 0.2, y + h * (0.64 + q * 0.08), w * 0.6, 4); } }
+      if (l) on.push([x, y, w, h, l, this.rand()]);
+    }
     const opts = { map };
     if (litP) Object.assign(opts, { emissive: '#ffffff', emissiveIntensity: power, emissiveMap: canvasTex(S, S, (c) => {
       c.fillStyle = '#000'; c.fillRect(0, 0, S, S);
@@ -161,11 +164,13 @@ export class Kit {
       }
     }, { repeat: [1, 1] }) });
     const mat = lam('#ffffff', opts);
+    this.pending.delete(map); this.pending.add(mat);
     mat.userData.tile = [cols * 3.2, rows * 3.4];
     return mat;
   }
 
   building(w, h, d, mat, x, y, z, roof = '#3a3533') {
+    this.pending.delete(mat);
     const [tw, th] = mat.userData.tile, nx = (s) => Math.max(1, Math.round(s / 3.2)) * 3.2 / tw, ny = Math.max(1, Math.round(h / 3.4)) * 3.4 / th;
     const side = (len, px, pz, ry) => {
       const g = new THREE.PlaneGeometry(len, h), uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * nx(len), uv.getY(i) * ny);
@@ -199,46 +204,47 @@ export class Kit {
 
   // ---------------------------------------------------------------- court surface
   // mural paints the whole slab in metres (centre court at 0,0) before the lines go down.
-  floor({ base, mural, key, keyInk, line, grain = 1, logo, over, shine }) {
+  *floor({ base, mural, key, keyInk, line, grain = 1, logo, over, shine }) {
     const S = 96, W = 34 * S, H = 19 * S;
-    const map = canvasTex(W, H, (c) => {
-      c.fillStyle = base; c.fillRect(0, 0, W, H);
-      c.translate(W / 2, H / 2); c.scale(S, S);
-      if (mural) { c.save(); mural(c); c.restore(); }
-      for (const s of [-1, 1]) {
-        c.save(); c.beginPath(); c.rect(-HL, -HW, HL * 2, HW * 2); c.clip();
-        c.fillStyle = key; c.fillRect(s > 0 ? HL - 5.8 : -HL, -2.3, 5.8, 4.6);
-        c.beginPath(); c.arc(s * (HL - 5.8), 0, 1.75, 0, 7); c.fill();
-        if (keyInk) { c.fillStyle = keyInk; for (let i = 0; i < 3; i++) { const x = s * (8.2 + i * 1.05); c.beginPath(); c.moveTo(x, -0.9); c.lineTo(x + s * 0.62, 0); c.lineTo(x, 0.9); c.lineTo(x + s * 0.42, 0.9); c.lineTo(x + s * 1.04, 0); c.lineTo(x + s * 0.42, -0.9); c.fill(); } }
-        c.strokeStyle = line; c.lineWidth = 0.12;
-        c.strokeRect(s > 0 ? HL - 5.8 : -HL, -2.3, 5.8, 4.6);
-        c.beginPath(); c.arc(s * (HL - 5.8), 0, 1.75, 0, 7); c.stroke();
-        c.beginPath(); c.arc(s * HOOP_X, 0, ARC, 0, 7); c.stroke();
-        c.restore();
-      }
-      c.strokeStyle = line; c.lineWidth = 0.14;
-      c.strokeRect(-HL, -HW, HL * 2, HW * 2);
-      c.beginPath(); c.moveTo(0, -HW); c.lineTo(0, HW); c.stroke();
-      if (logo) { c.save(); logo(c); c.restore(); }
-      for (let i = 0; i < 260 * grain; i++) {           // paint worn through in scuffs
-        c.fillStyle = base; c.globalAlpha = this.r(0.05, 0.3); const x = this.r(-17, 17), z = this.r(-9.5, 9.5), a = this.r(0, 3);
-        c.beginPath(); c.ellipse(x, z, this.r(0.1, 0.8), this.r(0.01, 0.05), a, 0, 7); c.fill();
-      }
-      c.globalAlpha = 1;
-      for (let i = 0; i < 14000 * grain; i++) {
-        c.fillStyle = this.rand() < 0.55 ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.08)';
-        const s = this.r(0.015, 0.05); c.fillRect(this.r(-17, 17), this.r(-9.5, 9.5), s, s);
-      }
-      c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 0.03;
-      for (let i = 0; i < 8 * grain; i++) {
-        let x = this.r(-16, 16), z = this.r(-9, 9), a = this.r(0, 6);
-        c.beginPath(); c.moveTo(x, z);
-        for (let j = 0; j < 9; j++) { a += this.r(-0.7, 0.7); x += Math.cos(a) * 0.4; z += Math.sin(a) * 0.4; c.lineTo(x, z); }
-        c.stroke();
-      }
-      if (over) over(c);
-    });
+    const map = canvasTex(W, H, () => {}), c = map.image.getContext('2d');
     this.ground(lam('#ffffff', { map }), 34, 19, 0, 0, 0, shine);
+    c.fillStyle = base; c.fillRect(0, 0, W, H);
+    c.translate(W / 2, H / 2); c.scale(S, S);
+    if (mural) { c.save(); mural(c); c.restore(); }
+    for (const s of [-1, 1]) {
+      c.save(); c.beginPath(); c.rect(-HL, -HW, HL * 2, HW * 2); c.clip();
+      c.fillStyle = key; c.fillRect(s > 0 ? HL - 5.8 : -HL, -2.3, 5.8, 4.6);
+      c.beginPath(); c.arc(s * (HL - 5.8), 0, 1.75, 0, 7); c.fill();
+      if (keyInk) { c.fillStyle = keyInk; for (let i = 0; i < 3; i++) { const x = s * (8.2 + i * 1.05); c.beginPath(); c.moveTo(x, -0.9); c.lineTo(x + s * 0.62, 0); c.lineTo(x, 0.9); c.lineTo(x + s * 0.42, 0.9); c.lineTo(x + s * 1.04, 0); c.lineTo(x + s * 0.42, -0.9); c.fill(); } }
+      c.strokeStyle = line; c.lineWidth = 0.12;
+      c.strokeRect(s > 0 ? HL - 5.8 : -HL, -2.3, 5.8, 4.6);
+      c.beginPath(); c.arc(s * (HL - 5.8), 0, 1.75, 0, 7); c.stroke();
+      c.beginPath(); c.arc(s * HOOP_X, 0, ARC, 0, 7); c.stroke();
+      c.restore();
+    }
+    c.strokeStyle = line; c.lineWidth = 0.14;
+    c.strokeRect(-HL, -HW, HL * 2, HW * 2);
+    c.beginPath(); c.moveTo(0, -HW); c.lineTo(0, HW); c.stroke();
+    if (logo) { c.save(); logo(c); c.restore(); }
+    for (let i = 0; i < 260 * grain; i++) {           // paint worn through in scuffs
+      c.fillStyle = base; c.globalAlpha = this.r(0.05, 0.3); const x = this.r(-17, 17), z = this.r(-9.5, 9.5), a = this.r(0, 3);
+      c.beginPath(); c.ellipse(x, z, this.r(0.1, 0.8), this.r(0.01, 0.05), a, 0, 7); c.fill();
+    }
+    c.globalAlpha = 1;
+    for (let i = 0; i < 14000 * grain; i++) {
+      if (!(i % 1500)) yield;
+      c.fillStyle = this.rand() < 0.55 ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.08)';
+      const s = this.r(0.015, 0.05); c.fillRect(this.r(-17, 17), this.r(-9.5, 9.5), s, s);
+    }
+    c.strokeStyle = 'rgba(0,0,0,.3)'; c.lineWidth = 0.03;
+    for (let i = 0; i < 8 * grain; i++) {
+      let x = this.r(-16, 16), z = this.r(-9, 9), a = this.r(0, 6);
+      c.beginPath(); c.moveTo(x, z);
+      for (let j = 0; j < 9; j++) { a += this.r(-0.7, 0.7); x += Math.cos(a) * 0.4; z += Math.sin(a) * 0.4; c.lineTo(x, z); }
+      c.stroke();
+    }
+    if (over) over(c);
+    yield map;
   }
 
   hoops({ pole = '#2c3138', board = '#f4f4ee', mark = '#d8232a' }) {
@@ -385,7 +391,9 @@ export class Kit {
   }
 
   // Bake everything that never moves into a handful of meshes, one per material look.
-  finish() {
+  finish() { for (const _ of this.merge()) {} return this; }
+
+  *merge() {
     const g = this.group, bins = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(); g.updateMatrixWorld(true);
     const walk = (o) => {
       if (o.userData.live) return;
@@ -396,9 +404,11 @@ export class Kit {
       if (!bins.has(key)) bins.set(key, []); bins.get(key).push(o);
     };
     walk(g);
+    yield;
     for (const list of bins.values()) {
       if (list.length < 2) continue;
       const pos = [], nor = [], uv = [], col = [], idx = [];
+      let vertices = 0;
       for (const o of list) {
         const a = o.geometry.attributes, at = pos.length / 3, c = o.material.color; nm.getNormalMatrix(o.matrixWorld);
         for (let i = 0; i < a.position.count; i++) {
@@ -406,13 +416,16 @@ export class Kit {
           v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
           uv.push(a.uv ? a.uv.getX(i) : 0, a.uv ? a.uv.getY(i) : 0); col.push(c.r, c.g, c.b);
         }
+        vertices += a.position.count;
         if (o.geometry.index) for (const i of o.geometry.index.array) idx.push(at + i); else for (let i = 0; i < a.position.count; i++) idx.push(at + i);
+        if (vertices >= 6000) { yield; vertices = 0; }
       }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
       const mat = list[0].material.clone(); mat.color.set('#ffffff'); mat.vertexColors = true;
       const m = new THREE.Mesh(geo, mat); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow;
       for (const o of list) { if (o.children.length) o.material = new THREE.MeshBasicMaterial({ visible: false }); else o.removeFromParent(); }
       g.add(m);
+      yield;
     }
     return this;
   }

@@ -6,9 +6,10 @@ import { makeCrowd, row } from '../crowd.js';
 
 const CORAL = '#ff5a3c', GOLD = '#ffc24a', COBALT = '#1238c8', CREAM = '#fff1d6';
 
-export function build() {
+export function* build() {
   const k = new Kit(23), SX = 26;
-  k.sky([[0, '#ffc566'], [9, '#ff9c47'], [24, '#f56444'], [48, '#e63e62'], [84, '#8a2f86'], [140, '#3b2378']], (c, half) => {
+  yield k;
+  yield k.sky([[0, '#ffc566'], [9, '#ff9c47'], [24, '#f56444'], [48, '#e63e62'], [84, '#8a2f86'], [140, '#3b2378']], (c, half) => {
     const g = c.createRadialGradient(SX, -20, 20, SX, -20, 110); g.addColorStop(0, 'rgba(255,215,130,.55)'); g.addColorStop(1, 'rgba(255,150,80,0)'); c.fillStyle = g; c.fillRect(-half, -140, half * 2, 150);
     for (let i = 0; i < 22; i++) { c.fillStyle = 'rgba(255,236,170,.13)'; const a = -Math.PI + i * 0.143; c.beginPath(); c.moveTo(SX, -20); c.arc(SX, -20, 300, a, a + 0.07); c.fill(); }
     c.fillStyle = '#ffd97e'; c.beginPath(); c.arc(SX, -19, 25, 0, 7); c.fill();
@@ -27,7 +28,7 @@ export function build() {
   k.ground(lam('#ffffff', { map: planks }), 54, 34, -0.03, 4, 0, { gloss: 0.16, puddle: 0.5, rough: 1.5 });
   k.box(54, 0.8, 0.5, lam('#6b2450'), 0, -0.4, -13); for (let x = -26; x <= 26; x += 4) k.cyl(0.34, 0.34, 5, lam('#5a1f48'), x, -1.6, -13.1);
 
-  k.floor({
+  yield* k.floor({
     base: '#b04a50', key: '#cbbcc6', keyInk: '#e0703a', line: '#ffffff', grain: 0.8, shine: { gloss: 0.15, puddle: 0.34, rough: 2.2 },
     mural: (c) => {          // one long breaking wave, end to end
       c.fillStyle = COBALT; c.fillRect(-17, -9.5, 34, 19);
@@ -43,6 +44,7 @@ export function build() {
   });
   k.hoops({ pole: CREAM, mark: CORAL });
 
+  yield;
   // Railing, life rings, bulbs.
   const rail = toon(CREAM), posts = [-24, -12, 0, 12, 24];
   for (const y of [0.45, 0.8, 1.15]) k.bar([-26, y, -12.7], [26, y, -12.7], 0.05, rail); for (let x = -26; x <= 26; x += 2) k.cyl(0.06, 0.06, 1.2, rail, x, 0.6, -12.7);
@@ -53,16 +55,18 @@ export function build() {
   const slogans = ['NO FISHING FOR FOULS', 'HIGH TIDE', 'WALK THE PLANK', 'SUNSET IS NOT AN EXCUSE'];
   slogans.forEach((t, i) => k.sign(8, 0.7, (c, W, H) => k.letters(c, t, W / 2, H * 0.56, H * 0.6, { fill: i % 2 ? GOLD : CREAM, max: W * 0.96 }), -12.6 + i * 8.4, 0.46, -8.68, 0, false));
 
+  yield;
   // Hero: an island park on concrete tulips, trees and all.
   const pot = lam('#ffd9b0'), shade = lam('#c85a68'), grass = lam('#7a3a78'), leaf = k.leaves(['#6d1f63', '#b8325e', '#ff6a4a', '#ffc05a']);
   const tulip = (x, z, h, r) => {
     const pts = [[0.42, -6], [0.42, h * 0.45], [0.6, h * 0.62], [r * 0.5, h * 0.8], [r * 0.88, h * 0.93], [r, h]].map(([a, b]) => new THREE.Vector2(a, b));
     k.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 14), h > 7 ? pot : k.pick([pot, shade])), x, -2.2, z); k.cyl(r * 0.98, r * 0.98, 0.35, grass, x, h - 2.1, z);
   };
-  for (let i = 0; i < 30; i++) { const u = i % 10, v = Math.floor(i / 10), x = -44 + u * 4.3 + (v % 2) * 2.1, h = 6.2 + Math.sin(u * 0.62 + 0.3) * 3.4 + v * 1.7 + k.r(-0.5, 0.5); tulip(x, -40 - v * 4.2, h, 2.35); if (k.rand() < 0.62) k.tree(x + k.r(-1, 1), -40 - v * 4.2, k.r(4, 7), leaf, h - 2.2); }
+  for (let i = 0; i < 30; i++) { if (i && i % 6 === 0) yield; const u = i % 10, v = Math.floor(i / 10), x = -44 + u * 4.3 + (v % 2) * 2.1, h = 6.2 + Math.sin(u * 0.62 + 0.3) * 3.4 + v * 1.7 + k.r(-0.5, 0.5); tulip(x, -40 - v * 4.2, h, 2.35); if (k.rand() < 0.62) k.tree(x + k.r(-1, 1), -40 - v * 4.2, k.r(4, 7), leaf, h - 2.2); }
   k.bulbs([[-45, 5.6, -37.6], [-34, 9, -37.6], [-22, 9.6, -37.6], [-6, 5, -37.6]], '#ffe9b0', { sag: 0.6, size: 0.16, every: 1.3 });
   k.bar([-6, 3.2, -40], [2, -1, -34], 0.3, pot);
 
+  yield;
   // Driving range: net towers, and a steady rain of glowing golf balls going the other way.
   const net = lam(CREAM); for (let i = 0; i < 6; i++) { k.cyl(0.16, 0.28, 30, net, 30 + i * 0.6, 12.6, -16 - i * 10); if (i) k.bar([30 + (i - 1) * 0.6, 27.5, -6 - i * 10], [30 + i * 0.6, 27.5, -16 - i * 10], 0.08, net); }
   k.fence(30, -16, 33, -66, 27, '#ffe6cf', -1);
@@ -70,14 +74,17 @@ export function build() {
   const shots = Array.from({ length: N }, (_, i) => ({ t: i * 0.7, v: k.r(16, 24), a: k.r(-0.5, 0.05), l: k.r(0.5, 0.72) }));
   k.tick((t) => { shots.forEach((s, i) => { for (let j = 0; j < 7; j++) { const u = ((t + s.t * 1.3) % 6) - j * 0.05, y = 2.5 + s.v * s.l * u - 2.9 * u * u, d = s.v * u; o.position.set(23 + Math.sin(s.a) * d, y, -14 - Math.cos(s.a) * d); o.scale.set(1 - j * 0.12, 1 - j * 0.12, 1.1); o.lookAt(23 + Math.sin(s.a) * (d + 1), y + s.l - 0.29 * u, -14 - Math.cos(s.a) * (d + 1)); if (u < 0 || y < -2.2) o.scale.setScalar(0.0001); o.updateMatrix(); tr.setMatrixAt(i * 7 + j, o.matrix); } }); tr.instanceMatrix.needsUpdate = true; });
 
+  yield;
   // The pier shed, painted like it means it.
   k.box(16, 7.4, 34, lam(COBALT), -35, 3.4, -22); k.box(17, 0.8, 35, lam(CREAM), -35, 7.3, -22); for (let z = -36; z < -6; z += 4.4) { k.box(0.1, 3.8, 3, glow('#ffc878', { power: 0.9 }), -26.95, 2.6, z); k.box(0.16, 0.14, 3.2, lam(CREAM), -26.9, 2.8, z); }
   const sign = k.sign(13, 3.4, (c, W, H) => { k.letters(c, 'PIER 62', W / 2, H * 0.5, H * 0.72, { fill: CREAM, ink: '#7a1f52', drop: '#7a1f52', max: W * 0.92 }); }, -22, 9.4, -14, 0.3); sign.material.color.setScalar(1.25);
   for (const x of [-27, -17.4]) k.cyl(0.09, 0.09, 9, lam('#7a1f52'), x, 4.2, -14.3 + (x + 22) * -0.3);
+  yield;
   // Coffee cart.
   k.box(3.4, 1.5, 1.8, toon(CORAL), 20.6, 1.15, -10.6); k.box(3, 1, 0.1, glow('#ffd58c', { power: 1 }), 20.6, 2.4, -10.4); for (const x of [19.3, 21.9]) { k.cyl(0.4, 0.4, 0.14, toon('#2a1748'), x, 0.4, -9.65).rotation.x = Math.PI / 2; k.cyl(0.05, 0.05, 1.6, rail, x - 0.3 * Math.sign(x - 20.6), 2.5, -9.8); }
   const stripe = canvasTex(256, 32, (c) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? CORAL : CREAM; c.fillRect(i * 32, 0, 32, 32); } }); k.box(4.2, 0.16, 2.6, lam('#ffffff', { map: stripe }), 20.6, 3.35, -10.2); k.sign(3, 0.7, (c, W, H) => k.letters(c, 'COFFEE', W / 2, H * 0.55, H * 0.8, { fill: CREAM }), 20.6, 1.2, -9.66);
 
+  yield;
   // On the river: sails and the orange ferry.
   const sail = (x, z, s, v, col) => {
     const g = k.live(k.add(new THREE.Group(), x, -2, z)); g.scale.setScalar(s); const hull = k.add(new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.35, 0.9, 12), toon('#5a1f58')), 0, 0.4, 0, g); hull.scale.set(3.4, 1, 1); k.cyl(0.07, 0.07, 8, toon('#5a1f58'), 0, 4.6, 0, g);
@@ -89,6 +96,7 @@ export function build() {
   k.tick((t) => { ferry.position.x = 110 - (t * 2.6 + 60) % 220; });
 
   k.lamp(0, 6.6, -9.5, GOLD, 70, 22); k.lamp(-14, 6.4, -9, GOLD, 60, 20); k.lamp(14, 6.4, -9, GOLD, 60, 20); k.lamp(20.5, 3, -8, GOLD, 26, 9);
+  yield;
   makeCrowd(k, [...row(k, 38, -16.5, 16.5, -9.5), ...row(k, 38, -16.5, 16.5, -10.4, { y: 0.4 }), ...row(k, 36, -16.5, 16.5, -11.4, { y: 0.8 }), ...row(k, 9, -25, -17.6, -7), ...row(k, 8, -25, -18, -8.6), ...row(k, 4, 17.4, 23, -8.2)], { tint: ['#8a2f78', '#ffd0a0'], rim: '#ffd37a' });
   k.box(35, 0.8, 1.7, lam('#7a2a5c'), 0, 0.35, -11);
   return {
