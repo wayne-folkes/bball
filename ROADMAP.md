@@ -1,6 +1,6 @@
 # Got Next · streetball audit and handoff
 
-Run `npm test` and `npm start`. Compare the same viewport and pose before and after each model change. Use [RIMLIGHT](https://claude.ai/artifact/3xUWGCyoGdUb1vcoyVJ4Qv) for the silhouette, expression and lighting comparison.
+Run `npm test` and `npm start`. Compare the same viewport and pose before and after each model change. Use RIMLIGHT for the silhouette, expression and lighting comparison.
 
 ## Checkpoint · 22 December 2026, evening
 
@@ -11,8 +11,8 @@ Everything below is on `main`. `npm test` covers it. Start with the open P0 item
 - **Hands** have thick tapering fingers, a two-joint fold and a thumb bone (`lTh`, `rTh`) that follows the fist by itself. Check them at `/tools/hands.html?only=Dock`.
 - **Stances**: `CARRY` in `src/routine.js` gives each player their own idle on team select. Keep every palm on the ball; `test/showcase.test.js` checks it.
 - **Shot meter**: the ring is gone. A slim arc fills beside the shooter, on the side away from the hoop. `src/meter.js`.
-- **Playtest, 22 December** (a child, one session): the pace was a little fast, shots went in from behind the backboard, and perfect timing wasn't worth enough. So `PACE = 0.9` in `src/main.js` slows a match without touching the rules. `noAngle()` in `src/sim.js` means nothing goes in from behind the board, and the meter shows no zone there. For people, a perfect release makes up 60% of the missing chance (open deep shot 64% to 80%), and `pressure()` shrinks the perfect window by 30% with a defender close and 50% with a hand up. CPU odds are unchanged. Crews still win 48–56% over 1,500 simulated games. Needs a second playtest.
-- **Playtest, 23 December** (Wayne): tip-off timing is better. Some signature dunks were found without being told. Dribble tricks feel like mashing one button while random things happen. In `startTrick()` in `src/sim.js`, the move depends on the stick direction at the moment of the press (across: crossover, away: behind the back, toward the hoop: between the legs, turbo: spin), which nothing on screen explains. Whether it beats the defender is a dice roll, and from the third trick in a possession so is losing the ball.
+- **Playtest, 22 December** (one session): the pace was a little fast, shots went in from behind the backboard, and perfect timing wasn't worth enough. So `PACE = 0.9` in `src/main.js` slows a match without touching the rules. `noAngle()` in `src/sim.js` means nothing goes in from behind the board, and the meter shows no zone there. For people, a perfect release makes up 60% of the missing chance (open deep shot 64% to 80%), and `pressure()` shrinks the perfect window by 30% with a defender close and 50% with a hand up. CPU odds are unchanged. Crews still win 48–56% over 1,500 simulated games. Needs a second playtest.
+- **Playtest, 23 December**: tip-off timing is better. Some signature dunks were found without being told. Dribble tricks feel like mashing one button while random things happen. In `startTrick()` in `src/sim.js`, the move depends on the stick direction at the moment of the press (across: crossover, away: behind the back, toward the hoop: between the legs, turbo: spin), which nothing on screen explains. Whether it beats the defender is a dice roll, and from the third trick in a possession so is losing the ball.
 - **Timed passes** (new): tap for an ordinary pass, or hold and let go at 0.3 s for a faster one that is hard to steal. Late passes are slower and riskier. Numbers are in `PASS` in `src/sim.js`. CPU passes are unchanged. Not yet playtested by people.
 - **Inbounds**: after scoring on a human crew the CPU gets back over half court (`getBack` in `src/ai.js`). Over 60 scripted games, inbound passes stolen in the air fell from 16.5% to 1.4%.
 - **Dunks** aim at the real hoop. `reachRim()` in `src/players.js` bends the arms (and moves the body when they can't reach) so the ball goes down through the ring, then both hands hold the front of it. The poses only need to be roughly right. Check every style at `/tools/dunk.html?only=Tugboat` and the grip in `test/dunk.test.js`. Odds are in `DUNK` in `src/sim.js`: 82–87% go in, up from 52–60%.
@@ -93,7 +93,7 @@ The original audit started at `d96aa9d`. The handoffs below record earlier measu
 
 ## Earlier handoffs · Players and rules
 
-[RIMLIGHT](https://claude.ai/artifact/3xUWGCyoGdUb1vcoyVJ4Qv) observations cover its main menu and Pick-Up selector. Its low dribble silhouette and isolated, ball-in-hand player make the clothes and gesture readable. A long, loose jersey overlaps wide folded shorts. The narrow calves and chunky shoes accentuate the flare. Got Next has expressive hair, accessories and custom kits, but a round exposed hip piece, nearly straight legs and stiff waists make even different builds look assembled.
+RIMLIGHT observations cover its main menu and Pick-Up selector. Its low dribble silhouette and isolated, ball-in-hand player make the clothes and gesture readable. A long, loose jersey overlaps wide folded shorts. The narrow calves and chunky shoes accentuate the flare. Got Next has expressive hair, accessories and custom kits, but a round exposed hip piece, nearly straight legs and stiff waists make even different builds look assembled.
 
 - [x] Reshape shorts and pants in src/body.js. Blend the seat into fuller folded legs, flare basketball hems and bind long pants through the knee. Check a bent stance and the short and long cuts.
 - [x] Give uncropped jerseys a loose, folded lower edge that overlaps the waistband. Preserve cropped kits.

@@ -1,6 +1,23 @@
 # Got Next
 
+[![Got Next: a player soars toward the hoop at sunset on Chelsea Piers](assets/share.jpg)](https://bball.folkes.dev)
+
 Fast 3-on-3 street basketball in the browser. Nine New York courts, nine crews, play to 21 and win by two.
+
+**[Play it now at bball.folkes.dev](https://bball.folkes.dev)**, on a computer or a phone. There's nothing to install.
+
+![Instant replay of a dunk at Chelsea Piers](docs/dunk.webp)
+
+| | |
+|---|---|
+| ![Choosing a crew, a player and a subway stop](docs/crews.jpg) | ![A match on purple petals at the Botanical Gardens](docs/garden.jpg) |
+| Pick a crew, then a court by its subway stop | The Botanical Gardens |
+| ![A match on the Yankee Stadium infield](docs/stadium.jpg) | ![A match on the flight deck of the Intrepid](docs/intrepid.jpg) |
+| Yankee Stadium | The flight deck of the Intrepid |
+| ![Lightning strikes the losing crew under the Manhattan Bridge](docs/winner.jpg) | ![The end-of-game newspaper, with the score and player of the game](docs/paper.jpg) |
+| Win the game and the losers get it: this time, lightning | The morning paper after every game |
+
+The players, courts and cloth are all built in code. There are no 3D model files apart from the Statue of Liberty, which a script sculpts.
 
 ## Run it
 
@@ -65,6 +82,10 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py` and `tools/stands.py`, the MC's lines recorded by `tools/mc.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
 
 If a computer can't keep up, the game lowers its own resolution until it can.
+
+## License
+
+The code is under the [MIT License](LICENSE). Other people's work in this repo keeps its own terms: the music is CC BY, and [`assets/CREDITS.md`](assets/CREDITS.md) lists every sound with its source and license. Keep those credits if you reuse them.
 
 The motion data was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 

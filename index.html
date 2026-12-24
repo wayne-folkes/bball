@@ -144,7 +144,7 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
 #tip.live { background: var(--go); color: var(--plate); box-shadow: 5px 5px var(--plate); transform: translateX(-50%) rotate(-3deg); }
 #count { --d: #e3262e; position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(120px, 34vh, 380px); color: var(--go); opacity: 0; } #count.on { animation: count .78s both; } @keyframes count { 0% { opacity: 0; transform: scale(2.6) rotate(-9deg); } 18% { opacity: 1; transform: scale(.92) rotate(-4deg); } 28% { transform: scale(1) rotate(-4deg); } 78% { opacity: 1; transform: scale(1.02) rotate(-4deg); } 100% { opacity: 0; transform: scale(.8) rotate(-4deg); } }
 #box { font-size: 16px; } #box td + td, #box th + th { text-align: right; padding-left: 20px; font-variant-numeric: tabular-nums; } #box th { color: var(--dim); font-size: 14px; } #box td:first-child { display: flex; gap: 8px; align-items: center; } #box .bullet { font-size: 13px; }
-#howto { right: 124px; } #mute { right: 12px; } #mute, #howto { position: fixed; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
+#repo { right: 220px; line-height: 24px; color: inherit; text-decoration: none; } #howto { right: 124px; } #mute { right: 12px; } #mute, #howto, #repo { position: fixed; top: 12px; min-height: 44px; padding: 10px 14px; background: var(--plate); border-radius: 5px; font-size: 14px; font-weight: 700; }
 /* Loading: a night court warming up. Everything moves on transform/opacity only, so it keeps going while the main thread builds models. */
 #load { --s: 0; position: fixed; inset: 0; z-index: 10; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: clamp(8px, 2.2vh, 22px); padding: 20px; text-align: center; font-weight: 700;
   background: radial-gradient(120% 80% at 50% 110%, #2a1240 0%, #120c22 45%, #07070d 100%); }
@@ -202,8 +202,8 @@ kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.75e
   .side .nm { font-size: 14px; }
   #matchup { top: max(52px, 12vh); }
   #menu h1 { font-size: min(5vw, 6vh); }
-  #menu ~ #howto, #menu ~ #mute { top: 5px; min-height: 32px; padding: 6px; font-size: 12px; }
-  #howto { right: 92px; }
+  #menu ~ #howto, #menu ~ #mute, #menu ~ #repo { top: 5px; min-height: 32px; padding: 6px; font-size: 12px; }
+  #howto { right: 92px; } #repo { right: 164px; line-height: 20px; }
 }
 @media (max-width: 640px) {
   .side .nm { display: none; }
@@ -457,6 +457,7 @@ body.touch #how .acts { position: fixed; right: 16px; top: 14px; } body.touch .g
   <div class="plate guide"></div>
 </section>
 <section id="end" class="recap" hidden></section>
+<a id="repo" href="https://github.com/wayne-folkes/bball" target="_blank" rel="noopener" aria-label="Source code on GitHub">GitHub</a>
 <button id="howto" data-act="how">Controls</button>
 <button id="mute" aria-pressed="false">Sound on</button>
 <div id="blackout" role="alert" hidden><p class="plate">Getting the lights back on</p><button id="relight" hidden>Reload the game</button></div>
