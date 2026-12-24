@@ -112,7 +112,7 @@ function show(name) {
   screenView(screenPath(name, tourMatch ? 'tour' : MODES[pick.mode][2], COURTS[tourMatch?.court ?? pick.court].id));
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
-  $('#mute').hidden = $('#howto').hidden = name === 'play'; $('#how').hidden = true;
+  $('#mute').hidden = $('#howto').hidden = name === 'play'; $('#repo').hidden = name !== 'menu'; $('#how').hidden = true;
   syncTouch();
   setMusicLevel(name === 'play' ? 0.24 : 0.34);
 }

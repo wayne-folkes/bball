@@ -1,6 +1,23 @@
 # Got Next
 
+[![Got Next: a player soars toward the hoop at sunset on Chelsea Piers](assets/share.jpg)](https://bball.folkes.dev)
+
 Fast 3-on-3 street basketball in the browser. Nine New York courts, nine crews, play to 21 and win by two.
+
+**[Play it now at bball.folkes.dev](https://bball.folkes.dev)**, on a computer or a phone. There's nothing to install.
+
+![Instant replay of a dunk at Chelsea Piers](docs/dunk.webp)
+
+| | |
+|---|---|
+| ![Choosing a crew, a player and a subway stop](docs/crews.jpg) | ![A match on purple petals at the Botanical Gardens](docs/garden.jpg) |
+| Pick a crew, then a court by its subway stop | The Botanical Gardens |
+| ![A match on the Yankee Stadium infield](docs/stadium.jpg) | ![A match on the flight deck of the Intrepid](docs/intrepid.jpg) |
+| Yankee Stadium | The flight deck of the Intrepid |
+| ![Lightning strikes the losing crew under the Manhattan Bridge](docs/winner.jpg) | ![The end-of-game newspaper, with the score and player of the game](docs/paper.jpg) |
+| Win the game and the losers get it: this time, lightning | The morning paper after every game |
+
+The players, courts and cloth are all built in code. There are no 3D model files apart from the Statue of Liberty, which a script sculpts.
 
 ## Run it
 
