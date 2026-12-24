@@ -66,6 +66,10 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 
 If a computer can't keep up, the game lowers its own resolution until it can.
 
+## License
+
+The code is under the [MIT License](LICENSE). Other people's work in this repo keeps its own terms: the music is CC BY, and [`assets/CREDITS.md`](assets/CREDITS.md) lists every sound with its source and license. Keep those credits if you reuse them.
+
 The motion data was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 three.js (MIT) and the Bungee and Sedgwick Ave fonts (OFL) are included in `vendor/`.

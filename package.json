@@ -2,6 +2,7 @@
   "name": "got-next",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",
