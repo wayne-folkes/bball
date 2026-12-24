@@ -4,6 +4,7 @@ import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
 import { SLAMS } from './dunks.js';
 import { recap, portrait, wire, feet } from './recap.js';
+import { startAnalytics, screenView, screenPath } from './analytics.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
 import { FINALES, THAW, forTheWin } from './finale.js';
 import { createGame, step, TARGET, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
@@ -18,7 +19,7 @@ import { MC, linesFor } from './mc.js';
 import { Stands, locals } from './stands.js';
 
 const $ = (q) => document.querySelector(q);
-const MODES = [['1 player', [0]], ['2P versus', [0, 1]], ['2P co-op', [0, 0]]];
+const MODES = [['1 player', [0], 'solo'], ['2P versus', [0, 1], 'versus'], ['2P co-op', [0, 0], 'coop']];
 const ROWS = ['crew', 'featured', 'rival', 'court', 'mode', 'go', 'tour'];
 const pick = { court: 0, crew: 3, rival: 0, mode: 0, featured: 0, row: ROWS.indexOf('go') };
 let meters = [], tourMatch = null, finales = Math.floor(Math.random() * FINALES.length);
@@ -108,6 +109,7 @@ function newGame(humans, lineup = false, seed = undefined) {
 function show(name) {
   screen = name; paused = false; awake(); if (name !== 'end') hush();      // the last call carries on over the recap
   document.body.dataset.screen = name;
+  screenView(screenPath(name, tourMatch ? 'tour' : MODES[pick.mode][2], COURTS[tourMatch?.court ?? pick.court].id));
   $('#menu').hidden = name !== 'menu'; $('#hud').hidden = name !== 'play';
   $('#end').hidden = name !== 'end'; $('#pause').hidden = true;
   $('#mute').hidden = $('#howto').hidden = name === 'play'; $('#how').hidden = true;
@@ -609,4 +611,5 @@ function debugReplay(shot, hold, party) {
   for (let i = 0; i < 48 && cue; i++) { step(game, []); tape.push(game, game.events.splice(0)); }
   if (cue) startReplay(hold);
 }
+startAnalytics();
 boot();
