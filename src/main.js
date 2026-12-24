@@ -3,7 +3,7 @@ import { Stage, breathe as paint } from './stage.js';
 import { COURTS } from './courts.js';
 import { CREWS } from './teams.js';
 import { SLAMS } from './dunks.js';
-import { recap, portrait, wire } from './recap.js';
+import { recap, portrait, wire, feet } from './recap.js';
 import { Recorder, standIn, judge, describe, plan, speedAt } from './replay.js';
 import { FINALES, THAW, forTheWin } from './finale.js';
 import { createGame, step, TARGET, DT, INTRO, TIP_TIME, TIP_OPEN, TIP_CLOSE, PARTY_TIME } from './sim.js';
@@ -438,7 +438,7 @@ function startReplay(hold = false) {
   lastReplay = game.time;
   const crew = game.crews[q.team], who = game.players[q.pid].def.name, el = $('#cine');
   el.style.setProperty('--c', crew.main); el.style.setProperty('--t', crew.text);
-  el.querySelector('.what').innerHTML = `${crewBullet(crew)}<b>${who}</b><span>${PLAYS[q.kind]}${q.kind === 'deep' ? ` \u00b7 ${q.s.far.toFixed(1)} m` : ''}</span>`;
+  el.querySelector('.what').innerHTML = `${crewBullet(crew)}<b>${who}</b><span>${PLAYS[q.kind]}${q.kind === 'deep' ? ` \u00b7 ${feet(q.s.far)} ft` : ''}</span>`;
   el.querySelector('.skip').textContent = onGlass(seats()) ? 'Tap to skip' : 'Shoot or pass to skip';
   document.body.classList.add('replay'); flash();
   clearTaps(); setMusicLevel(0.12); sfx('swipe');

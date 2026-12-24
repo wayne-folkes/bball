@@ -9,6 +9,8 @@ import { rimLight } from './body.js';
 const pick = (list, seed) => list[Math.abs(seed) % list.length];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const up = (s) => esc(String(s).toUpperCase());
+// Shots are measured in metres but told in feet, to the nearest whole one.
+export const feet = (far) => Math.max(1, Math.round(far * 3.28084));
 const m = (n) => n.toFixed(2), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // Freeze the gesture at a readable beat. A clenched hand needs both finger channels.
@@ -105,10 +107,10 @@ export function recap(g, { court = '', issue = 1, stamp = '' } = {}) {
       return `Block Party! ${name(p)} put up ${plural(e.pts, 'point')}${steal}${e === end ? ' and ended it' : ''}.`;
     }
     switch (e.kind) {
-      case 'winner': return p.state === 'dunk' || !e.far ? `${name(p)} ended it at the rim. Lights out on ${crewN(L)}.` : `${name(p)} ended it from ${e.far} meters.${o ? ` ${name(o)} with the feed.` : ''} Good night.`;
+      case 'winner': return p.state === 'dunk' || !e.far ? `${name(p)} ended it at the rim. Lights out on ${crewN(L)}.` : `${name(p)} ended it from ${feet(e.far) === 1 ? '1 foot' : `${feet(e.far)} feet`}.${o ? ` ${name(o)} with the feed.` : ''} Good night.`;
       case 'run': return `${e.pts} straight for ${crewN(g.crews[e.team])}. The bench went quiet.`;
       case 'dunk': if (e.big) return `${name(p)} pulled out ${SLAMS[p.def.swag.slam].name}${o ? `, ${name(o)} with the lob` : ''}. Somebody check the rim.`; return `${name(p)} threw one down${o ? `, ${name(o)} with the lob` : ''}. Somebody check the rim.`;
-      case 'deep': return `${name(p)} pulled up from ${e.far} meters. Wet.`;
+      case 'deep': return `${name(p)} pulled up from ${feet(e.far)} feet. Wet.`;
       case 'block': return `${name(p)} sent ${name(o)} back to the bodega.`;
       default: return `${name(p)} scored.`;
     }

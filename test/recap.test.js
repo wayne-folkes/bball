@@ -46,3 +46,12 @@ test('no deductions when the opponent has zero or the winner is a regular shot',
   assert.doesNotMatch(shutout, /took 1|deductions/);
   assert.doesNotMatch(recap(finish(19, false)), /Block Party/);
 });
+
+test('shot distances are told in whole feet', () => {
+  const told = (far) => { const g = finish(19, false), end = g.log.at(-1); end.far = far; g.log.unshift({ kind: 'deep', pts: 2, far: 7.8, pid: 3, score: [0, 2], t: 1 }); g.players[1].state = 'idle'; return recap(g); };
+  assert.match(told(6.4), /pulled up from 26 feet\. Wet/);
+  assert.match(told(6.4), /ended it from 21 feet\./);
+  assert.match(told(0.1), /ended it from 1 foot\./);
+  assert.match(told(0), /ended it at the rim/);
+  assert.doesNotMatch(told(6.4), /met(er|re)s/);
+});

@@ -67,13 +67,13 @@ export function readyLines(ids) {
   lines = new Map(ids.map((id) => [id, lines.get(id) ?? null]));
   for (const [id, b] of lines) if (!b) load(`mc/${id}.mp3`).then((d) => { buf.delete(`mc/${id}.mp3`); if (d && lines.has(id)) lines.set(id, d); });
 }
-// Say one. The music drops right back and the crowd a little, until just after the last word. Returns how long it takes, or 0 if it can't be heard.
+// Say one. The music and the crowd both drop back a little, until just after the last word. Returns how long it takes, or 0 if it can't be heard.
 let speech = null;
 export function speak(id) {
   const b = lines.get(id); if (!ac || muted || !b) return 0;
   cut();
   const s = speech = ac.createBufferSource(), t = ac.currentTime; s.buffer = b; s.connect(mic); s.start();
-  for (const [g, low] of [[under, 0.3], [stands, 0.55]]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(low, t, 0.05); g.gain.setTargetAtTime(1, t + b.duration + 0.1, 0.35); }
+  for (const [g, low] of [[under, 0.6], [stands, 0.55]]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(low, t, 0.05); g.gain.setTargetAtTime(1, t + b.duration + 0.1, 0.35); }
   return b.duration;
 }
 // The game was paused or left: cut the MC off, and anything the crowd was about to do.
