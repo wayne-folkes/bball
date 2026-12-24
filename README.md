@@ -61,6 +61,7 @@ Under the Manhattan Bridge, Chelsea Piers, a skyscraper rooftop, West 4th Street
 | `src/finale.js`, `spectacle.js`, `water.js` | The game-winning shot: its rules, and the contrail, volcano, lightning, ice, fireworks and water |
 | `src/main.js`, `input.js`, `touch.js`, `guide.js`, `audio.js` | Menus, scoreboard, controls and sound |
 | `src/mc.js`, `stands.js` | What the MC says and how the crowd reacts, and when |
+| `src/analytics.js` | Vercel Web Analytics and Speed Insights. Counts screens seen, matches started and matches finished by mode and court, on the hosted game only |
 | `assets/` | Music loops cut by `tools/loops.py`, effects built by `tools/audio.py` and `tools/stands.py`, the MC's lines recorded by `tools/mc.py`, and the Statue of Liberty (`liberty.bin`), sculpted by `tools/liberty.py`. Sources and licenses are in `assets/CREDITS.md` |
 
 If a computer can't keep up, the game lowers its own resolution until it can.
