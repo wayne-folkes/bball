@@ -103,7 +103,7 @@ button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
 .party-status { position: absolute; top: 100%; background: var(--go); color: #111; padding: 5px 9px; font: 400 clamp(10px, 1.5vw, 15px)/1 var(--big); }
 .party-status:empty { display: none; }
 .party-status.a { left: 5%; } .party-status.b { right: 5%; }
-#to { font-size: 14px; font-weight: 700; text-align: center; line-height: 1.1; background: var(--plate); display: grid; place-content: center; padding: 0 12px; }
+#to { font-size: 14px; font-weight: 700; text-align: center; line-height: 1.1; background: var(--plate); display: grid; place-content: center; padding: 0 12px; } #to span { display: block; }
 #call { --d: var(--c); position: absolute; left: 50%; top: 23%; width: 96vw; text-align: center; font-size: clamp(38px, 8vw, 128px); color: #fff; transform: translateX(-50%) rotate(-4deg); opacity: 0; }
 #call.on { animation: call 1.25s both; } @keyframes call { 0% { opacity: 0; transform: translateX(-50%) rotate(-12deg) scale(2.4); } 10% { opacity: 1; transform: translateX(-50%) rotate(-4deg) scale(.94); } 16% { transform: translateX(-50%) rotate(-4deg) scale(1); } 80% { opacity: 1; transform: translateX(-50%) rotate(-3.4deg) scale(1.03); } 100% { opacity: 0; transform: translateX(-46%) rotate(-3deg) scale(1.06); } }
 #call.minor { font-size: clamp(24px, 3.6vw, 56px); top: 17%; }
@@ -357,6 +357,13 @@ body.touch .pb.wide { white-space: nowrap; flex: none; } #strip .turn { display:
 #hold { position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; border-radius: 50%; background: #0d0d14cc; } #hold::before { content: ""; position: absolute; inset: 14px 15px; border: solid #fff; border-width: 0 4px; }
 body.replay #touch > * { opacity: 0; pointer-events: none; }
 body.touch #board { width: min(560px, calc(100vw - 120px)); top: 8px; } body.touch .side .pt { font-size: 34px; }
+/* On a phone the board shrinks to the scores, up by half court where it never hides a hoop. */
+@media (max-height: 520px), (max-width: 640px) {
+  body.touch #board { width: 190px; top: 6px; filter: drop-shadow(3px 3px 0 rgba(13, 13, 20, .85)); } body.touch .side .nm, body.touch #to span { display: none; }
+  body.touch .side { grid-template-columns: 1fr; padding: 3px 8px 4px 14px; clip-path: polygon(0 0, 100% 0, 100% 100%, 9px 100%); } body.touch .side.b { padding: 3px 14px 4px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  body.touch .side .pt { font-size: 23px; padding-top: 2px; } body.touch .mtr { height: 5px; margin-top: 0; } body.touch #to { font-size: 12px; padding: 0 8px; }
+  body.touch .party-status { white-space: nowrap; padding: 4px 6px 3px; } body.touch .party-status.a { left: auto; right: calc(50% + 2px); } body.touch .party-status.b { right: auto; left: calc(50% + 2px); }
+}
 body.touch #tip { bottom: auto; top: 58%; } body.touch #strip { bottom: 14px; font-size: 13px; }
 .modes button:disabled { opacity: .35; cursor: default; }
 body.touch #how .acts { position: fixed; right: 16px; top: 14px; } body.touch .guide { font-size: 15px; } body.touch .ctl td { padding: 4px 10px 4px 0; }
@@ -411,7 +418,7 @@ body.touch #how .acts { position: fixed; right: 16px; top: 14px; } body.touch .g
 <div id="hud" hidden>
   <div id="burst"></div>
   <div id="board">
-    <div class="side a"></div><div id="to">To 21<br>Win by 2</div><div class="side b"></div>
+    <div class="side a"></div><div id="to">To 21<span>Win by 2</span></div><div class="side b"></div>
     <span class="party-status a"></span><span class="party-status b"></span>
   </div>
   <div id="call" class="block" role="status"></div>
